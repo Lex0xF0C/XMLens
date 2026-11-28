@@ -113,11 +113,32 @@ export async function assertCleanPage(collectors: DiagnosticsCollectors): Promis
   expect(collectors.disallowedRequests).toEqual([]);
 }
 
-export async function expectNoAxeViolations(page: Page): Promise<void> {
+type AxeViolations = Awaited<ReturnType<AxeBuilder['analyze']>>['violations'];
+
+export function formatAxeViolationSummary(violations: AxeViolations): string {
+  if (violations.length === 0) {
+    return '';
+  }
+  const totalNodes = violations.reduce((sum, violation) => sum + violation.nodes.length, 0);
+  const lines = violations.map((violation) => {
+    const sampleTargets = violation.nodes
+      .slice(0, 5)
+      .map((node) => node.target.join(' '))
+      .join(', ');
+    const extraCount = violation.nodes.length - 5;
+    const suffix = extraCount > 0 ? ` (+${extraCount} more)` : '';
+    return `- [${violation.impact ?? 'unknown'}] ${violation.id} (${violation.nodes.length} node(s)): ${sampleTargets}${suffix}`;
+  });
+  return `Axe violations (${violations.length} rule(s), ${totalNodes} node(s)):\n${lines.join('\n')}`;
+}
+
+export async function expectNoAxeViolations(page: Page, contextLabel?: string): Promise<void> {
   const results = await new AxeBuilder({ page })
     .withTags(['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa', 'wcag22aa'])
     .analyze();
-  expect(results.violations).toEqual([]);
+  const summary = formatAxeViolationSummary(results.violations);
+  const message = contextLabel && summary ? `[${contextLabel}]\n${summary}` : summary;
+  expect(results.violations, message).toEqual([]);
 }
 
 export interface PlatformShortcuts {
@@ -162,6 +183,7 @@ export interface ShadowEditorDomState {
   readonly editorAriaPlaceholder: string | null;
   readonly activeInsideContent: boolean;
   readonly activeControlName: string | null;
+  readonly caretOffset: number;
 }
 
 export async function readShadowEditorDomState(page: Page): Promise<ShadowEditorDomState> {
@@ -170,6 +192,8 @@ export async function readShadowEditorDomState(page: Page): Promise<ShadowEditor
     const shadow = host?.shadowRoot ?? null;
     const content = shadow?.querySelector('.cm-content') ?? null;
     const active = shadow?.activeElement ?? null;
+    const rawCaret = host?.getAttribute('data-caret-offset');
+    const parsedCaret = rawCaret !== null && rawCaret !== undefined ? Number(rawCaret) : -1;
     return {
       hasShadow: shadow !== null,
       styleElementCount: shadow ? shadow.querySelectorAll('style').length : -1,
@@ -178,8 +202,14 @@ export async function readShadowEditorDomState(page: Page): Promise<ShadowEditor
       editorAriaPlaceholder: content?.getAttribute('aria-placeholder') ?? null,
       activeInsideContent: Boolean(active?.classList.contains('cm-content')),
       activeControlName: active?.getAttribute('name') ?? null,
+      caretOffset: Number.isFinite(parsedCaret) ? parsedCaret : -1,
     };
   });
+}
+
+export async function readEditorCaretOffset(page: Page): Promise<number> {
+  const state = await readShadowEditorDomState(page);
+  return state.caretOffset;
 }
 
 export function encodeUtf8Bytes(text: string): number[] {

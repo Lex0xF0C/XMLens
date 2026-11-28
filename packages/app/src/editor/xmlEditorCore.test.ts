@@ -306,15 +306,16 @@ describe('xmlEditorCore (Node / pure EditorState)', () => {
     }
   });
 
-  it('enables @codemirror/lang-xml autoCloseTags via EditorView.inputHandler by default', () => {
-    const defaultState = createNodeEditorState('');
+  it('disables @codemirror/lang-xml autoCloseTags by default (EditorView.inputHandler facet is empty)', () => {
+    const prodState = createNodeEditorState('');
+    const defaultLangXmlState = EditorState.create({ extensions: [xml()] });
     const directAutoCloseState = EditorState.create({ extensions: [autoCloseTags] });
-    const disabledState = EditorState.create({ extensions: [xml({ autoCloseTags: false })] });
 
-    // Facet inspection is DOM-free; actual inputHandler firing on DOM typing requires EditorView.
-    const defaultHandlers = defaultState.facet(EditorView.inputHandler);
-    expect(defaultHandlers).toHaveLength(1);
-    expect(defaultHandlers).toEqual(directAutoCloseState.facet(EditorView.inputHandler));
-    expect(disabledState.facet(EditorView.inputHandler)).toHaveLength(0);
+    // Facet inspection is DOM-free; actual DOM input event suppression requires EditorView.
+    expect(prodState.facet(EditorView.inputHandler)).toHaveLength(0);
+    expect(defaultLangXmlState.facet(EditorView.inputHandler)).toEqual(
+      directAutoCloseState.facet(EditorView.inputHandler),
+    );
+    expect(defaultLangXmlState.facet(EditorView.inputHandler)).toHaveLength(1);
   });
 });

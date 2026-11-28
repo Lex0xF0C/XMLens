@@ -265,6 +265,11 @@ export const xmlEditorTheme = EditorView.theme({
     color: 'var(--text-primary)',
     border: '1px solid var(--border-color)',
     borderRadius: '2px',
+    fontSize: '12px',
+    lineHeight: '1.3',
+    minHeight: '24px',
+    minWidth: '24px',
+    padding: '3px 8px',
   },
   '.cm-button:hover': {
     backgroundColor: 'var(--bg-control-hover)',
@@ -283,13 +288,34 @@ export const xmlEditorTheme = EditorView.theme({
     color: 'var(--text-primary)',
     border: '1px solid var(--border-color)',
     borderRadius: '2px',
+    fontSize: '12px',
+    lineHeight: '1.3',
+    minHeight: '24px',
+    padding: '2px 6px',
   },
   '.cm-textfield::placeholder': {
     color: 'var(--text-secondary)',
     opacity: '1',
   },
+  '.cm-panel.cm-search': {
+    paddingRight: '32px',
+  },
+  '.cm-panel.cm-search label': {
+    fontSize: '12px',
+    minHeight: '24px',
+    display: 'inline-flex',
+    alignItems: 'center',
+    gap: '4px',
+  },
   '.cm-panel.cm-search [name=close]': {
     color: 'var(--text-primary)',
+    minWidth: '24px',
+    minHeight: '24px',
+    padding: '2px',
+    display: 'inline-flex',
+    alignItems: 'center',
+    justifyContent: 'center',
+    cursor: 'pointer',
   },
   '.cm-panel.cm-panel-lint ul [aria-selected]': {
     backgroundColor: 'var(--selection-bg)',
@@ -317,8 +343,9 @@ export interface XmlEditorExtensionOptions {
 
 /**
  * Creates the production CodeMirror 6 extension bundle for Option A (`ShadowRoot` +
- * `adoptedStyleSheets`). Intentionally omits `EditorView.cspNonce` and `indentWithTab` (so `Tab`
- * / `Shift+Tab` move keyboard focus out of the editor cleanly).
+ * `adoptedStyleSheets`). Intentionally omits `EditorView.cspNonce`, `indentWithTab` (so `Tab` /
+ * `Shift+Tab` move keyboard focus out of the editor cleanly), and `autoCloseTags` (so typed
+ * XML characters remain deterministic without duplicating explicit closing tags).
  */
 export function createXmlEditorExtensions(options: XmlEditorExtensionOptions): Extension[] {
   return [
@@ -332,7 +359,7 @@ export function createXmlEditorExtensions(options: XmlEditorExtensionOptions): E
     bracketMatching(),
     syntaxHighlighting(xmlEditorHighlightStyle),
     xmlEditorTheme,
-    xml(),
+    xml({ autoCloseTags: false }),
     linter(null),
     search({ top: true }),
     keymap.of([...defaultKeymap, ...historyKeymap, ...foldKeymap, ...searchKeymap, ...lintKeymap]),

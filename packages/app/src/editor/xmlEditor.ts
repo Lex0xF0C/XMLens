@@ -109,9 +109,14 @@ export function mountXmlEditor(options: MountXmlEditorOptions): XmlEditor {
     },
   });
 
+  const syncCaretDataset = (): void => {
+    host.dataset.caretOffset = String(view.state.selection.main.head);
+  };
+
   const updateListenerExtension = EditorView.updateListener.of((update) => {
     const classification = classifyEditorUpdate(update);
     if (classification.docChanged || classification.selectionSet) {
+      syncCaretDataset();
       options.onUpdate(classification);
     }
   });
@@ -135,6 +140,7 @@ export function mountXmlEditor(options: MountXmlEditorOptions): XmlEditor {
     root: shadowRoot,
     state: buildState(options.initialText ?? ''),
   });
+  syncCaretDataset();
 
   // Fallback listeners on `.cm-host` handle drags over gutters/scroller outside `.cm-content`
   // while skipping events already intercepted by `EditorView.domEventHandlers`.
@@ -198,6 +204,7 @@ export function mountXmlEditor(options: MountXmlEditorOptions): XmlEditor {
 
     setDocument(text: string): void {
       view.setState(buildState(text));
+      syncCaretDataset();
     },
 
     replaceUndoable(formattedText: string): void {

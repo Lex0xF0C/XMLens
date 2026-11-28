@@ -10,11 +10,22 @@ This changelog separates **development changelog versions** (`DEV-NNNN`, monoton
 ## [DEV-0017] - 2026-11-28
 
 - **Sync:** direct
-- **Refs:** ADR-0005, packages/app/src/editor/xmlEditorCore.test.ts, CHANGELOG.md
+- **Refs:** ADR-0005, ADR-0006, ADR-0014, packages/app/src/editor/xmlEditorCore.ts, packages/app/src/editor/xmlEditor.ts, packages/app/src/editor/xmlEditorCore.test.ts, tests/e2e/helpers.ts, tests/e2e/app.spec.ts, docs/adr/0005-codemirror-and-csp.md, docs/adr/0006-e2e-and-a11y-tooling.md, docs/feature-matrix.md, CHANGELOG.md
 
 ### Added
 
-- Added a DOM-free Node/Vitest unit test in `packages/app/src/editor/xmlEditorCore.test.ts` verifying that `createXmlEditorExtensions` registers `@codemirror/lang-xml`'s `autoCloseTags` (`EditorView.inputHandler` facet) by default while `xml({ autoCloseTags: false })` registers none (ahead of deciding between disabling `autoCloseTags` vs. adapting E2E typing expectations for `tests/e2e/app.spec.ts`).
+- Added a DOM-free Node/Vitest unit test in `packages/app/src/editor/xmlEditorCore.test.ts` verifying that `createXmlEditorExtensions` disables `@codemirror/lang-xml` `autoCloseTags` (`EditorView.inputHandler` facet is empty `0`) while default `xml()` enables `autoCloseTags` (`1`).
+- Exposed `data-caret-offset` on `#cm-host` in `packages/app/src/editor/xmlEditor.ts` (`view.state.selection.main.head`) and `caretOffset` / `readEditorCaretOffset(page)` in `tests/e2e/helpers.ts`, plus `formatAxeViolationSummary` and `contextLabel` in `expectNoAxeViolations` (preserving `expect(results.violations).toEqual([])` while printing concise rule/impact/target/node-count summaries on failure).
+
+### Changed
+
+- Disabled `@codemirror/lang-xml` `autoCloseTags` in `packages/app/src/editor/xmlEditorCore.ts` (`xml({ autoCloseTags: false })`) for predictable raw text input consistent with omitting `indentWithTab` (`ADR-0005`), resolving closing-tag duplication during `keyboard.type(...)` across `tests/e2e/app.spec.ts`.
+- Updated `docs/adr/0005-codemirror-and-csp.md`, `docs/adr/0006-e2e-and-a11y-tooling.md`, and `docs/feature-matrix.md` §1–§2 to record the `autoCloseTags: false` decision, `CI run 46145858031` verified root causes vs. `unverified` items (exact axe rule breakdown / WebKit 114 violations, Firefox `frame.evaluate` `Page crashed` cause, and WebKit Test 4 Redo re-check), and awaiting CI re-run.
+
+### Fixed
+
+- Added `>= 24px` sizing (`minHeight`, `minWidth`, `padding`, `fontSize: '12px'`) for `.cm-button`, `.cm-textfield`, `.cm-panel.cm-search label`, and `.cm-panel.cm-search [name=close]` (with `paddingRight: '32px'` on `.cm-panel.cm-search`) in `xmlEditorTheme` (`packages/app/src/editor/xmlEditorCore.ts`) while keeping flat `1px` borders and WCAG 2.2 AA theme tokens.
+- Fixed Test 8 in `tests/e2e/app.spec.ts` to match `ADR-0014` (`resolveEffectiveXPathStatus` and `' › '` breadcrumbs): verified diagnostic click focuses `.cm-content`, jumps `caretOffset` to error offset `21` while `#status-xpath` stays `—`, and added a well-formed `<root><child>text</child></root>` caret check verifying `#status-xpath` displays `root › child`.
 
 ## [DEV-0016] - 2026-11-28
 

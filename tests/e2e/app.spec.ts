@@ -11,6 +11,7 @@ import {
   encodeUtf8BomBytes,
   encodeUtf8Bytes,
   expectNoAxeViolations,
+  readEditorCaretOffset,
   readEditorLines,
   readEditorText,
   readShadowEditorDomState,
@@ -39,20 +40,20 @@ for (const locale of LOCALES) {
       expect(shadowState.editorAriaLabel).toBe(t(locale, 'pane.editorHeading'));
 
       await expect(page.locator('.diag-message')).toContainText(t(locale, 'preview.empty'));
-      await expectNoAxeViolations(page);
+      await expectNoAxeViolations(page, `${locale}:initial-empty`);
 
       // Sample loaded state
       await page.getByRole('button', { name: t(locale, 'toolbar.loadSample') }).click();
       await expect(page.locator('footer.status-bar')).toContainText(
         t(locale, 'statusBar.wellFormed'),
       );
-      await expectNoAxeViolations(page);
+      await expectNoAxeViolations(page, `${locale}:sample-loaded`);
 
       // About dialog open -> axe -> Escape closes and restores focus
       await page.locator('#about-button').click();
       const aboutDialog = page.locator('dialog.about-dialog:not(.save-dialog)');
       await expect(aboutDialog).toBeVisible();
-      await expectNoAxeViolations(page);
+      await expectNoAxeViolations(page, `${locale}:about-dialog`);
       await page.keyboard.press('Escape');
       await expect(aboutDialog).not.toBeVisible();
       await expect(page.locator('#about-button')).toBeFocused();
@@ -62,7 +63,7 @@ for (const locale of LOCALES) {
       const saveDialog = page.locator('dialog.save-dialog');
       await expect(saveDialog).toBeVisible();
       await expect(page.locator('#save-filename-input')).toBeFocused();
-      await expectNoAxeViolations(page);
+      await expectNoAxeViolations(page, `${locale}:save-dialog`);
       await page.keyboard.press('Escape');
       await expect(saveDialog).not.toBeVisible();
       await expect(page.locator('#save-button')).toBeFocused();
@@ -79,7 +80,7 @@ for (const locale of LOCALES) {
 
       await page.locator('#search-button').click();
       await expect(page.locator('#cm-host .cm-panel.cm-search')).toBeVisible();
-      await expectNoAxeViolations(page);
+      await expectNoAxeViolations(page, `${locale}:malformed-search`);
 
       await assertCleanPage(collectors);
     });
@@ -101,7 +102,7 @@ for (const locale of LOCALES) {
       for (const theme of THEMES) {
         await page.locator('#theme-select').selectOption(theme);
         await expect(page.locator('html')).toHaveAttribute('data-theme', theme);
-        await expectNoAxeViolations(page);
+        await expectNoAxeViolations(page, `${locale}:theme-${theme}`);
       }
 
       await assertCleanPage(collectors);
@@ -408,11 +409,12 @@ for (const locale of LOCALES) {
       await assertCleanPage(collectors);
     });
 
-    test('triggers debounced diagnostics after typing and jumps caret + updates XPath on diagnostic click', async ({
+    test('triggers debounced diagnostics, jumps caret on diagnostic click, and updates XPath on well-formed caret movement', async ({
       page,
     }) => {
       const collectors = await attachDiagnosticsCollectors(page);
       await page.goto(`./?lang=${locale}`);
+      const shortcuts = await detectPlatformShortcuts(page);
 
       const editorContent = page.locator('#cm-host .cm-content');
       await editorContent.click();
@@ -422,19 +424,39 @@ for (const locale of LOCALES) {
       await expect(diagBtn).toBeVisible();
       await expect(page.locator('#cm-host .cm-lintRange-error').first()).toBeVisible();
 
-      // Move caret back to offset 0 before `<root>` and verify XPath clears to `—`
+      // Move caret back to offset 0 before `<root>` and verify XPath remains `—`
       await editorContent.click();
       for (let i = 0; i < 40; i++) {
         await page.keyboard.press('ArrowLeft');
       }
+      await expect.poll(() => readEditorCaretOffset(page)).toBe(0);
       await expect(page.locator('#status-xpath')).toHaveText(
         t(locale, 'statusBar.xpath', { value: t(locale, 'statusBar.xpathNone') }),
       );
 
-      // Click diagnostic button -> focuses editor, moves caret to error offset, updates XPath
+      // Click diagnostic button -> focuses editor and moves caret to the error offset (21 for `</root>`),
+      // while XPath stays `—` on malformed XML per ADR-0014.
       await diagBtn.click();
-      expect((await readShadowEditorDomState(page)).activeInsideContent).toBe(true);
-      await expect(page.locator('#status-xpath')).toContainText('/root');
+      const shadowAfterJump = await readShadowEditorDomState(page);
+      expect(shadowAfterJump.activeInsideContent).toBe(true);
+      expect(shadowAfterJump.caretOffset).toBe(21);
+      await expect(page.locator('#status-xpath')).toHaveText(
+        t(locale, 'statusBar.xpath', { value: t(locale, 'statusBar.xpathNone') }),
+      );
+
+      // Well-formed XML + caret movement inside `<child>` updates status-bar XPath breadcrumb (`root › child`)
+      await page.keyboard.press(`${shortcuts.mod}+a`);
+      await page.keyboard.type('<root><child>text</child></root>');
+      await expect(page.locator('footer.status-bar')).toContainText(
+        t(locale, 'statusBar.wellFormed'),
+      );
+      for (let i = 0; i < 15; i++) {
+        await page.keyboard.press('ArrowLeft');
+      }
+      await expect.poll(() => readEditorCaretOffset(page)).toBe(16);
+      await expect(page.locator('#status-xpath')).toHaveText(
+        t(locale, 'statusBar.xpath', { value: 'root › child' }),
+      );
 
       await assertCleanPage(collectors);
     });
