@@ -1,7 +1,7 @@
 import AxeBuilder from '@axe-core/playwright';
-import { expect, type Page } from '@playwright/test';
-import enCatalog from '../../locales/en.json';
-import jaCatalog from '../../locales/ja.json';
+import { expect, type Locator, type Page } from '@playwright/test';
+import enCatalog from '../../locales/en.json' with { type: 'json' };
+import jaCatalog from '../../locales/ja.json' with { type: 'json' };
 
 export type LocaleCode = 'en' | 'ja';
 export type MessageKey = keyof typeof enCatalog;
@@ -199,7 +199,10 @@ export function encodeUtf16LeBomBytes(text: string): number[] {
   return bytes;
 }
 
-type SetInputFileObject = Extract<Parameters<Locator['setInputFiles']>[0], { readonly name: string }>;
+type SetInputFileObject = Extract<
+  Parameters<Locator['setInputFiles']>[0],
+  { readonly name: string }
+>;
 
 export function buildInputFilePayload(
   name: string,

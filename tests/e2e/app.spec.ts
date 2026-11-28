@@ -285,22 +285,19 @@ for (const locale of LOCALES) {
       const fileInput = page.locator('input.hidden-file-input');
       const statusBar = page.locator('footer.status-bar');
 
-      await fileInput.setInputFiles({
-        name: 'utf8.xml',
-        mimeType: 'application/xml',
-        buffer: Buffer.from(
+      await fileInput.setInputFiles(
+        buildInputFilePayload(
+          'utf8.xml',
           encodeUtf8Bytes('<?xml version="1.0" encoding="UTF-8"?>\n<root>日本語UTF8</root>'),
         ),
-      });
+      );
       await expect.poll(() => readEditorText(page)).toContain('日本語UTF8');
       await expect(statusBar).toContainText(t(locale, 'statusBar.encoding', { value: 'UTF-8' }));
       await expect(statusBar).toContainText(t(locale, 'statusBar.wellFormed'));
 
-      await fileInput.setInputFiles({
-        name: 'utf8-bom.xml',
-        mimeType: 'application/xml',
-        buffer: Buffer.from(encodeUtf8BomBytes('<root>BOMテスト</root>')),
-      });
+      await fileInput.setInputFiles(
+        buildInputFilePayload('utf8-bom.xml', encodeUtf8BomBytes('<root>BOMテスト</root>')),
+      );
       await expect.poll(() => readEditorText(page)).toContain('BOMテスト');
       await expect(statusBar).toContainText(
         t(locale, 'statusBar.encoding', {
@@ -308,15 +305,14 @@ for (const locale of LOCALES) {
         }),
       );
 
-      await fileInput.setInputFiles({
-        name: 'utf16le.xml',
-        mimeType: 'application/xml',
-        buffer: Buffer.from(
+      await fileInput.setInputFiles(
+        buildInputFilePayload(
+          'utf16le.xml',
           encodeUtf16LeBomBytes(
             '<?xml version="1.0" encoding="UTF-16"?>\n<root>UTF16テスト</root>',
           ),
         ),
-      });
+      );
       await expect.poll(() => readEditorText(page)).toContain('UTF16テスト');
       await expect(statusBar).toContainText(
         t(locale, 'statusBar.encoding', {
@@ -324,11 +320,7 @@ for (const locale of LOCALES) {
         }),
       );
 
-      await fileInput.setInputFiles({
-        name: 'sjis.xml',
-        mimeType: 'application/xml',
-        buffer: Buffer.from(buildShiftJisSampleBytes()),
-      });
+      await fileInput.setInputFiles(buildInputFilePayload('sjis.xml', buildShiftJisSampleBytes()));
       await expect.poll(() => readEditorText(page)).toContain('<root>あい</root>');
       await expect(statusBar).toContainText(
         t(locale, 'statusBar.encoding', { value: 'Shift_JIS' }),
@@ -336,11 +328,9 @@ for (const locale of LOCALES) {
       await expect(statusBar).toContainText(t(locale, 'statusBar.wellFormed'));
 
       const oversizedPayload = `<root>${'a'.repeat(1024 * 1024 + 64)}</root>`;
-      await fileInput.setInputFiles({
-        name: 'too-large.xml',
-        mimeType: 'application/xml',
-        buffer: Buffer.from(encodeUtf8Bytes(oversizedPayload)),
-      });
+      await fileInput.setInputFiles(
+        buildInputFilePayload('too-large.xml', encodeUtf8Bytes(oversizedPayload)),
+      );
       await expect(statusBar).toContainText(t(locale, 'statusBar.tooLarge'));
       await expect(page.locator('.diag-message')).toContainText(
         t(locale, 'preview.tooLarge', { limitMb: 1 }),

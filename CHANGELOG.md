@@ -7,6 +7,17 @@ This changelog separates **development changelog versions** (`DEV-NNNN`, monoton
 
 (none)
 
+## [DEV-0016] - 2026-11-28
+
+- **Sync:** direct
+- **Refs:** ADR-0006, tests/e2e/helpers.ts, tests/e2e/app.spec.ts, docs/feature-matrix.md, CHANGELOG.md
+
+### Fixed
+
+- Added `with { type: 'json' }` import attributes to `locales/en.json` and `locales/ja.json` imports and imported `type Locator` from `@playwright/test` in `tests/e2e/helpers.ts`.
+- Replaced direct `Buffer.from(...)` calls in `tests/e2e/app.spec.ts` with `buildInputFilePayload`, resolving the unused-import lint error (`@typescript-eslint/no-unused-vars`) and `TS2580` (`Buffer`) type error without adding `@types/node`.
+- Updated `docs/feature-matrix.md` to record that the initial CI `e2e` run failed on the JSON import attribute and has been fixed pending re-run.
+
 ## [DEV-0015] - 2026-11-28
 
 - **Sync:** direct
