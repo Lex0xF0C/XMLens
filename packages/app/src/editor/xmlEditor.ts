@@ -109,8 +109,11 @@ export function mountXmlEditor(options: MountXmlEditorOptions): XmlEditor {
     },
   });
 
+  // Expose caret offset and doc length on `#cm-host` so E2E diagnostics can distinguish
+  // `EditorState.doc` trailing newlines from extra `.cm-line` DOM nodes without leaking internals.
   const syncCaretDataset = (): void => {
     host.dataset.caretOffset = String(view.state.selection.main.head);
+    host.dataset.docLength = String(view.state.doc.length);
   };
 
   const updateListenerExtension = EditorView.updateListener.of((update) => {

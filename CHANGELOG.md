@@ -7,6 +7,25 @@ This changelog separates **development changelog versions** (`DEV-NNNN`, monoton
 
 (none)
 
+## [DEV-0018] - 2026-11-28
+
+- **Sync:** direct
+- **Refs:** ADR-0005, ADR-0006, packages/app/src/editor/xmlEditor.ts, tests/e2e/helpers.ts, tests/e2e/app.spec.ts, tests/e2e/playwright.config.ts, docs/adr/0005-codemirror-and-csp.md, docs/adr/0006-e2e-and-a11y-tooling.md, docs/feature-matrix.md, CHANGELOG.md
+
+### Added
+
+- Added E2E-only `style-src-attr` diagnostics in `tests/e2e/helpers.ts` (`addInitScript` wrapping `CSSStyleDeclaration.prototype.cssText` setter and `Element.prototype.setAttribute('style', ...)` while preserving original behavior and recording up to 50 call stacks/target summaries into `window.__xmlensStyleAttrWrites`, surfaced in `assertCleanPage` on CSP violations) without modifying CSP or production styling.
+- Exposed `data-doc-length` (`view.state.doc.length`) alongside `data-caret-offset` on `#cm-host` in `packages/app/src/editor/xmlEditor.ts` (`syncCaretDataset`) and added `readEditorDebugSnapshot(page)` in `tests/e2e/helpers.ts`, wrapping Test 4's Undo assertion in `tests/e2e/app.spec.ts` to print `readEditorLines`, `.cm-line` `outerHTML`, `data-caret-offset`, and `data-doc-length` on failure without changing the expected XML string.
+
+### Changed
+
+- Set `workers: 1` on CI only (`process?.env?.CI` read safely via `globalThis` without `@types/node`) in `tests/e2e/playwright.config.ts` to isolate Firefox `Page crashed` during `wcag22aa` axe checks while retaining all existing axe assertions.
+- Updated `docs/adr/0005-codemirror-and-csp.md`, `docs/adr/0006-e2e-and-a11y-tooling.md`, and `docs/feature-matrix.md` §1–§2 to record the post-`DEV-0017` CI `e2e` re-run (`28 passed / 20 failed`: Chromium/WebKit axe checks resolved, `autoCloseTags: false` verified, Test 8 caret arithmetic identified) vs. `unverified` root causes awaiting CI instrumentation output.
+
+### Fixed
+
+- Fixed the Test 8 caret-offset arithmetic error in `tests/e2e/app.spec.ts` (`<root><child>text</child></root>` is 32 characters, so `15` `ArrowLeft` presses land at `17` = `wellFormedXml.indexOf('</child>')` rather than `16`; replaced magic numbers with `wellFormedXml.indexOf('</child>')` and `wellFormedXml.length - expectedCaretOffset`).
+
 ## [DEV-0017] - 2026-11-28
 
 - **Sync:** direct

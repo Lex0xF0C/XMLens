@@ -12,6 +12,7 @@ import {
   encodeUtf8Bytes,
   expectNoAxeViolations,
   readEditorCaretOffset,
+  readEditorDebugSnapshot,
   readEditorLines,
   readEditorText,
   readShadowEditorDomState,
@@ -221,7 +222,23 @@ for (const locale of LOCALES) {
 
       await editorContent.click();
       await page.keyboard.press(shortcuts.undo);
-      await expect.poll(() => readEditorText(page)).toBe('<root><a><b/></a></root>');
+      try {
+        await expect.poll(() => readEditorText(page)).toBe('<root><a><b/></a></root>');
+      } catch (err: unknown) {
+        const snapshot = await readEditorDebugSnapshot(page);
+        const origMessage = err instanceof Error ? err.message : String(err);
+        throw new Error(
+          [
+            origMessage,
+            `[Test 4 Undo debug (${locale})]`,
+            `readEditorLines: ${JSON.stringify(snapshot.lines)}`,
+            `cm-line outerHTML: ${JSON.stringify(snapshot.lineOuterHtmls)}`,
+            `data-caret-offset: ${snapshot.caretOffset}`,
+            `data-doc-length: ${snapshot.docLength}`,
+          ].join('\n'),
+          { cause: err },
+        );
+      }
 
       await page.keyboard.press(shortcuts.redo);
       await expect.poll(() => readEditorText(page)).toBe(formattedText);
@@ -445,15 +462,17 @@ for (const locale of LOCALES) {
       );
 
       // Well-formed XML + caret movement inside `<child>` updates status-bar XPath breadcrumb (`root › child`)
+      const wellFormedXml = '<root><child>text</child></root>';
+      const expectedCaretOffset = wellFormedXml.indexOf('</child>');
       await page.keyboard.press(`${shortcuts.mod}+a`);
-      await page.keyboard.type('<root><child>text</child></root>');
+      await page.keyboard.type(wellFormedXml);
       await expect(page.locator('footer.status-bar')).toContainText(
         t(locale, 'statusBar.wellFormed'),
       );
-      for (let i = 0; i < 15; i++) {
+      for (let i = 0; i < wellFormedXml.length - expectedCaretOffset; i++) {
         await page.keyboard.press('ArrowLeft');
       }
-      await expect.poll(() => readEditorCaretOffset(page)).toBe(16);
+      await expect.poll(() => readEditorCaretOffset(page)).toBe(expectedCaretOffset);
       await expect(page.locator('#status-xpath')).toHaveText(
         t(locale, 'statusBar.xpath', { value: 'root › child' }),
       );

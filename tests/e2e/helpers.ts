@@ -34,9 +34,18 @@ export interface RecordedCspViolation {
   readonly lineNumber: number;
 }
 
+export interface StyleAttrWriteRecord {
+  readonly kind: 'cssText' | 'setAttribute';
+  readonly value: string;
+  readonly targetSummary: string;
+  readonly stack: string;
+}
+
 declare global {
   interface Window {
     __xmlensCspViolations?: RecordedCspViolation[];
+    __xmlensStyleAttrWrites?: StyleAttrWriteRecord[];
+    __xmlensStyleAttrHooked?: boolean;
   }
 }
 
@@ -45,6 +54,7 @@ export interface DiagnosticsCollectors {
   readonly pageErrors: string[];
   readonly disallowedRequests: string[];
   readonly readCspViolations: () => Promise<RecordedCspViolation[]>;
+  readonly readStyleAttrWrites: () => Promise<StyleAttrWriteRecord[]>;
 }
 
 const EXPECTED_ORIGIN = 'http://127.0.0.1:3000';
@@ -83,6 +93,7 @@ export async function attachDiagnosticsCollectors(page: Page): Promise<Diagnosti
 
   await page.addInitScript(() => {
     window.__xmlensCspViolations = [];
+    window.__xmlensStyleAttrWrites = [];
     document.addEventListener(
       'securitypolicyviolation',
       (event) => {
@@ -96,6 +107,82 @@ export async function attachDiagnosticsCollectors(page: Page): Promise<Diagnosti
       },
       true,
     );
+
+    if (window.__xmlensStyleAttrHooked) {
+      return;
+    }
+    window.__xmlensStyleAttrHooked = true;
+
+    const MAX_STYLE_ATTR_RECORDS = 50;
+    const recordWrite = (entry: StyleAttrWriteRecord): void => {
+      const list = window.__xmlensStyleAttrWrites;
+      if (list && list.length < MAX_STYLE_ATTR_RECORDS) {
+        list.push(entry);
+      }
+    };
+
+    const describeElementChain = (el: Element): string => {
+      const parts: string[] = [];
+      let current: Node | null = el;
+      for (let depth = 0; current && depth < 6; depth++) {
+        if (current instanceof Element) {
+          const idPart = current.id ? `#${current.id}` : '';
+          const classPart =
+            typeof current.className === 'string' && current.className.trim().length > 0
+              ? `.${current.className.trim().split(/\s+/).slice(0, 3).join('.')}`
+              : '';
+          parts.push(`${current.tagName.toLowerCase()}${idPart}${classPart}`);
+          current = current.parentNode;
+        } else if (current instanceof ShadowRoot) {
+          parts.push('::shadow-root');
+          current = current.host;
+        } else {
+          break;
+        }
+      }
+      return parts.join(' < ');
+    };
+
+    const cssTextDescriptor = Object.getOwnPropertyDescriptor(
+      CSSStyleDeclaration.prototype,
+      'cssText',
+    );
+    if (cssTextDescriptor?.set) {
+      const originalSetCssText = cssTextDescriptor.set;
+      Object.defineProperty(CSSStyleDeclaration.prototype, 'cssText', {
+        configurable: cssTextDescriptor.configurable ?? true,
+        enumerable: cssTextDescriptor.enumerable ?? true,
+        ...(cssTextDescriptor.get !== undefined ? { get: cssTextDescriptor.get } : {}),
+        set(this: CSSStyleDeclaration, value: string) {
+          const stack = new Error().stack ?? '(no stack)';
+          recordWrite({
+            kind: 'cssText',
+            value: String(value),
+            targetSummary: 'CSSStyleDeclaration.cssText',
+            stack,
+          });
+          originalSetCssText.call(this, value);
+        },
+      });
+    }
+
+    const originalSetAttribute = Element.prototype.setAttribute;
+    Element.prototype.setAttribute = function setAttributeWithStyleTrace(
+      this: Element,
+      name: string,
+      value: string,
+    ): void {
+      if (typeof name === 'string' && name.toLowerCase() === 'style') {
+        const stack = new Error().stack ?? '(no stack)';
+        recordWrite({
+          kind: 'setAttribute',
+          value: String(value),
+          targetSummary: describeElementChain(this),
+          stack,
+        });
+      }
+      originalSetAttribute.call(this, name, value);
+    };
   });
 
   return {
@@ -103,11 +190,20 @@ export async function attachDiagnosticsCollectors(page: Page): Promise<Diagnosti
     pageErrors,
     disallowedRequests,
     readCspViolations: () => page.evaluate(() => window.__xmlensCspViolations ?? []),
+    readStyleAttrWrites: () => page.evaluate(() => window.__xmlensStyleAttrWrites ?? []),
   };
 }
 
 export async function assertCleanPage(collectors: DiagnosticsCollectors): Promise<void> {
-  expect(await collectors.readCspViolations()).toEqual([]);
+  const cspViolations = await collectors.readCspViolations();
+  if (cspViolations.length > 0) {
+    const styleAttrWrites = await collectors.readStyleAttrWrites();
+    const detailMessage = [
+      `CSP violations (${cspViolations.length}): ${JSON.stringify(cspViolations, null, 2)}`,
+      `Recorded style-attr/cssText writes (${styleAttrWrites.length}): ${JSON.stringify(styleAttrWrites, null, 2)}`,
+    ].join('\n');
+    expect(cspViolations, detailMessage).toEqual([]);
+  }
   expect(collectors.consoleErrors).toEqual([]);
   expect(collectors.pageErrors).toEqual([]);
   expect(collectors.disallowedRequests).toEqual([]);
@@ -184,6 +280,7 @@ export interface ShadowEditorDomState {
   readonly activeInsideContent: boolean;
   readonly activeControlName: string | null;
   readonly caretOffset: number;
+  readonly docLength: number;
 }
 
 export async function readShadowEditorDomState(page: Page): Promise<ShadowEditorDomState> {
@@ -194,6 +291,9 @@ export async function readShadowEditorDomState(page: Page): Promise<ShadowEditor
     const active = shadow?.activeElement ?? null;
     const rawCaret = host?.getAttribute('data-caret-offset');
     const parsedCaret = rawCaret !== null && rawCaret !== undefined ? Number(rawCaret) : -1;
+    const rawDocLength = host?.getAttribute('data-doc-length');
+    const parsedDocLength =
+      rawDocLength !== null && rawDocLength !== undefined ? Number(rawDocLength) : -1;
     return {
       hasShadow: shadow !== null,
       styleElementCount: shadow ? shadow.querySelectorAll('style').length : -1,
@@ -203,6 +303,7 @@ export async function readShadowEditorDomState(page: Page): Promise<ShadowEditor
       activeInsideContent: Boolean(active?.classList.contains('cm-content')),
       activeControlName: active?.getAttribute('name') ?? null,
       caretOffset: Number.isFinite(parsedCaret) ? parsedCaret : -1,
+      docLength: Number.isFinite(parsedDocLength) ? parsedDocLength : -1,
     };
   });
 }
@@ -210,6 +311,32 @@ export async function readShadowEditorDomState(page: Page): Promise<ShadowEditor
 export async function readEditorCaretOffset(page: Page): Promise<number> {
   const state = await readShadowEditorDomState(page);
   return state.caretOffset;
+}
+
+export interface EditorDebugSnapshot {
+  readonly lines: string[];
+  readonly lineOuterHtmls: string[];
+  readonly caretOffset: number;
+  readonly docLength: number;
+}
+
+export async function readEditorDebugSnapshot(page: Page): Promise<EditorDebugSnapshot> {
+  return page.evaluate(() => {
+    const host = document.getElementById('cm-host');
+    const shadow = host?.shadowRoot ?? null;
+    const lineEls = shadow ? Array.from(shadow.querySelectorAll('.cm-line')) : [];
+    const rawCaret = host?.getAttribute('data-caret-offset');
+    const parsedCaret = rawCaret !== null && rawCaret !== undefined ? Number(rawCaret) : -1;
+    const rawDocLength = host?.getAttribute('data-doc-length');
+    const parsedDocLength =
+      rawDocLength !== null && rawDocLength !== undefined ? Number(rawDocLength) : -1;
+    return {
+      lines: lineEls.map((el) => el.textContent ?? ''),
+      lineOuterHtmls: lineEls.map((el) => el.outerHTML),
+      caretOffset: Number.isFinite(parsedCaret) ? parsedCaret : -1,
+      docLength: Number.isFinite(parsedDocLength) ? parsedDocLength : -1,
+    };
+  });
 }
 
 export function encodeUtf8Bytes(text: string): number[] {

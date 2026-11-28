@@ -1,9 +1,18 @@
 import { defineConfig, devices } from '@playwright/test';
 
+const isCi = Boolean(
+  (
+    globalThis as {
+      readonly process?: { readonly env?: { readonly CI?: string } };
+    }
+  ).process?.env?.CI,
+);
+
 export default defineConfig({
   testDir: '.',
   testMatch: /\.spec\.ts$/,
   fullyParallel: true,
+  ...(isCi ? { workers: 1 } : {}),
   retries: 0,
   reporter: [['list'], ['html', { open: 'never', outputFolder: '../../playwright-report' }]],
   outputDir: '../../test-results',
