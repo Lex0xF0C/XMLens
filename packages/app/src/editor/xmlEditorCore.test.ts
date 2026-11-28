@@ -1,4 +1,5 @@
 import { isolateHistory, redo, undo } from '@codemirror/commands';
+import { autoCloseTags, xml } from '@codemirror/lang-xml';
 import { foldable, matchBrackets } from '@codemirror/language';
 import { setDiagnostics } from '@codemirror/lint';
 import { Compartment, EditorState, type Transaction } from '@codemirror/state';
@@ -303,5 +304,17 @@ describe('xmlEditorCore (Node / pure EditorState)', () => {
     if (xpath.ok) {
       expect(xpath.breadcrumb).toBe('akomaNtoso › act › body › p');
     }
+  });
+
+  it('enables @codemirror/lang-xml autoCloseTags via EditorView.inputHandler by default', () => {
+    const defaultState = createNodeEditorState('');
+    const directAutoCloseState = EditorState.create({ extensions: [autoCloseTags] });
+    const disabledState = EditorState.create({ extensions: [xml({ autoCloseTags: false })] });
+
+    // Facet inspection is DOM-free; actual inputHandler firing on DOM typing requires EditorView.
+    const defaultHandlers = defaultState.facet(EditorView.inputHandler);
+    expect(defaultHandlers).toHaveLength(1);
+    expect(defaultHandlers).toEqual(directAutoCloseState.facet(EditorView.inputHandler));
+    expect(disabledState.facet(EditorView.inputHandler)).toHaveLength(0);
   });
 });

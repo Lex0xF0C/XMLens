@@ -7,6 +7,15 @@ This changelog separates **development changelog versions** (`DEV-NNNN`, monoton
 
 (none)
 
+## [DEV-0017] - 2026-11-28
+
+- **Sync:** direct
+- **Refs:** ADR-0005, packages/app/src/editor/xmlEditorCore.test.ts, CHANGELOG.md
+
+### Added
+
+- Added a DOM-free Node/Vitest unit test in `packages/app/src/editor/xmlEditorCore.test.ts` verifying that `createXmlEditorExtensions` registers `@codemirror/lang-xml`'s `autoCloseTags` (`EditorView.inputHandler` facet) by default while `xml({ autoCloseTags: false })` registers none (ahead of deciding between disabling `autoCloseTags` vs. adapting E2E typing expectations for `tests/e2e/app.spec.ts`).
+
 ## [DEV-0016] - 2026-11-28
 
 - **Sync:** direct
