@@ -7,6 +7,19 @@ This changelog separates **development changelog versions** (`DEV-NNNN`, monoton
 
 (none)
 
+## [DEV-0024] - 2026-11-29
+
+- **Sync:** direct
+- **Refs:** ADR-0006, tests/e2e/diag-firefox-axe.spec.ts, docs/adr/0006-e2e-and-a11y-tooling.md, docs/feature-matrix.md, CHANGELOG.md
+
+### Added
+
+- Added `F22`–`F24` Firefox DOM/state, crash-threshold, and CodeMirror-interaction diagnostics to `tests/e2e/diag-firefox-axe.spec.ts` without modifying production `packages/*` or `tests/e2e/app.spec.ts`: `F22a`–`F22c` compare Light DOM, `#cm-host` `ShadowRoot` (`adoptedStyleSheets`, `[style]`, `.cm-content`, `.cm-lintRange`/`.cm-lint-marker`, `window.axe`), and Playwright `ariaSnapshot()` trees/hashes before and after each of Test 1's 4 `axe` checks (`none` baseline vs. normal `AxeBuilder` vs. `setLegacyMode(true)`) and through `Mod+A` malformed XML diagnostics; `F23a`–`F23c` determine the crash threshold across `k = 0..4` cumulative `AxeBuilder` runs, single `AxeBuilder` runs at individual checkpoints `1..4`, and 4 repeated `AxeBuilder` calls on `initial-empty`; and `F24a`–`F24g` separate Firefox + `axe-core` behavior from CodeMirror DOM updates (`.exclude('#cm-host')`, direct typing on `initial-empty` without `Mod+A`, settled well-formed `Mod+A` edits, Search panel + theme/locale switches, Light DOM-only updates without editor edits, `Format` → `Undo` → `Redo`, and malformed typing in the sample without `Mod+A`) (`unverified` pending CI run).
+
+### Changed
+
+- Updated `docs/adr/0006-e2e-and-a11y-tooling.md` and `docs/feature-matrix.md` §1–§2 to document `DEV-0024` diagnostics (`F22`–`F24`, marked `unverified` pending CI output).
+
 ## [DEV-0023] - 2026-11-29
 
 - **Sync:** direct

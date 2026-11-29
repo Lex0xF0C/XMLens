@@ -290,6 +290,407 @@ async function runTest1PreAxeSequence(page: Page): Promise<string[]> {
   return preViolationIds;
 }
 
+interface DomShadowA11ySnapshot {
+  readonly step: string;
+  readonly lightDom: {
+    readonly lang: string;
+    readonly theme: string;
+    readonly bodyChildren: number;
+    readonly openDialogs: readonly string[];
+    readonly activeElement: string;
+    readonly headStyleCount: number;
+    readonly docAdoptedSheets: number;
+    readonly totalLightElements: number;
+    readonly cmHostChildren: number;
+    readonly cmHostAttrs: readonly string[];
+    readonly cmHostClasses: readonly string[];
+    readonly caretOffset: number;
+    readonly docLength: number;
+    readonly diagMessageText: string;
+    readonly diagListChildren: number;
+    readonly diagListItemBtnCount: number;
+    readonly diagDetailsCount: number;
+    readonly statusBarText: string;
+    readonly hasWindowAxe: boolean;
+    readonly axeVersion: string | null;
+    readonly axeInjectedAttrCount: number;
+  };
+  readonly shadowDom: {
+    readonly hasShadow: boolean;
+    readonly childElementCount: number;
+    readonly styleElementCount: number;
+    readonly adoptedSheetCount: number;
+    readonly adoptedSheetRuleCounts: readonly number[];
+    readonly totalShadowElements: number;
+    readonly shadowStyleAttrCount: number;
+    readonly shadowActive: string | null;
+    readonly cmEditorClasses: string | null;
+    readonly cmContent: {
+      readonly found: boolean;
+      readonly contentEditable: string | null;
+      readonly role: string | null;
+      readonly ariaLabel: string | null;
+      readonly ariaMultiline: string | null;
+      readonly ariaPlaceholder: string | null;
+      readonly tabIndex: string | null;
+      readonly childElementCount: number;
+      readonly lineCount: number;
+      readonly docTextLength: number;
+      readonly firstLinePreview: string;
+    };
+    readonly cmLintRangeCount: number;
+    readonly cmLintErrorCount: number;
+    readonly cmLintMarkerCount: number;
+    readonly cmTooltipCount: number;
+    readonly cmPanelClasses: readonly string[];
+  };
+  readonly a11yTree: {
+    readonly pageAriaHash: string;
+    readonly pageAriaLines: number;
+    readonly pageAria: string;
+    readonly bodyAriaHash: string;
+    readonly bodyAriaLines: number;
+    readonly bodyAria: string;
+    readonly cmHostAriaHash: string;
+    readonly cmHostAriaLines: number;
+    readonly cmHostAria: string;
+    readonly diagPaneAriaHash: string;
+    readonly diagPaneAriaLines: number;
+    readonly diagPaneAria: string;
+  };
+}
+
+function fnv1aHash(input: string): string {
+  let hash = 0x811c9dc5;
+  for (let i = 0; i < input.length; i++) {
+    hash ^= input.charCodeAt(i);
+    hash = Math.imul(hash, 0x01000193);
+  }
+  return (hash >>> 0).toString(16).padStart(8, '0');
+}
+
+function countLines(text: string): number {
+  if (text.length === 0) {
+    return 0;
+  }
+  return text.split('\n').length;
+}
+
+async function safeAriaSnapshot(fn: () => Promise<string>): Promise<string> {
+  try {
+    return await fn();
+  } catch (err: unknown) {
+    const raw = err instanceof Error ? err.message : String(err);
+    return `ERROR: ${sanitizeSingleLine(raw)}`;
+  }
+}
+
+async function captureDomShadowA11ySnapshot(
+  page: Page,
+  step: string,
+): Promise<DomShadowA11ySnapshot> {
+  const domData = await page.evaluate(() => {
+    const describeEl = (el: Element | null): string => {
+      if (!el) {
+        return '(none)';
+      }
+      const id = el.id ? `#${el.id}` : '';
+      const cls =
+        typeof el.className === 'string' && el.className.trim().length > 0
+          ? `.${el.className.trim().split(/\s+/).slice(0, 4).join('.')}`
+          : '';
+      return `${el.tagName.toLowerCase()}${id}${cls}`;
+    };
+
+    const host = document.getElementById('cm-host');
+    const shadow = host?.shadowRoot ?? null;
+    const rawCaret = host?.getAttribute('data-caret-offset');
+    const parsedCaret = rawCaret !== null && rawCaret !== undefined ? Number(rawCaret) : -1;
+    const rawDocLen = host?.getAttribute('data-doc-length');
+    const parsedDocLen = rawDocLen !== null && rawDocLen !== undefined ? Number(rawDocLen) : -1;
+    const axeGlobal = (globalThis as { readonly axe?: { readonly version?: unknown } }).axe;
+    const diagListContainer = document.querySelector('.diag-list-container');
+    const diagMsg = document.querySelector('.diag-message');
+    const statusBar = document.querySelector('footer.status-bar');
+
+    const cmEditor = shadow?.querySelector('.cm-editor') ?? null;
+    const cmContent = shadow?.querySelector('.cm-content') ?? null;
+    const lines = shadow ? Array.from(shadow.querySelectorAll('.cm-line')) : [];
+    const adoptedRuleCounts: number[] = [];
+    if (shadow) {
+      for (const sheet of shadow.adoptedStyleSheets) {
+        try {
+          adoptedRuleCounts.push(sheet.cssRules.length);
+        } catch {
+          adoptedRuleCounts.push(-1);
+        }
+      }
+    }
+
+    return {
+      lightDom: {
+        lang: document.documentElement.lang,
+        theme: document.documentElement.getAttribute('data-theme') ?? '',
+        bodyChildren: document.body.childElementCount,
+        openDialogs: Array.from(document.querySelectorAll('dialog[open]')).map((d) =>
+          describeEl(d),
+        ),
+        activeElement: describeEl(document.activeElement),
+        headStyleCount: document.head.querySelectorAll('style').length,
+        docAdoptedSheets: document.adoptedStyleSheets.length,
+        totalLightElements: document.querySelectorAll('*').length,
+        cmHostChildren: host ? host.childElementCount : -1,
+        cmHostAttrs: host ? Array.from(host.attributes).map((a) => `${a.name}=${a.value}`) : [],
+        cmHostClasses: host ? Array.from(host.classList) : [],
+        caretOffset: Number.isFinite(parsedCaret) ? parsedCaret : -1,
+        docLength: Number.isFinite(parsedDocLen) ? parsedDocLen : -1,
+        diagMessageText: (diagMsg?.textContent ?? '').replace(/[\r\n]+/g, ' ').trim(),
+        diagListChildren: diagListContainer ? diagListContainer.childElementCount : -1,
+        diagListItemBtnCount: document.querySelectorAll('.diag-list .diag-item-btn').length,
+        diagDetailsCount: document.querySelectorAll('.diag-list details').length,
+        statusBarText: (statusBar?.textContent ?? '').replace(/[\r\n]+/g, ' ').trim(),
+        hasWindowAxe: typeof axeGlobal !== 'undefined',
+        axeVersion: typeof axeGlobal?.version === 'string' ? axeGlobal.version : null,
+        axeInjectedAttrCount: document.querySelectorAll('[data-axe], [id*="axe"]').length,
+      },
+      shadowDom: {
+        hasShadow: shadow !== null,
+        childElementCount: shadow ? shadow.childElementCount : -1,
+        styleElementCount: shadow ? shadow.querySelectorAll('style').length : -1,
+        adoptedSheetCount: shadow ? shadow.adoptedStyleSheets.length : -1,
+        adoptedSheetRuleCounts: adoptedRuleCounts,
+        totalShadowElements: shadow ? shadow.querySelectorAll('*').length : -1,
+        shadowStyleAttrCount: shadow ? shadow.querySelectorAll('[style]').length : -1,
+        shadowActive: shadow?.activeElement ? describeEl(shadow.activeElement) : null,
+        cmEditorClasses: cmEditor ? cmEditor.className : null,
+        cmContent: {
+          found: cmContent !== null,
+          contentEditable: cmContent?.getAttribute('contenteditable') ?? null,
+          role: cmContent?.getAttribute('role') ?? null,
+          ariaLabel: cmContent?.getAttribute('aria-label') ?? null,
+          ariaMultiline: cmContent?.getAttribute('aria-multiline') ?? null,
+          ariaPlaceholder: cmContent?.getAttribute('aria-placeholder') ?? null,
+          tabIndex: cmContent?.getAttribute('tabindex') ?? null,
+          childElementCount: cmContent ? cmContent.childElementCount : -1,
+          lineCount: lines.length,
+          docTextLength: lines.map((el) => el.textContent ?? '').join('\n').length,
+          firstLinePreview: (lines[0]?.outerHTML ?? '').replace(/[\r\n]+/g, ' ').slice(0, 140),
+        },
+        cmLintRangeCount: shadow ? shadow.querySelectorAll('.cm-lintRange').length : -1,
+        cmLintErrorCount: shadow ? shadow.querySelectorAll('.cm-lintRange-error').length : -1,
+        cmLintMarkerCount: shadow ? shadow.querySelectorAll('.cm-lint-marker').length : -1,
+        cmTooltipCount: shadow ? shadow.querySelectorAll('.cm-tooltip').length : -1,
+        cmPanelClasses: shadow
+          ? Array.from(shadow.querySelectorAll('.cm-panel')).map((el) => el.className)
+          : [],
+      },
+    };
+  });
+
+  const pageAria = await safeAriaSnapshot(() => page.ariaSnapshot({ timeout: 5000 }));
+  const bodyAria = await safeAriaSnapshot(() =>
+    page.locator('body').ariaSnapshot({ timeout: 5000 }),
+  );
+  const cmHostAria = await safeAriaSnapshot(() =>
+    page.locator('#cm-host').ariaSnapshot({ timeout: 5000 }),
+  );
+  const diagPaneAria = await safeAriaSnapshot(() =>
+    page.locator('section[aria-labelledby="diagnostics-pane-heading"]').ariaSnapshot({
+      timeout: 5000,
+    }),
+  );
+
+  return {
+    step,
+    lightDom: domData.lightDom,
+    shadowDom: domData.shadowDom,
+    a11yTree: {
+      pageAriaHash: fnv1aHash(pageAria),
+      pageAriaLines: countLines(pageAria),
+      pageAria,
+      bodyAriaHash: fnv1aHash(bodyAria),
+      bodyAriaLines: countLines(bodyAria),
+      bodyAria,
+      cmHostAriaHash: fnv1aHash(cmHostAria),
+      cmHostAriaLines: countLines(cmHostAria),
+      cmHostAria,
+      diagPaneAriaHash: fnv1aHash(diagPaneAria),
+      diagPaneAriaLines: countLines(diagPaneAria),
+      diagPaneAria,
+    },
+  };
+}
+
+function diffSnapshots(
+  prev: DomShadowA11ySnapshot,
+  next: DomShadowA11ySnapshot,
+): Record<string, { before: unknown; after: unknown }> {
+  const trackedPairs: readonly (readonly [string, unknown, unknown])[] = [
+    ['light.totalElements', prev.lightDom.totalLightElements, next.lightDom.totalLightElements],
+    ['light.headStyleCount', prev.lightDom.headStyleCount, next.lightDom.headStyleCount],
+    ['light.docAdoptedSheets', prev.lightDom.docAdoptedSheets, next.lightDom.docAdoptedSheets],
+    ['light.activeElement', prev.lightDom.activeElement, next.lightDom.activeElement],
+    ['light.openDialogs', prev.lightDom.openDialogs, next.lightDom.openDialogs],
+    [
+      'light.diagListItemBtnCount',
+      prev.lightDom.diagListItemBtnCount,
+      next.lightDom.diagListItemBtnCount,
+    ],
+    ['light.hasWindowAxe', prev.lightDom.hasWindowAxe, next.lightDom.hasWindowAxe],
+    [
+      'light.axeInjectedAttrCount',
+      prev.lightDom.axeInjectedAttrCount,
+      next.lightDom.axeInjectedAttrCount,
+    ],
+    ['light.docLength', prev.lightDom.docLength, next.lightDom.docLength],
+    [
+      'shadow.totalElements',
+      prev.shadowDom.totalShadowElements,
+      next.shadowDom.totalShadowElements,
+    ],
+    [
+      'shadow.styleElementCount',
+      prev.shadowDom.styleElementCount,
+      next.shadowDom.styleElementCount,
+    ],
+    [
+      'shadow.adoptedSheetCount',
+      prev.shadowDom.adoptedSheetCount,
+      next.shadowDom.adoptedSheetCount,
+    ],
+    [
+      'shadow.styleAttrCount',
+      prev.shadowDom.shadowStyleAttrCount,
+      next.shadowDom.shadowStyleAttrCount,
+    ],
+    ['shadow.active', prev.shadowDom.shadowActive, next.shadowDom.shadowActive],
+    [
+      'shadow.cmContentChildren',
+      prev.shadowDom.cmContent.childElementCount,
+      next.shadowDom.cmContent.childElementCount,
+    ],
+    [
+      'shadow.cmContentLines',
+      prev.shadowDom.cmContent.lineCount,
+      next.shadowDom.cmContent.lineCount,
+    ],
+    ['shadow.cmLintRangeCount', prev.shadowDom.cmLintRangeCount, next.shadowDom.cmLintRangeCount],
+    [
+      'shadow.cmLintMarkerCount',
+      prev.shadowDom.cmLintMarkerCount,
+      next.shadowDom.cmLintMarkerCount,
+    ],
+    ['a11y.pageAriaHash', prev.a11yTree.pageAriaHash, next.a11yTree.pageAriaHash],
+    ['a11y.bodyAriaHash', prev.a11yTree.bodyAriaHash, next.a11yTree.bodyAriaHash],
+    ['a11y.cmHostAriaHash', prev.a11yTree.cmHostAriaHash, next.a11yTree.cmHostAriaHash],
+    ['a11y.diagPaneAriaHash', prev.a11yTree.diagPaneAriaHash, next.a11yTree.diagPaneAriaHash],
+  ];
+
+  const diffs: Record<string, { before: unknown; after: unknown }> = {};
+  for (const [key, before, after] of trackedPairs) {
+    if (JSON.stringify(before) !== JSON.stringify(after)) {
+      diffs[key] = { before, after };
+    }
+  }
+  return diffs;
+}
+
+interface ConfigurablePreAxeOptions {
+  readonly runAtSteps: readonly [boolean, boolean, boolean, boolean];
+  readonly legacyMode?: boolean;
+  readonly excludeCmHost?: boolean;
+}
+
+async function runConfiguredPreAxeBuilder(
+  page: Page,
+  options: ConfigurablePreAxeOptions,
+): Promise<string[]> {
+  let builder = new AxeBuilder({ page }).withTags([...WCAG_TAGS]);
+  if (options.excludeCmHost) {
+    builder = builder.exclude('#cm-host');
+  }
+  if (options.legacyMode) {
+    builder = builder.setLegacyMode(true);
+  }
+  const results = await builder.analyze();
+  return results.violations.map((v) => v.id);
+}
+
+async function runTest1ConfigurableSequence(
+  page: Page,
+  options: ConfigurablePreAxeOptions,
+): Promise<{ readonly axeStepsRun: number; readonly violationIds: string[] }> {
+  const violationIds: string[] = [];
+  let axeStepsRun = 0;
+
+  await page.goto('./?lang=en');
+  const editorContent = page.locator('#cm-host .cm-content');
+  await expect(editorContent).toBeVisible();
+  await expect(page.locator('.diag-message')).toContainText(t('en', 'preview.empty'));
+  if (options.runAtSteps[0]) {
+    axeStepsRun += 1;
+    const ids = await runConfiguredPreAxeBuilder(page, options);
+    violationIds.push(...ids.map((id) => `initial:${id}`));
+  }
+
+  await page.getByRole('button', { name: t('en', 'toolbar.loadSample') }).click();
+  await expect(page.locator('footer.status-bar')).toContainText(t('en', 'statusBar.wellFormed'));
+  if (options.runAtSteps[1]) {
+    axeStepsRun += 1;
+    const ids = await runConfiguredPreAxeBuilder(page, options);
+    violationIds.push(...ids.map((id) => `sample:${id}`));
+  }
+
+  await page.locator('#about-button').click();
+  const aboutDialog = page.locator('dialog.about-dialog:not(.save-dialog)');
+  await expect(aboutDialog).toBeVisible();
+  if (options.runAtSteps[2]) {
+    axeStepsRun += 1;
+    const ids = await runConfiguredPreAxeBuilder(page, options);
+    violationIds.push(...ids.map((id) => `about:${id}`));
+  }
+  await page.keyboard.press('Escape');
+  await expect(aboutDialog).not.toBeVisible();
+  await expect(page.locator('#about-button')).toBeFocused();
+
+  await page.locator('#save-button').click();
+  const saveDialog = page.locator('dialog.save-dialog');
+  await expect(saveDialog).toBeVisible();
+  await expect(page.locator('#save-filename-input')).toBeFocused();
+  if (options.runAtSteps[3]) {
+    axeStepsRun += 1;
+    const ids = await runConfiguredPreAxeBuilder(page, options);
+    violationIds.push(...ids.map((id) => `save:${id}`));
+  }
+  await page.keyboard.press('Escape');
+  await expect(saveDialog).not.toBeVisible();
+  await expect(page.locator('#save-button')).toBeFocused();
+
+  return { axeStepsRun, violationIds };
+}
+
+async function runModAMalformedAndWaitDiag(
+  page: Page,
+  label: string,
+  monitor: FirefoxDiagMonitor,
+): Promise<{
+  readonly reachedPhase: string;
+  readonly docLength: number;
+  readonly diagBtnCount: number;
+}> {
+  await page.locator('#cm-host .cm-content').click();
+  const shortcuts = await detectPlatformShortcuts(page);
+  await page.keyboard.press(`${shortcuts.mod}+a`);
+  console.log(`[diag] ${label} phase=after-mod-a crashes=${monitor.crashCount}`);
+  await page.keyboard.type('<root><broken></root>');
+  console.log(`[diag] ${label} phase=after-type-malformed crashes=${monitor.crashCount}`);
+  await expect(page.locator('.diag-list .diag-item-btn').first()).toBeVisible();
+  await expect(page.locator('footer.status-bar')).toContainText(t('en', 'statusBar.notWellFormed'));
+  const domState = await readShadowEditorDomState(page);
+  const diagBtnCount = await page.locator('.diag-list .diag-item-btn').count();
+  return { reachedPhase: 'after-diag-visible', docLength: domState.docLength, diagBtnCount };
+}
+
 test.describe('Diagnostic: Firefox AxeBuilder crash isolation', () => {
   test.skip(({ browserName }) => browserName !== 'firefox', 'Firefox-only diagnostic spec');
 
@@ -1447,6 +1848,479 @@ test.describe('Diagnostic: Firefox AxeBuilder crash isolation', () => {
       await page.keyboard.press(`${shortcuts.mod}+a`);
       await page.keyboard.type('<root><broken></root>');
       await expect(page.locator('.diag-list .diag-item-btn').first()).toBeVisible();
+      const domState = await readShadowEditorDomState(page);
+      const logLine = `[diag] ${label} status=passed docLength=${domState.docLength} crashes=${monitor.crashCount} pageErrors=${JSON.stringify(monitor.pageErrors)}`;
+      await recordDiagResult(
+        testInfo,
+        label,
+        {
+          label,
+          status: 'passed',
+          docLength: domState.docLength,
+          crashes: monitor.crashCount,
+          pageErrors: monitor.pageErrors,
+        },
+        logLine,
+      );
+    });
+  });
+
+  const f22Modes: readonly {
+    readonly id: string;
+    readonly mode: 'none' | 'normal' | 'legacy';
+  }[] = [
+    { id: 'F22a-state-baseline-no-axe', mode: 'none' },
+    { id: 'F22b-state-4-normal-axe', mode: 'normal' },
+    { id: 'F22c-state-4-legacy-axe', mode: 'legacy' },
+  ];
+
+  for (const cfg of f22Modes) {
+    test(`${cfg.id}: capture DOM, Shadow DOM, and Accessibility Tree snapshots across Test 1 steps`, async ({
+      page,
+    }, testInfo) => {
+      const monitor = attachFirefoxDiagMonitor(page);
+      const snapshots: DomShadowA11ySnapshot[] = [];
+      let status: 'passed' | 'crashed' = 'passed';
+      let crashMessage = '';
+
+      const recordStep = async (stepName: string): Promise<DomShadowA11ySnapshot> => {
+        const snap = await captureDomShadowA11ySnapshot(page, stepName);
+        const prev = snapshots[snapshots.length - 1];
+        const diff = prev ? diffSnapshots(prev, snap) : {};
+        snapshots.push(snap);
+        console.log(
+          `[diag] ${cfg.id} step=${stepName} lightEls=${snap.lightDom.totalLightElements} shadowEls=${snap.shadowDom.totalShadowElements} shadowStyleAttrs=${snap.shadowDom.shadowStyleAttrCount} lintRanges=${snap.shadowDom.cmLintRangeCount} diagBtns=${snap.lightDom.diagListItemBtnCount} hasAxe=${snap.lightDom.hasWindowAxe} pageAria=${snap.a11yTree.pageAriaHash}(${snap.a11yTree.pageAriaLines}) cmAria=${snap.a11yTree.cmHostAriaHash}(${snap.a11yTree.cmHostAriaLines}) diagAria=${snap.a11yTree.diagPaneAriaHash}(${snap.a11yTree.diagPaneAriaLines}) diff=${JSON.stringify(diff)} crashes=${monitor.crashCount}`,
+        );
+        return snap;
+      };
+
+      const runAxeStep = async (stepTag: string): Promise<void> => {
+        if (cfg.mode === 'none') {
+          return;
+        }
+        let builder = new AxeBuilder({ page }).withTags([...WCAG_TAGS]);
+        if (cfg.mode === 'legacy') {
+          builder = builder.setLegacyMode(true);
+        }
+        const results = await builder.analyze();
+        console.log(
+          `[diag] ${cfg.id} axeStep=${stepTag} violations=${results.violations.length} passes=${results.passes.length} crashes=${monitor.crashCount}`,
+        );
+      };
+
+      try {
+        await page.goto('./?lang=en');
+        const editorContent = page.locator('#cm-host .cm-content');
+        await expect(editorContent).toBeVisible();
+        await expect(page.locator('.diag-message')).toContainText(t('en', 'preview.empty'));
+        await recordStep('01-initial-before-axe');
+        if (cfg.mode !== 'none') {
+          await runAxeStep('01-initial');
+          await recordStep('01-initial-after-axe');
+        }
+
+        await page.getByRole('button', { name: t('en', 'toolbar.loadSample') }).click();
+        await expect(page.locator('footer.status-bar')).toContainText(
+          t('en', 'statusBar.wellFormed'),
+        );
+        await recordStep('02-sample-before-axe');
+        if (cfg.mode !== 'none') {
+          await runAxeStep('02-sample');
+          await recordStep('02-sample-after-axe');
+        }
+
+        await page.locator('#about-button').click();
+        const aboutDialog = page.locator('dialog.about-dialog:not(.save-dialog)');
+        await expect(aboutDialog).toBeVisible();
+        await recordStep('03-about-before-axe');
+        if (cfg.mode !== 'none') {
+          await runAxeStep('03-about');
+          await recordStep('03-about-after-axe');
+        }
+        await page.keyboard.press('Escape');
+        await expect(aboutDialog).not.toBeVisible();
+        await recordStep('03-about-closed');
+
+        await page.locator('#save-button').click();
+        const saveDialog = page.locator('dialog.save-dialog');
+        await expect(saveDialog).toBeVisible();
+        await expect(page.locator('#save-filename-input')).toBeFocused();
+        await recordStep('04-save-before-axe');
+        if (cfg.mode !== 'none') {
+          await runAxeStep('04-save');
+          await recordStep('04-save-after-axe');
+        }
+        await page.keyboard.press('Escape');
+        await expect(saveDialog).not.toBeVisible();
+        await recordStep('04-save-closed');
+
+        await editorContent.click();
+        const shortcuts = await detectPlatformShortcuts(page);
+        await page.keyboard.press(`${shortcuts.mod}+a`);
+        await recordStep('05-after-mod-a');
+
+        await page.keyboard.type('<root><broken></root>');
+        await recordStep('06-after-type-malformed');
+
+        await expect(page.locator('.diag-list .diag-item-btn').first()).toBeVisible();
+        await expect(page.locator('footer.status-bar')).toContainText(
+          t('en', 'statusBar.notWellFormed'),
+        );
+        await recordStep('07-after-diag-visible');
+      } catch (err: unknown) {
+        status = 'crashed';
+        const raw = err instanceof Error ? err.message : String(err);
+        crashMessage = sanitizeSingleLine(raw);
+      } finally {
+        const logLine = `[diag] ${cfg.id} status=${status} snapshotCount=${snapshots.length} lastStep=${snapshots[snapshots.length - 1]?.step ?? 'none'} crashes=${monitor.crashCount} pageErrors=${JSON.stringify(monitor.pageErrors)} message=${JSON.stringify(crashMessage)}`;
+        await recordDiagResult(
+          testInfo,
+          cfg.id,
+          {
+            label: cfg.id,
+            mode: cfg.mode,
+            status,
+            snapshotCount: snapshots.length,
+            snapshots,
+            crashes: monitor.crashCount,
+            pageErrors: monitor.pageErrors,
+            message: crashMessage,
+          },
+          logLine,
+        );
+      }
+    });
+  }
+
+  for (let k = 0; k <= 4; k++) {
+    const label = `F23a-threshold-k${k}`;
+    test(`${label}: crash threshold with k=${k} prior normal AxeBuilder calls before Mod+A malformed XML`, async ({
+      page,
+    }, testInfo) => {
+      const monitor = attachFirefoxDiagMonitor(page);
+      await runScenarioSafely(testInfo, label, monitor, async () => {
+        const runAtSteps: readonly [boolean, boolean, boolean, boolean] = [
+          k >= 1,
+          k >= 2,
+          k >= 3,
+          k >= 4,
+        ];
+        const pre = await runTest1ConfigurableSequence(page, { runAtSteps });
+        console.log(
+          `[diag] ${label} phase=pre-sequence-complete axeStepsRun=${pre.axeStepsRun} crashes=${monitor.crashCount}`,
+        );
+        const post = await runModAMalformedAndWaitDiag(page, label, monitor);
+        const logLine = `[diag] ${label} status=passed k=${k} axeStepsRun=${pre.axeStepsRun} reachedPhase=${post.reachedPhase} docLength=${post.docLength} diagBtnCount=${post.diagBtnCount} crashes=${monitor.crashCount} pageErrors=${JSON.stringify(monitor.pageErrors)}`;
+        await recordDiagResult(
+          testInfo,
+          label,
+          {
+            label,
+            status: 'passed',
+            k,
+            axeStepsRun: pre.axeStepsRun,
+            preViolationIds: pre.violationIds,
+            ...post,
+            crashes: monitor.crashCount,
+            pageErrors: monitor.pageErrors,
+          },
+          logLine,
+        );
+      });
+    });
+  }
+
+  const singleStepDefs: readonly {
+    readonly stepNumber: 1 | 2 | 3 | 4;
+    readonly stepName: string;
+    readonly runAtSteps: readonly [boolean, boolean, boolean, boolean];
+  }[] = [
+    { stepNumber: 1, stepName: 'initial', runAtSteps: [true, false, false, false] },
+    { stepNumber: 2, stepName: 'sample', runAtSteps: [false, true, false, false] },
+    { stepNumber: 3, stepName: 'about', runAtSteps: [false, false, true, false] },
+    { stepNumber: 4, stepName: 'save', runAtSteps: [false, false, false, true] },
+  ];
+
+  for (const def of singleStepDefs) {
+    const label = `F23b-single-axe-step${def.stepNumber}-${def.stepName}`;
+    test(`${label}: single normal AxeBuilder call ONLY at step ${def.stepNumber} (${def.stepName}) before Mod+A malformed XML`, async ({
+      page,
+    }, testInfo) => {
+      const monitor = attachFirefoxDiagMonitor(page);
+      await runScenarioSafely(testInfo, label, monitor, async () => {
+        const pre = await runTest1ConfigurableSequence(page, { runAtSteps: def.runAtSteps });
+        console.log(
+          `[diag] ${label} phase=pre-sequence-complete axeStepsRun=${pre.axeStepsRun} crashes=${monitor.crashCount}`,
+        );
+        const post = await runModAMalformedAndWaitDiag(page, label, monitor);
+        const logLine = `[diag] ${label} status=passed stepNumber=${def.stepNumber} stepName=${def.stepName} reachedPhase=${post.reachedPhase} docLength=${post.docLength} diagBtnCount=${post.diagBtnCount} crashes=${monitor.crashCount} pageErrors=${JSON.stringify(monitor.pageErrors)}`;
+        await recordDiagResult(
+          testInfo,
+          label,
+          {
+            label,
+            status: 'passed',
+            stepNumber: def.stepNumber,
+            stepName: def.stepName,
+            preViolationIds: pre.violationIds,
+            ...post,
+            crashes: monitor.crashCount,
+            pageErrors: monitor.pageErrors,
+          },
+          logLine,
+        );
+      });
+    });
+  }
+
+  test('F23c-4axe-all-initial-then-mod-a: 4 normal AxeBuilder calls on initial-empty then Mod+A malformed XML', async ({
+    page,
+  }, testInfo) => {
+    const monitor = attachFirefoxDiagMonitor(page);
+    const label = 'F23c-4axe-all-initial-then-mod-a';
+    await runScenarioSafely(testInfo, label, monitor, async () => {
+      await page.goto('./?lang=en');
+      await expect(page.locator('#cm-host .cm-content')).toBeVisible();
+      for (let i = 1; i <= 4; i++) {
+        await new AxeBuilder({ page }).withTags([...WCAG_TAGS]).analyze();
+        console.log(`[diag] ${label} axeRun=${i}/4 crashes=${monitor.crashCount}`);
+      }
+      const post = await runModAMalformedAndWaitDiag(page, label, monitor);
+      const logLine = `[diag] ${label} status=passed reachedPhase=${post.reachedPhase} docLength=${post.docLength} diagBtnCount=${post.diagBtnCount} crashes=${monitor.crashCount} pageErrors=${JSON.stringify(monitor.pageErrors)}`;
+      await recordDiagResult(
+        testInfo,
+        label,
+        {
+          label,
+          status: 'passed',
+          ...post,
+          crashes: monitor.crashCount,
+          pageErrors: monitor.pageErrors,
+        },
+        logLine,
+      );
+    });
+  });
+
+  test('F24a-4axe-exclude-cm-then-malformed: Test 1 4 normal AxeBuilder calls excluding #cm-host then Mod+A malformed XML', async ({
+    page,
+  }, testInfo) => {
+    const monitor = attachFirefoxDiagMonitor(page);
+    const label = 'F24a-4axe-exclude-cm-then-malformed';
+    await runScenarioSafely(testInfo, label, monitor, async () => {
+      const pre = await runTest1ConfigurableSequence(page, {
+        runAtSteps: [true, true, true, true],
+        excludeCmHost: true,
+      });
+      const post = await runModAMalformedAndWaitDiag(page, label, monitor);
+      const logLine = `[diag] ${label} status=passed axeStepsRun=${pre.axeStepsRun} reachedPhase=${post.reachedPhase} docLength=${post.docLength} diagBtnCount=${post.diagBtnCount} crashes=${monitor.crashCount} pageErrors=${JSON.stringify(monitor.pageErrors)}`;
+      await recordDiagResult(
+        testInfo,
+        label,
+        {
+          label,
+          status: 'passed',
+          axeStepsRun: pre.axeStepsRun,
+          ...post,
+          crashes: monitor.crashCount,
+          pageErrors: monitor.pageErrors,
+        },
+        logLine,
+      );
+    });
+  });
+
+  test('F24b-4axe-initial-then-type-malformed-no-mod-a: 4 normal AxeBuilder calls on initial-empty then direct malformed XML typing', async ({
+    page,
+  }, testInfo) => {
+    const monitor = attachFirefoxDiagMonitor(page);
+    const label = 'F24b-4axe-initial-then-type-malformed-no-mod-a';
+    await runScenarioSafely(testInfo, label, monitor, async () => {
+      await page.goto('./?lang=en');
+      await expect(page.locator('#cm-host .cm-content')).toBeVisible();
+      for (let i = 1; i <= 4; i++) {
+        await new AxeBuilder({ page }).withTags([...WCAG_TAGS]).analyze();
+        console.log(`[diag] ${label} axeRun=${i}/4 crashes=${monitor.crashCount}`);
+      }
+      await page.locator('#cm-host .cm-content').click();
+      await page.keyboard.type('<root><broken></root>');
+      await expect(page.locator('.diag-list .diag-item-btn').first()).toBeVisible();
+      const domState = await readShadowEditorDomState(page);
+      const logLine = `[diag] ${label} status=passed docLength=${domState.docLength} crashes=${monitor.crashCount} pageErrors=${JSON.stringify(monitor.pageErrors)}`;
+      await recordDiagResult(
+        testInfo,
+        label,
+        {
+          label,
+          status: 'passed',
+          docLength: domState.docLength,
+          crashes: monitor.crashCount,
+          pageErrors: monitor.pageErrors,
+        },
+        logLine,
+      );
+    });
+  });
+
+  test('F24c-4axe-test1-mod-a-wellformed-settled: 4 normal AxeBuilder calls then Mod+A well-formed XML + worker/status settle', async ({
+    page,
+  }, testInfo) => {
+    const monitor = attachFirefoxDiagMonitor(page);
+    const label = 'F24c-4axe-test1-mod-a-wellformed-settled';
+    await runScenarioSafely(testInfo, label, monitor, async () => {
+      await runTest1ConfigurableSequence(page, { runAtSteps: [true, true, true, true] });
+      await page.locator('#cm-host .cm-content').click();
+      const shortcuts = await detectPlatformShortcuts(page);
+      await page.keyboard.press(`${shortcuts.mod}+a`);
+      await page.keyboard.type('<root><ok/></root>');
+      await expect(page.locator('footer.status-bar')).toContainText(
+        t('en', 'statusBar.wellFormed'),
+      );
+      await expect(page.locator('#status-xpath')).toContainText('root');
+      await page.waitForTimeout(500);
+      const domState = await readShadowEditorDomState(page);
+      const logLine = `[diag] ${label} status=passed docLength=${domState.docLength} crashes=${monitor.crashCount} pageErrors=${JSON.stringify(monitor.pageErrors)}`;
+      await recordDiagResult(
+        testInfo,
+        label,
+        {
+          label,
+          status: 'passed',
+          docLength: domState.docLength,
+          crashes: monitor.crashCount,
+          pageErrors: monitor.pageErrors,
+        },
+        logLine,
+      );
+    });
+  });
+
+  test('F24d-4axe-test1-search-panel-themes-no-malformed: 4 normal AxeBuilder calls then CodeMirror Search panel + theme/locale updates on well-formed sample', async ({
+    page,
+  }, testInfo) => {
+    const monitor = attachFirefoxDiagMonitor(page);
+    const label = 'F24d-4axe-test1-search-panel-themes-no-malformed';
+    await runScenarioSafely(testInfo, label, monitor, async () => {
+      await runTest1ConfigurableSequence(page, { runAtSteps: [true, true, true, true] });
+      await page.locator('#search-button').click();
+      const searchPanel = page.locator('#cm-host .cm-panel.cm-search');
+      await expect(searchPanel).toBeVisible();
+      await searchPanel.locator('[name="search"]').fill('root');
+      for (const theme of THEMES) {
+        await page.locator('#theme-select').selectOption(theme);
+        await expect(page.locator('html')).toHaveAttribute('data-theme', theme);
+      }
+      await page.locator('#locale-select').selectOption('ja');
+      await expect(page.locator('html')).toHaveAttribute('lang', 'ja');
+      await page.locator('#locale-select').selectOption('en');
+      await expect(page.locator('html')).toHaveAttribute('lang', 'en');
+      const domState = await readShadowEditorDomState(page);
+      const logLine = `[diag] ${label} status=passed docLength=${domState.docLength} crashes=${monitor.crashCount} pageErrors=${JSON.stringify(monitor.pageErrors)}`;
+      await recordDiagResult(
+        testInfo,
+        label,
+        {
+          label,
+          status: 'passed',
+          docLength: domState.docLength,
+          crashes: monitor.crashCount,
+          pageErrors: monitor.pageErrors,
+        },
+        logLine,
+      );
+    });
+  });
+
+  test('F24e-4axe-test1-light-dom-only-no-cm-edit: 4 normal AxeBuilder calls then theme/locale/dialog DOM updates without CodeMirror edits', async ({
+    page,
+  }, testInfo) => {
+    const monitor = attachFirefoxDiagMonitor(page);
+    const label = 'F24e-4axe-test1-light-dom-only-no-cm-edit';
+    await runScenarioSafely(testInfo, label, monitor, async () => {
+      await runTest1ConfigurableSequence(page, { runAtSteps: [true, true, true, true] });
+      for (const theme of THEMES) {
+        await page.locator('#theme-select').selectOption(theme);
+        await expect(page.locator('html')).toHaveAttribute('data-theme', theme);
+      }
+      await page.locator('#locale-select').selectOption('ja');
+      await expect(page.locator('html')).toHaveAttribute('lang', 'ja');
+      await page.locator('#about-button').click();
+      const aboutDialog = page.locator('dialog.about-dialog:not(.save-dialog)');
+      await expect(aboutDialog).toBeVisible();
+      await page.keyboard.press('Escape');
+      await expect(aboutDialog).not.toBeVisible();
+      await page.locator('#locale-select').selectOption('en');
+      await expect(page.locator('html')).toHaveAttribute('lang', 'en');
+      await page.waitForTimeout(500);
+      const domState = await readShadowEditorDomState(page);
+      const logLine = `[diag] ${label} status=passed docLength=${domState.docLength} crashes=${monitor.crashCount} pageErrors=${JSON.stringify(monitor.pageErrors)}`;
+      await recordDiagResult(
+        testInfo,
+        label,
+        {
+          label,
+          status: 'passed',
+          docLength: domState.docLength,
+          crashes: monitor.crashCount,
+          pageErrors: monitor.pageErrors,
+        },
+        logLine,
+      );
+    });
+  });
+
+  test('F24f-4axe-test1-format-undo-redo: 4 normal AxeBuilder calls then Mod+A well-formed Format -> Undo -> Redo (heavy CM DOM updates)', async ({
+    page,
+  }, testInfo) => {
+    const monitor = attachFirefoxDiagMonitor(page);
+    const label = 'F24f-4axe-test1-format-undo-redo';
+    await runScenarioSafely(testInfo, label, monitor, async () => {
+      await runTest1ConfigurableSequence(page, { runAtSteps: [true, true, true, true] });
+      await page.locator('#cm-host .cm-content').click();
+      const shortcuts = await detectPlatformShortcuts(page);
+      await page.keyboard.press(`${shortcuts.mod}+a`);
+      await page.keyboard.type('<doc><child/></doc>');
+      await page.locator('#format-button').click();
+      await expect
+        .poll(async () => (await readShadowEditorDomState(page)).docLength)
+        .toBeGreaterThan(19);
+      await page.locator('#cm-host .cm-content').click();
+      await page.keyboard.press(shortcuts.undo);
+      await expect.poll(async () => (await readShadowEditorDomState(page)).docLength).toBe(19);
+      await page.keyboard.press(shortcuts.redo);
+      await expect
+        .poll(async () => (await readShadowEditorDomState(page)).docLength)
+        .toBeGreaterThan(19);
+      const domState = await readShadowEditorDomState(page);
+      const logLine = `[diag] ${label} status=passed docLength=${domState.docLength} crashes=${monitor.crashCount} pageErrors=${JSON.stringify(monitor.pageErrors)}`;
+      await recordDiagResult(
+        testInfo,
+        label,
+        {
+          label,
+          status: 'passed',
+          docLength: domState.docLength,
+          crashes: monitor.crashCount,
+          pageErrors: monitor.pageErrors,
+        },
+        logLine,
+      );
+    });
+  });
+
+  test('F24g-4axe-test1-type-malformed-no-mod-a: 4 normal AxeBuilder calls then insert malformed token in sample without Mod+A', async ({
+    page,
+  }, testInfo) => {
+    const monitor = attachFirefoxDiagMonitor(page);
+    const label = 'F24g-4axe-test1-type-malformed-no-mod-a';
+    await runScenarioSafely(testInfo, label, monitor, async () => {
+      await runTest1ConfigurableSequence(page, { runAtSteps: [true, true, true, true] });
+      await page.locator('#cm-host .cm-content').click();
+      await page.keyboard.type('<broken>');
+      await expect(page.locator('.diag-list .diag-item-btn').first()).toBeVisible();
+      await expect(page.locator('footer.status-bar')).toContainText(
+        t('en', 'statusBar.notWellFormed'),
+      );
       const domState = await readShadowEditorDomState(page);
       const logLine = `[diag] ${label} status=passed docLength=${domState.docLength} crashes=${monitor.crashCount} pageErrors=${JSON.stringify(monitor.pageErrors)}`;
       await recordDiagResult(
