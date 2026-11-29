@@ -7,6 +7,21 @@ This changelog separates **development changelog versions** (`DEV-NNNN`, monoton
 
 (none)
 
+## [DEV-0020] - 2026-11-29
+
+- **Sync:** direct
+- **Refs:** ADR-0005, packages/app/src/editor/xmlEditorCore.ts, packages/app/src/editor/xmlEditor.ts, packages/app/src/editor/xmlEditorCore.test.ts, tests/e2e/diag-replace-all.spec.ts, docs/adr/0005-codemirror-and-csp.md, docs/feature-matrix.md, CHANGELOG.md
+
+### Added
+
+- Added pure non-empty selection `insertText` interception helpers (`shouldInterceptBeforeInput`, `hasNonEmptySelection`, `createBeforeInputReplaceSpec`) in `packages/app/src/editor/xmlEditorCore.ts` and Vitest unit tests in `packages/app/src/editor/xmlEditorCore.test.ts` verifying strict predicate boundaries (`insertText` + non-composing + string `data` + non-empty selection only), clean multi-line replacement without trailing `\n`, `userEdited: true` classification, and single-step Undo.
+- Added `beforeinput` DOM event handler in `packages/app/src/editor/xmlEditor.ts` (`EditorView.domEventHandlers`) that calls `event.preventDefault()` and dispatches `createBeforeInputReplaceSpec(view.state, event.data)` (`state.replaceSelection`, `userEvent: 'input.type'`, `scrollIntoView: true`, no `PROGRAMMATIC_DOC_CHANGE_ANNOTATION`) only when `shouldInterceptBeforeInput` holds, leaving empty-selection typing, IME composition, paste, drop, Backspace/Delete, and Undo/Redo untouched (effectiveness on CI Chromium/WebKit `e2e` remains `unverified` pending CI run).
+- Added diagnostic scenarios `S6` (`Mod+A` → `Enter` → `'x'`) and `S7` (`Mod+A` → `keyboard.insertText('あ')`) to `tests/e2e/diag-replace-all.spec.ts` while keeping `S1`–`S5` and `tests/e2e/diag-firefox-axe.spec.ts` intact.
+
+### Changed
+
+- Updated `docs/adr/0005-codemirror-and-csp.md` and `docs/feature-matrix.md` §1–§2 to record the `DEV-0019` CI `S1`–`S5` findings (Chromium `style-src-attr` narrowed to `Mod+A` + direct typing in `S1`/`S3`/`S4`, multi-line `Mod+A` trailing `\n` in Chromium/WebKit in `S1`/`S3`, Firefox diagnostics still pending) and the `DEV-0020` experimental `beforeinput` fix (`unverified` until CI `e2e` re-run, with IME and screen readers noted as manual checks).
+
 ## [DEV-0019] - 2026-11-28
 
 - **Sync:** direct

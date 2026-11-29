@@ -9,13 +9,16 @@ import { describe, expect, it } from 'vitest';
 import {
   clampEditorOffset,
   classifyEditorUpdate,
+  createBeforeInputReplaceSpec,
   createFormatTransactionSpec,
   createXmlEditorAriaAttributes,
   createXmlEditorExtensions,
   diagnosticToLintDiagnostic,
   evaluateFileDragEvent,
   extractXPathLookupInput,
+  hasNonEmptySelection,
   mapDiagnosticsToLint,
+  shouldInterceptBeforeInput,
 } from './xmlEditorCore';
 
 function createNodeEditorState(
@@ -317,5 +320,132 @@ describe('xmlEditorCore (Node / pure EditorState)', () => {
       directAutoCloseState.facet(EditorView.inputHandler),
     );
     expect(defaultLangXmlState.facet(EditorView.inputHandler)).toHaveLength(1);
+  });
+
+  it('intercepts beforeinput only for non-composing insertText with string data and non-empty selection', () => {
+    expect(
+      shouldInterceptBeforeInput({
+        inputType: 'insertText',
+        isComposing: false,
+        hasNonEmptySelection: true,
+        data: 'x',
+      }),
+    ).toBe(true);
+
+    expect(
+      shouldInterceptBeforeInput({
+        inputType: 'insertText',
+        isComposing: false,
+        viewComposing: false,
+        hasNonEmptySelection: true,
+        data: '',
+      }),
+    ).toBe(true);
+
+    // Empty selection (normal typing) must not be intercepted.
+    expect(
+      shouldInterceptBeforeInput({
+        inputType: 'insertText',
+        isComposing: false,
+        hasNonEmptySelection: false,
+        data: 'x',
+      }),
+    ).toBe(false);
+
+    // IME composition (event.isComposing or view.composing) must not be intercepted.
+    expect(
+      shouldInterceptBeforeInput({
+        inputType: 'insertText',
+        isComposing: true,
+        hasNonEmptySelection: true,
+        data: 'あ',
+      }),
+    ).toBe(false);
+    expect(
+      shouldInterceptBeforeInput({
+        inputType: 'insertText',
+        isComposing: false,
+        viewComposing: true,
+        hasNonEmptySelection: true,
+        data: 'あ',
+      }),
+    ).toBe(false);
+
+    // Non-string data must not be intercepted.
+    for (const invalidData of [null, undefined, 123, {}]) {
+      expect(
+        shouldInterceptBeforeInput({
+          inputType: 'insertText',
+          isComposing: false,
+          hasNonEmptySelection: true,
+          data: invalidData,
+        }),
+      ).toBe(false);
+    }
+
+    // Other inputType pathways must not be intercepted.
+    for (const otherInputType of [
+      'insertCompositionText',
+      'insertFromPaste',
+      'insertFromDrop',
+      'deleteContentBackward',
+      'deleteContentForward',
+      'historyUndo',
+      'historyRedo',
+      'insertParagraph',
+      'insertLineBreak',
+    ]) {
+      expect(
+        shouldInterceptBeforeInput({
+          inputType: otherInputType,
+          isComposing: false,
+          hasNonEmptySelection: true,
+          data: 'x',
+        }),
+      ).toBe(false);
+    }
+  });
+
+  it('replaces multi-line full selection cleanly via createBeforeInputReplaceSpec without trailing newline, classifies as userEdited, and undoes in one step', () => {
+    const multiLineSample =
+      '<root>\n  <child id="1">hello</child>\n  <child id="2">world</child>\n</root>';
+    const emptyState = createNodeEditorState(multiLineSample);
+    expect(hasNonEmptySelection(emptyState)).toBe(false);
+
+    let state = emptyState.update({
+      selection: { anchor: 0, head: emptyState.doc.length },
+    }).state;
+    expect(hasNonEmptySelection(state)).toBe(true);
+
+    const replacement = '<root><a><b/></a></root>';
+    const replaceTr = state.update(createBeforeInputReplaceSpec(state, replacement));
+    state = replaceTr.state;
+
+    expect(state.doc.toString()).toBe(replacement);
+    expect(state.doc.length).toBe(replacement.length);
+    expect(state.selection.main.head).toBe(replacement.length);
+    expect(
+      classifyEditorUpdate({
+        docChanged: replaceTr.docChanged,
+        selectionSet: replaceTr.selection !== undefined,
+        transactions: [replaceTr],
+      }),
+    ).toEqual({
+      docChanged: true,
+      userEdited: true,
+      selectionSet: true,
+    });
+
+    let current = state;
+    const target = {
+      get state() {
+        return current;
+      },
+      dispatch(tr: Transaction) {
+        current = tr.state;
+      },
+    };
+    expect(undo(target)).toBe(true);
+    expect(current.doc.toString()).toBe(multiLineSample);
   });
 });

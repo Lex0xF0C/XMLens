@@ -7,11 +7,14 @@ import { isFileDataTransfer, pickFirstDroppedFile } from '../decodeXml';
 import {
   clampEditorOffset,
   classifyEditorUpdate,
+  createBeforeInputReplaceSpec,
   createFormatTransactionSpec,
   createXmlEditorAriaAttributes,
   createXmlEditorExtensions,
   evaluateFileDragEvent,
+  hasNonEmptySelection,
   mapDiagnosticsToLint,
+  shouldInterceptBeforeInput,
   type EditorUpdateClassification,
   type LocalizedDiagnosticFormatter,
 } from './xmlEditorCore';
@@ -106,6 +109,23 @@ export function mountXmlEditor(options: MountXmlEditorOptions): XmlEditor {
     compositionend() {
       options.onCompositionEnd();
       return false;
+    },
+    beforeinput(event, view) {
+      if (
+        typeof event.data !== 'string' ||
+        !shouldInterceptBeforeInput({
+          inputType: event.inputType,
+          isComposing: event.isComposing,
+          viewComposing: view.composing,
+          hasNonEmptySelection: hasNonEmptySelection(view.state),
+          data: event.data,
+        })
+      ) {
+        return false;
+      }
+      event.preventDefault();
+      view.dispatch(createBeforeInputReplaceSpec(view.state, event.data));
+      return true;
     },
   });
 

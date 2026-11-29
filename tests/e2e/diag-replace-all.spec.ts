@@ -133,4 +133,35 @@ test.describe('Diagnostic: replace-all and Ctrl+A style/newline tracing (en)', (
 
     await emitDiagnosticSnapshot(page, collectors, testInfo, 'S5');
   });
+
+  test('S6: load sample -> Mod+A -> Enter -> type "x"', async ({ page }, testInfo) => {
+    const collectors = await attachDiagnosticsCollectors(page);
+    await page.goto('./?lang=en');
+    const shortcuts = await detectPlatformShortcuts(page);
+
+    await page.getByRole('button', { name: t('en', 'toolbar.loadSample') }).click();
+    await expect(page.locator('footer.status-bar')).toContainText(t('en', 'statusBar.wellFormed'));
+
+    await page.locator('#cm-host .cm-content').click();
+    await page.keyboard.press(`${shortcuts.mod}+a`);
+    await page.keyboard.press('Enter');
+    await page.keyboard.type('x');
+
+    await emitDiagnosticSnapshot(page, collectors, testInfo, 'S6');
+  });
+
+  test('S7: load sample -> Mod+A -> insertText "あ"', async ({ page }, testInfo) => {
+    const collectors = await attachDiagnosticsCollectors(page);
+    await page.goto('./?lang=en');
+    const shortcuts = await detectPlatformShortcuts(page);
+
+    await page.getByRole('button', { name: t('en', 'toolbar.loadSample') }).click();
+    await expect(page.locator('footer.status-bar')).toContainText(t('en', 'statusBar.wellFormed'));
+
+    await page.locator('#cm-host .cm-content').click();
+    await page.keyboard.press(`${shortcuts.mod}+a`);
+    await page.keyboard.insertText('あ');
+
+    await emitDiagnosticSnapshot(page, collectors, testInfo, 'S7');
+  });
 });

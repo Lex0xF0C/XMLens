@@ -138,6 +138,48 @@ export function classifyEditorUpdate(update: {
   };
 }
 
+export interface BeforeInputInterceptionInput {
+  readonly inputType: string;
+  readonly isComposing: boolean;
+  readonly viewComposing?: boolean;
+  readonly hasNonEmptySelection: boolean;
+  readonly data: unknown;
+}
+
+/**
+ * Determines whether a `beforeinput` event should be intercepted so CodeMirror handles non-empty
+ * selection replacement directly via a `state.replaceSelection` transaction instead of letting
+ * the browser mutate `contenteditable` natively.
+ */
+export function shouldInterceptBeforeInput(input: BeforeInputInterceptionInput): boolean {
+  return (
+    input.inputType === 'insertText' &&
+    !input.isComposing &&
+    !(input.viewComposing ?? false) &&
+    input.hasNonEmptySelection &&
+    typeof input.data === 'string'
+  );
+}
+
+/**
+ * Returns true if any selection range in `state` is non-empty.
+ */
+export function hasNonEmptySelection(state: EditorState): boolean {
+  return state.selection.ranges.some((range) => !range.empty);
+}
+
+/**
+ * Builds a user-edited (`'input.type'`) CodeMirror transaction replacing the active selection(s)
+ * without `PROGRAMMATIC_DOC_CHANGE_ANNOTATION` so worker checks and Undo grouping work normally.
+ */
+export function createBeforeInputReplaceSpec(state: EditorState, text: string): TransactionSpec {
+  return {
+    ...state.replaceSelection(text),
+    userEvent: 'input.type',
+    scrollIntoView: true,
+  };
+}
+
 /**
  * Determines whether a drag-and-drop event on the editor must be intercepted before CodeMirror's
  * built-in `handlers.drop` (which otherwise reads dropped files via `FileReader` and inserts text).
