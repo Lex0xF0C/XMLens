@@ -41,10 +41,29 @@ export interface StyleAttrWriteRecord {
   readonly stack: string;
 }
 
+export interface InputEventRecord {
+  readonly phase: 'beforeinput' | 'input';
+  readonly inputType: string;
+  readonly dataLength: number | null;
+  readonly isComposing: boolean;
+  readonly docLength: string | null;
+}
+
+export interface StyleMutationRecord {
+  readonly kind: 'style-attribute' | 'added-node-with-style';
+  readonly targetSummary: string;
+  readonly attributeName: string | null;
+  readonly oldValue: string | null;
+  readonly newValue: string | null;
+  readonly lastInputSummary: InputEventRecord | null;
+}
+
 declare global {
   interface Window {
     __xmlensCspViolations?: RecordedCspViolation[];
     __xmlensStyleAttrWrites?: StyleAttrWriteRecord[];
+    __xmlensStyleMutations?: StyleMutationRecord[];
+    __xmlensInputEvents?: InputEventRecord[];
     __xmlensStyleAttrHooked?: boolean;
   }
 }
@@ -55,6 +74,8 @@ export interface DiagnosticsCollectors {
   readonly disallowedRequests: string[];
   readonly readCspViolations: () => Promise<RecordedCspViolation[]>;
   readonly readStyleAttrWrites: () => Promise<StyleAttrWriteRecord[]>;
+  readonly readStyleMutations: () => Promise<StyleMutationRecord[]>;
+  readonly readInputEvents: () => Promise<InputEventRecord[]>;
 }
 
 const EXPECTED_ORIGIN = 'http://127.0.0.1:3000';
@@ -94,6 +115,8 @@ export async function attachDiagnosticsCollectors(page: Page): Promise<Diagnosti
   await page.addInitScript(() => {
     window.__xmlensCspViolations = [];
     window.__xmlensStyleAttrWrites = [];
+    window.__xmlensStyleMutations = [];
+    window.__xmlensInputEvents = [];
     document.addEventListener(
       'securitypolicyviolation',
       (event) => {
@@ -114,12 +137,50 @@ export async function attachDiagnosticsCollectors(page: Page): Promise<Diagnosti
     window.__xmlensStyleAttrHooked = true;
 
     const MAX_STYLE_ATTR_RECORDS = 50;
+    const MAX_MUTATION_RECORDS = 50;
+    const MAX_INPUT_RECORDS = 150;
+    let lastInputSummary: InputEventRecord | null = null;
+
     const recordWrite = (entry: StyleAttrWriteRecord): void => {
       const list = window.__xmlensStyleAttrWrites;
       if (list && list.length < MAX_STYLE_ATTR_RECORDS) {
         list.push(entry);
       }
     };
+
+    const recordMutation = (entry: StyleMutationRecord): void => {
+      const list = window.__xmlensStyleMutations;
+      if (list && list.length < MAX_MUTATION_RECORDS) {
+        list.push(entry);
+      }
+    };
+
+    const recordInputEvent = (phase: 'beforeinput' | 'input', event: Event): void => {
+      const inputEvt = event instanceof InputEvent ? event : null;
+      const host = document.getElementById('cm-host');
+      const entry: InputEventRecord = {
+        phase,
+        inputType: inputEvt ? inputEvt.inputType : '',
+        dataLength: inputEvt && typeof inputEvt.data === 'string' ? inputEvt.data.length : null,
+        isComposing: inputEvt ? inputEvt.isComposing : false,
+        docLength: host?.getAttribute('data-doc-length') ?? null,
+      };
+      lastInputSummary = entry;
+      const list = window.__xmlensInputEvents;
+      if (list) {
+        if (list.length >= MAX_INPUT_RECORDS) {
+          list.shift();
+        }
+        list.push(entry);
+      }
+    };
+
+    document.addEventListener(
+      'beforeinput',
+      (event) => recordInputEvent('beforeinput', event),
+      true,
+    );
+    document.addEventListener('input', (event) => recordInputEvent('input', event), true);
 
     const describeElementChain = (el: Element): string => {
       const parts: string[] = [];
@@ -141,6 +202,71 @@ export async function attachDiagnosticsCollectors(page: Page): Promise<Diagnosti
         }
       }
       return parts.join(' < ');
+    };
+
+    const mutationObserverInit: MutationObserverInit = {
+      subtree: true,
+      childList: true,
+      attributes: true,
+      attributeFilter: ['style'],
+      attributeOldValue: true,
+    };
+
+    const styleObserver = new MutationObserver((records) => {
+      for (const record of records) {
+        if (record.type === 'attributes') {
+          const target = record.target;
+          const isEl = target instanceof Element;
+          recordMutation({
+            kind: 'style-attribute',
+            targetSummary: isEl ? describeElementChain(target) : target.nodeName,
+            attributeName: record.attributeName,
+            oldValue: record.oldValue,
+            newValue: isEl ? target.getAttribute('style') : null,
+            lastInputSummary,
+          });
+        } else if (record.type === 'childList') {
+          for (const node of Array.from(record.addedNodes)) {
+            if (node instanceof Element) {
+              const html = node.outerHTML;
+              if (
+                node.hasAttribute('style') ||
+                node.querySelector('[style]') !== null ||
+                html.includes('style=')
+              ) {
+                recordMutation({
+                  kind: 'added-node-with-style',
+                  targetSummary: describeElementChain(node),
+                  attributeName: 'style',
+                  oldValue: null,
+                  newValue: html.slice(0, 500),
+                  lastInputSummary,
+                });
+              }
+            }
+          }
+        }
+      }
+    });
+
+    try {
+      styleObserver.observe(document, mutationObserverInit);
+    } catch {
+      // Ignore if observer setup fails in non-standard contexts.
+    }
+
+    const originalAttachShadow = Element.prototype.attachShadow;
+    Element.prototype.attachShadow = function attachShadowWithObserver(
+      this: Element,
+      init: ShadowRootInit,
+    ): ShadowRoot {
+      const shadow = originalAttachShadow.call(this, init);
+      try {
+        styleObserver.observe(shadow, mutationObserverInit);
+      } catch {
+        // Ignore if shadow observation fails.
+      }
+      return shadow;
     };
 
     const cssTextDescriptor = Object.getOwnPropertyDescriptor(
@@ -191,16 +317,24 @@ export async function attachDiagnosticsCollectors(page: Page): Promise<Diagnosti
     disallowedRequests,
     readCspViolations: () => page.evaluate(() => window.__xmlensCspViolations ?? []),
     readStyleAttrWrites: () => page.evaluate(() => window.__xmlensStyleAttrWrites ?? []),
+    readStyleMutations: () => page.evaluate(() => window.__xmlensStyleMutations ?? []),
+    readInputEvents: () => page.evaluate(() => window.__xmlensInputEvents ?? []),
   };
 }
 
 export async function assertCleanPage(collectors: DiagnosticsCollectors): Promise<void> {
   const cspViolations = await collectors.readCspViolations();
   if (cspViolations.length > 0) {
-    const styleAttrWrites = await collectors.readStyleAttrWrites();
+    const [styleAttrWrites, styleMutations, inputEvents] = await Promise.all([
+      collectors.readStyleAttrWrites(),
+      collectors.readStyleMutations(),
+      collectors.readInputEvents(),
+    ]);
     const detailMessage = [
       `CSP violations (${cspViolations.length}): ${JSON.stringify(cspViolations, null, 2)}`,
       `Recorded style-attr/cssText writes (${styleAttrWrites.length}): ${JSON.stringify(styleAttrWrites, null, 2)}`,
+      `Recorded style mutations (${styleMutations.length}): ${JSON.stringify(styleMutations, null, 2)}`,
+      `Recorded input events (${inputEvents.length}): ${JSON.stringify(inputEvents, null, 2)}`,
     ].join('\n');
     expect(cspViolations, detailMessage).toEqual([]);
   }
@@ -229,9 +363,16 @@ export function formatAxeViolationSummary(violations: AxeViolations): string {
 }
 
 export async function expectNoAxeViolations(page: Page, contextLabel?: string): Promise<void> {
-  const results = await new AxeBuilder({ page })
-    .withTags(['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa', 'wcag22aa'])
-    .analyze();
+  let results: Awaited<ReturnType<AxeBuilder['analyze']>>;
+  try {
+    results = await new AxeBuilder({ page })
+      .withTags(['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa', 'wcag22aa'])
+      .analyze();
+  } catch (err: unknown) {
+    const origMessage = err instanceof Error ? err.message : String(err);
+    const prefix = contextLabel ? `[axe:${contextLabel}] ` : '[axe] ';
+    throw new Error(`${prefix}AxeBuilder.analyze() failed: ${origMessage}`, { cause: err });
+  }
   const summary = formatAxeViolationSummary(results.violations);
   const message = contextLabel && summary ? `[${contextLabel}]\n${summary}` : summary;
   expect(results.violations, message).toEqual([]);

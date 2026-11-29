@@ -7,6 +7,21 @@ This changelog separates **development changelog versions** (`DEV-NNNN`, monoton
 
 (none)
 
+## [DEV-0019] - 2026-11-28
+
+- **Sync:** direct
+- **Refs:** ADR-0005, ADR-0006, tests/e2e/helpers.ts, tests/e2e/diag-replace-all.spec.ts, tests/e2e/diag-firefox-axe.spec.ts, docs/adr/0005-codemirror-and-csp.md, docs/adr/0006-e2e-and-a11y-tooling.md, docs/feature-matrix.md, CHANGELOG.md
+
+### Added
+
+- Added E2E-only DOM/input diagnostics in `tests/e2e/helpers.ts` (`MutationObserver` across `document` and wrapped `Element.prototype.attachShadow` roots recording up to 50 `style` attribute changes and `addedNodes` containing `style=` with `describeElementChain`, old/new values, and last input summary; capture-phase `beforeinput`/`input` listeners recording `inputType`, `dataLength`, `isComposing`, and `#cm-host` `data-doc-length`; surfaced in `assertCleanPage` on CSP violations; and `try/catch` around `AxeBuilder.analyze()` in `expectNoAxeViolations` attaching `contextLabel` on crashes without altering axe rules or violation summaries).
+- Added temporary non-failing diagnostic spec `tests/e2e/diag-replace-all.spec.ts` (`S1`–`S5`, `en`, across `chromium`/`firefox`/`webkit`) logging and attaching `readEditorLines`, `data-doc-length`, `data-caret-offset`, CSP violations, style mutations, and input events around `Mod+a` replace-all and non-`Mod+a` control typing.
+- Added temporary Firefox-only non-failing diagnostic spec `tests/e2e/diag-firefox-axe.spec.ts` (`F1`–`F6`) isolating `AxeBuilder.analyze()` across initial empty, sample loaded, About dialog, malformed XML + Search panel (`all rules` and `color-contrast` disabled), and sequential Light/Dark/High-contrast theme switches.
+
+### Changed
+
+- Updated `docs/adr/0005-codemirror-and-csp.md`, `docs/adr/0006-e2e-and-a11y-tooling.md`, and `docs/feature-matrix.md` §1–§2 to record the `DEV-0018` CI re-run (`32 passed / 16 failed`, `workers: 1`) confirmed facts (refutation of the `GutterView`/`updateAttrs` `cssText` hypothesis, correlation with `Control+A` + typing, Test 4 Undo `data-doc-length: 25` confirming trailing `\n` in `EditorState.doc`, and `workers: 1` not preventing Firefox `Page crashed` in Tests 1–2) separately from `unverified` root causes pending `DEV-0019` CI output.
+
 ## [DEV-0018] - 2026-11-28
 
 - **Sync:** direct
