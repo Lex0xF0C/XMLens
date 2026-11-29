@@ -28,7 +28,9 @@
     "notices:generate": "node scripts/generate-notices.mjs",
     "notices:check": "node scripts/generate-notices.mjs --check",
     "changelog:check": "node scripts/check-changelog.mjs",
-    "check": "npm run lint && npm run format:check && npm run typecheck && npm run test && npm run i18n:check && npm run plugins:guard && npm run license:check && npm run notices:check && npm run changelog:check"
+    "aistudio:clean": "node scripts/check-aistudio-assets.mjs --clean",
+    "aistudio:check": "node scripts/check-aistudio-assets.mjs",
+    "check": "npm run lint && npm run format:check && npm run typecheck && npm run test && npm run i18n:check && npm run plugins:guard && npm run license:check && npm run notices:check && npm run changelog:check && npm run aistudio:check"
   },
   "devDependencies": {
     "@axe-core/playwright": "^4.14.1",

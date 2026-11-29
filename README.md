@@ -22,7 +22,7 @@ Requirements: Node.js LTS (`>= 22.12.0`) and `npm`.
 ```bash
 npm ci             # Install dependencies from package-lock.json
 npm run dev        # Start the Vite dev server (http://localhost:3000)
-npm run check      # Run lint, format:check, typecheck, unit tests, i18n check, binary guard, license check, notices check, and changelog check
+npm run check      # Run lint, format:check, typecheck, unit tests, i18n check, binary guard, license check, notices check, changelog check, and aistudio asset check
 npm run build      # Build the static production bundle into dist/
 npm run preview    # Preview the production build locally
 npm run test:e2e   # Build dist/ and run Playwright + axe E2E tests (Chromium, Firefox, WebKit)

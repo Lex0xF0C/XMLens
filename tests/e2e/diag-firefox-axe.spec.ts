@@ -1,9 +1,102 @@
 import AxeBuilder from '@axe-core/playwright';
 import { expect, test, type Page, type TestInfo } from '@playwright/test';
-import { detectPlatformShortcuts, readEditorText, readShadowEditorDomState, t } from './helpers';
+import playwrightPkg from '@playwright/test/package.json' with { type: 'json' };
+import {
+  detectPlatformShortcuts,
+  readEditorCaretOffset,
+  readEditorText,
+  readShadowEditorDomState,
+  t,
+} from './helpers';
 
 const WCAG_TAGS = ['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa', 'wcag22aa'] as const;
 const THEMES = ['light', 'dark', 'high-contrast'] as const;
+
+const WCAG2A_CHUNKS: readonly (readonly string[])[] = [
+  [
+    'area-alt',
+    'aria-allowed-attr',
+    'aria-braille-equivalent',
+    'aria-command-name',
+    'aria-conditional-attr',
+    'aria-deprecated-role',
+    'aria-hidden-body',
+    'aria-hidden-focus',
+    'aria-input-field-name',
+    'aria-meter-name',
+    'aria-progressbar-name',
+    'aria-prohibited-attr',
+    'aria-required-attr',
+    'aria-required-children',
+    'aria-required-parent',
+    'aria-roledescription',
+  ],
+  [
+    'aria-roles',
+    'aria-tab-name',
+    'aria-toggle-field-name',
+    'aria-tooltip-name',
+    'aria-valid-attr-value',
+    'aria-valid-attr',
+    'audio-caption',
+    'blink',
+    'button-name',
+    'bypass',
+    'definition-list',
+    'dlitem',
+    'document-title',
+    'duplicate-id-aria',
+    'form-field-multiple-labels',
+    'frame-focusable-content',
+  ],
+  [
+    'frame-title-unique',
+    'frame-title',
+    'html-has-lang',
+    'html-lang-valid',
+    'html-xml-lang-mismatch',
+    'image-alt',
+    'input-button-name',
+    'input-image-alt',
+    'label',
+    'link-in-text-block',
+    'link-name',
+    'list',
+    'listitem',
+    'marquee',
+    'meta-refresh',
+  ],
+  [
+    'nested-interactive',
+    'no-autoplay-audio',
+    'object-alt',
+    'p-as-heading',
+    'role-img-alt',
+    'scrollable-region-focusable',
+    'select-name',
+    'server-side-image-map',
+    'summary-name',
+    'svg-img-alt',
+    'table-fake-caption',
+    'td-has-header',
+    'td-headers-attr',
+    'th-has-data-cells',
+    'video-caption',
+  ],
+];
+
+const TARGETED_SINGLE_RULES = [
+  'target-size',
+  'label-content-name-mismatch',
+  'document-title',
+  'color-contrast',
+  'button-name',
+  'label',
+  'aria-hidden-focus',
+  'scrollable-region-focusable',
+  'link-in-text-block',
+  'nested-interactive',
+] as const;
 
 interface FirefoxDiagMonitor {
   crashCount: number;
@@ -12,9 +105,11 @@ interface FirefoxDiagMonitor {
 
 interface AxeDiagnosticOptions {
   readonly tags?: readonly string[];
+  readonly rules?: readonly string[];
   readonly disabledRules?: readonly string[];
   readonly include?: string;
   readonly exclude?: string;
+  readonly legacyMode?: boolean;
 }
 
 function sanitizeSingleLine(value: string): string {
@@ -56,7 +151,12 @@ async function runAxeDiagnostic(
   options?: AxeDiagnosticOptions,
 ): Promise<boolean> {
   try {
-    let builder = new AxeBuilder({ page }).withTags([...(options?.tags ?? WCAG_TAGS)]);
+    let builder = new AxeBuilder({ page });
+    if (options?.rules && options.rules.length > 0) {
+      builder = builder.withRules([...options.rules]);
+    } else {
+      builder = builder.withTags([...(options?.tags ?? WCAG_TAGS)]);
+    }
     if (options?.disabledRules && options.disabledRules.length > 0) {
       builder = builder.disableRules([...options.disabledRules]);
     }
@@ -65,6 +165,9 @@ async function runAxeDiagnostic(
     }
     if (options?.exclude) {
       builder = builder.exclude(options.exclude);
+    }
+    if (options?.legacyMode) {
+      builder = builder.setLegacyMode(true);
     }
     const results = await builder.analyze();
     const violationIds = results.violations.map((v) => v.id);
@@ -172,6 +275,34 @@ async function runTest1PreAxeSequence(page: Page): Promise<string[]> {
 
 test.describe('Diagnostic: Firefox AxeBuilder crash isolation', () => {
   test.skip(({ browserName }) => browserName !== 'firefox', 'Firefox-only diagnostic spec');
+
+  test('F0: record Firefox, Playwright, and axe-core environment metadata', async ({
+    page,
+    browser,
+  }, testInfo) => {
+    const monitor = attachFirefoxDiagMonitor(page);
+    await runScenarioSafely(testInfo, 'F0-env', monitor, async () => {
+      await page.goto('./?lang=en');
+      await expect(page.locator('#cm-host .cm-content')).toBeVisible();
+      const results = await new AxeBuilder({ page }).withRules(['document-title']).analyze();
+      const payload = {
+        browserName: browser.browserType().name(),
+        browserVersion: browser.version(),
+        playwrightVersion: playwrightPkg.version,
+        axeEngineName: results.testEngine.name,
+        axeVersion: results.testEngine.version,
+        userAgent: results.testEnvironment.userAgent,
+        viewport: {
+          width: results.testEnvironment.windowWidth,
+          height: results.testEnvironment.windowHeight,
+        },
+        crashes: monitor.crashCount,
+        pageErrors: monitor.pageErrors,
+      };
+      const logLine = `[diag] F0-env browser=${payload.browserName}@${payload.browserVersion} playwright=${payload.playwrightVersion} axe=${payload.axeEngineName}@${payload.axeVersion} userAgent=${JSON.stringify(payload.userAgent)} crashes=${monitor.crashCount}`;
+      await recordDiagResult(testInfo, 'F0-env', payload, logLine);
+    });
+  });
 
   test('F1: initial empty page axe (all WCAG 2.2 AA tags)', async ({ page }, testInfo) => {
     const monitor = attachFirefoxDiagMonitor(page);
@@ -440,6 +571,221 @@ test.describe('Diagnostic: Firefox AxeBuilder crash isolation', () => {
         },
         logLine,
       );
+    });
+  });
+
+  test('F15a: malformed XML repeated diagnostics & interaction without axe (5 cycles)', async ({
+    page,
+  }, testInfo) => {
+    const monitor = attachFirefoxDiagMonitor(page);
+    const label = 'F15a-malformed-repeat-no-axe';
+    await runScenarioSafely(testInfo, label, monitor, async () => {
+      await page.goto('./?lang=en');
+      const editorContent = page.locator('#cm-host .cm-content');
+      await expect(editorContent).toBeVisible();
+      const shortcuts = await detectPlatformShortcuts(page);
+      const caretOffsets: number[] = [];
+
+      for (let cycle = 1; cycle <= 5; cycle++) {
+        await editorContent.click();
+        if (cycle > 1) {
+          await page.keyboard.press(`${shortcuts.mod}+a`);
+        }
+        const malformed = cycle % 2 === 1 ? '<root><broken></root>' : '<root><broken2></root>';
+        await page.keyboard.type(malformed);
+
+        const firstDiagBtn = page.locator('.diag-list .diag-item-btn').first();
+        await expect(firstDiagBtn).toBeVisible();
+        await expect(page.locator('footer.status-bar')).toContainText(
+          t('en', 'statusBar.notWellFormed'),
+        );
+
+        await firstDiagBtn.click();
+        caretOffsets.push(await readEditorCaretOffset(page));
+
+        if (cycle === 1 || cycle === 3) {
+          await page.locator('#search-button').click();
+          await expect(page.locator('#cm-host .cm-panel.cm-search')).toBeVisible();
+          for (const theme of THEMES) {
+            await page.locator('#theme-select').selectOption(theme);
+            await expect(page.locator('html')).toHaveAttribute('data-theme', theme);
+          }
+          await page.locator('#theme-select').selectOption('light');
+          await page.locator('#cm-host .cm-panel.cm-search [name=close]').click();
+          await expect(page.locator('#cm-host .cm-panel.cm-search')).not.toBeVisible();
+        }
+      }
+
+      const logLine = `[diag] ${label} status=passed cycles=5 caretOffsets=${JSON.stringify(caretOffsets)} crashes=${monitor.crashCount} pageErrors=${JSON.stringify(monitor.pageErrors)}`;
+      await recordDiagResult(
+        testInfo,
+        label,
+        {
+          label,
+          status: 'passed',
+          cycles: 5,
+          caretOffsets,
+          crashes: monitor.crashCount,
+          pageErrors: monitor.pageErrors,
+        },
+        logLine,
+      );
+    });
+  });
+
+  test('F15b: Test 1 full dialog + Mod+A malformed XML + diag-list + Search sequence without axe', async ({
+    page,
+  }, testInfo) => {
+    const monitor = attachFirefoxDiagMonitor(page);
+    const label = 'F15b-test1-sequence-no-axe';
+    await runScenarioSafely(testInfo, label, monitor, async () => {
+      await page.goto('./?lang=en');
+      const editorContent = page.locator('#cm-host .cm-content');
+      await expect(editorContent).toBeVisible();
+      await page.getByRole('button', { name: t('en', 'toolbar.loadSample') }).click();
+      await expect(page.locator('footer.status-bar')).toContainText(
+        t('en', 'statusBar.wellFormed'),
+      );
+
+      await page.locator('#about-button').click();
+      const aboutDialog = page.locator('dialog.about-dialog:not(.save-dialog)');
+      await expect(aboutDialog).toBeVisible();
+      await page.keyboard.press('Escape');
+      await expect(aboutDialog).not.toBeVisible();
+
+      await page.locator('#save-button').click();
+      const saveDialog = page.locator('dialog.save-dialog');
+      await expect(saveDialog).toBeVisible();
+      await page.keyboard.press('Escape');
+      await expect(saveDialog).not.toBeVisible();
+
+      await editorContent.click();
+      const shortcuts = await detectPlatformShortcuts(page);
+      await page.keyboard.press(`${shortcuts.mod}+a`);
+      await page.keyboard.type('<root><broken></root>');
+      await expect(page.locator('.diag-list .diag-item-btn').first()).toBeVisible();
+      await expect(page.locator('footer.status-bar')).toContainText(
+        t('en', 'statusBar.notWellFormed'),
+      );
+      await page.locator('#search-button').click();
+      await expect(page.locator('#cm-host .cm-panel.cm-search')).toBeVisible();
+
+      const domState = await readShadowEditorDomState(page);
+      const logLine = `[diag] ${label} status=passed docLength=${domState.docLength} crashes=${monitor.crashCount} pageErrors=${JSON.stringify(monitor.pageErrors)}`;
+      await recordDiagResult(
+        testInfo,
+        label,
+        {
+          label,
+          status: 'passed',
+          docLength: domState.docLength,
+          crashes: monitor.crashCount,
+          pageErrors: monitor.pageErrors,
+        },
+        logLine,
+      );
+    });
+  });
+
+  for (const ruleId of TARGETED_SINGLE_RULES) {
+    test(`F16-rule[${ruleId}]: malformed XML without Search panel (single rule)`, async ({
+      page,
+    }, testInfo) => {
+      const monitor = attachFirefoxDiagMonitor(page);
+      const label = `F16-rule-${ruleId}`;
+      await runScenarioSafely(testInfo, label, monitor, async () => {
+        await page.goto('./?lang=en');
+        await page.locator('#cm-host .cm-content').click();
+        await page.keyboard.type('<root><broken></root>');
+        await expect(page.locator('.diag-list .diag-item-btn').first()).toBeVisible();
+        await runAxeDiagnostic(page, testInfo, label, monitor, { rules: [ruleId] });
+      });
+    });
+  }
+
+  for (let index = 0; index < WCAG2A_CHUNKS.length; index++) {
+    const chunk = WCAG2A_CHUNKS[index];
+    if (!chunk) {
+      continue;
+    }
+    const chunkNumber = index + 1;
+    test(`F16-wcag2a-chunk[${chunkNumber}/${WCAG2A_CHUNKS.length}]: malformed XML without Search panel`, async ({
+      page,
+    }, testInfo) => {
+      const monitor = attachFirefoxDiagMonitor(page);
+      const label = `F16-wcag2a-chunk-${chunkNumber}of${WCAG2A_CHUNKS.length}`;
+      await runScenarioSafely(testInfo, label, monitor, async () => {
+        await page.goto('./?lang=en');
+        await page.locator('#cm-host .cm-content').click();
+        await page.keyboard.type('<root><broken></root>');
+        await expect(page.locator('.diag-list .diag-item-btn').first()).toBeVisible();
+        await runAxeDiagnostic(page, testInfo, label, monitor, { rules: chunk });
+      });
+    });
+  }
+
+  const domScopeComparisons: readonly {
+    readonly id: string;
+    readonly options: AxeDiagnosticOptions;
+  }[] = [
+    {
+      id: 'F17-target-size-exclude-cm',
+      options: { rules: ['target-size'], exclude: '#cm-host' },
+    },
+    {
+      id: 'F17-target-size-include-cm',
+      options: { rules: ['target-size'], include: '#cm-host' },
+    },
+    {
+      id: 'F17-target-size-exclude-diag',
+      options: { rules: ['target-size'], exclude: '.diag-pane' },
+    },
+    {
+      id: 'F17-target-size-include-diag',
+      options: { rules: ['target-size'], include: '.diag-pane' },
+    },
+    {
+      id: 'F17-label-mismatch-exclude-cm',
+      options: { rules: ['label-content-name-mismatch'], exclude: '#cm-host' },
+    },
+    {
+      id: 'F17-label-mismatch-include-cm',
+      options: { rules: ['label-content-name-mismatch'], include: '#cm-host' },
+    },
+    {
+      id: 'F17-alltags-exclude-diag',
+      options: { exclude: '.diag-pane' },
+    },
+    {
+      id: 'F17-alltags-include-diag',
+      options: { include: '.diag-pane' },
+    },
+  ];
+
+  for (const scenario of domScopeComparisons) {
+    test(`${scenario.id}: malformed XML without Search panel`, async ({ page }, testInfo) => {
+      const monitor = attachFirefoxDiagMonitor(page);
+      await runScenarioSafely(testInfo, scenario.id, monitor, async () => {
+        await page.goto('./?lang=en');
+        await page.locator('#cm-host .cm-content').click();
+        await page.keyboard.type('<root><broken></root>');
+        await expect(page.locator('.diag-list .diag-item-btn').first()).toBeVisible();
+        await runAxeDiagnostic(page, testInfo, scenario.id, monitor, scenario.options);
+      });
+    });
+  }
+
+  test('F18: malformed XML without Search panel axe (legacyMode=true, all WCAG tags)', async ({
+    page,
+  }, testInfo) => {
+    const monitor = attachFirefoxDiagMonitor(page);
+    const label = 'F18-malformed-no-search-legacy-mode';
+    await runScenarioSafely(testInfo, label, monitor, async () => {
+      await page.goto('./?lang=en');
+      await page.locator('#cm-host .cm-content').click();
+      await page.keyboard.type('<root><broken></root>');
+      await expect(page.locator('.diag-list .diag-item-btn').first()).toBeVisible();
+      await runAxeDiagnostic(page, testInfo, label, monitor, { legacyMode: true });
     });
   });
 });

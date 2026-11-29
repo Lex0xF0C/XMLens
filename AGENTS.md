@@ -17,6 +17,14 @@ Read `docs/IMPLEMENTATION_PLAN.md` first. It is the source of truth for scope, p
 >
 > When writing or testing code that touches XSLT 2.0/3.0, use **mocks/stubs** of the plugin interface, never the real library, in the AI Studio workspace.
 
+> ## 🧹 MANDATORY PRE-FLIGHT — Clean leftover files in `public/assets/aistudio/`
+>
+> Google AI Studio saves large pasted text or file attachments under `public/assets/aistudio/`. If an earlier turn stopped mid-task (e.g. due to a token limit), leftover files can remain there and be pushed to GitHub by automatic sync.
+>
+> 1. **At the start of EVERY turn/task:** Check `public/assets/aistudio/` (via `list_dir` or `npm run aistudio:clean`). Delete any leftover files not referenced by the **current** user prompt immediately **before** doing other work.
+> 2. **If the current prompt attaches a file under `public/assets/aistudio/`:** Read it first if needed for the task, then **immediately delete it** (`delete_file` or `npm run aistudio:clean`) right after reading—never defer deletion until the end of a long task where a token limit could interrupt cleanup.
+> 3. **Verification gate:** `npm run check` runs `npm run aistudio:check` (`node scripts/check-aistudio-assets.mjs`), which fails locally and in CI if any file remains under `public/assets/aistudio/`.
+
 ## 1. Project at a glance
 
 - **What:** A static web app (no backend) to edit, validate, query, transform, compare, and visualize XML. Aimed at OSS communities and individuals who cannot afford commercial XML editors. First-class domains: LegalDocML / Akoma Ntoso, LegalRuleML, CVRF (XML predecessor of CSAF), XLIFF, plus generic XSD/XSLT/Schematron. From M3 onward, multi-file work, catalogs, and validation/transformation scenarios are organized into **XML Projects**.
@@ -49,7 +57,9 @@ npm run license:check  # fails on disallowed or unverified dependency licenses
 npm run notices:generate # generates THIRD_PARTY_NOTICES.md and packages/app/public/THIRD_PARTY_NOTICES.md
 npm run notices:check  # verifies committed notices match runtime dependencies
 npm run changelog:check # verifies CHANGELOG.md conforms to ADR-0013 / §12 rules
-npm run check          # lint + format:check + typecheck + test + i18n:check + plugins:guard + license:check + notices:check + changelog:check
+npm run aistudio:clean  # checks and deletes any leftover temporary attachments under public/assets/aistudio/
+npm run aistudio:check  # fails if any leftover or git-tracked files exist under public/assets/aistudio/
+npm run check           # lint + format:check + typecheck + test + i18n:check + plugins:guard + license:check + notices:check + changelog:check + aistudio:check
 ```
 
 Before declaring any task done, run `npm run check` (and `npm run test:e2e` if UI changed). Report what you ran and the result. If you could not run something, say so explicitly. Do not claim success without evidence.
@@ -197,6 +207,7 @@ A change is done only when:
 - [ ] No SaxonJS/`xslt3` file in the workspace or git; `package.json` and lockfile unchanged in that respect; repository guard passes
 - [ ] Docs and feature matrix updated (en + ja where user-facing)
 - [ ] `CHANGELOG.md` updated per §12 (`DEV-NNNN` on direct sync, or `[Pending]` in PRs) for any code, documentation, or configuration change, and `npm run changelog:check` passes
+- [ ] `public/assets/aistudio/` is empty (`npm run aistudio:check` passes; any temporary attachments from current or prior turns deleted)
 - [ ] Risks, limitations, and unverified assumptions are stated in the PR description
 - [ ] No engine directly accesses IndexedDB, file storage, or external network URLs (uses Resource Resolver / `ResourceBundle`)
 

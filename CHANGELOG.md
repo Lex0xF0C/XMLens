@@ -7,18 +7,33 @@ This changelog separates **development changelog versions** (`DEV-NNNN`, monoton
 
 (none)
 
+## [DEV-0022] - 2026-11-29
+
+- **Sync:** direct
+- **Refs:** ADR-0006, tests/e2e/diag-firefox-axe.spec.ts, docs/adr/0006-e2e-and-a11y-tooling.md, docs/feature-matrix.md, CHANGELOG.md
+
+### Added
+
+- Added further Firefox crash-isolation diagnostics (`F0`, `F15a`, `F15b`, `F16`, `F17`, `F18`) to `tests/e2e/diag-firefox-axe.spec.ts` without modifying production `packages/*` or `tests/e2e/app.spec.ts`: `F0` logs `browser.version()`, `@playwright/test` (`1.65.1`), `axe-core` (`4.14.1`), and `userAgent`; `F15a`/`F15b` repeat malformed XML edits, `.diag-list .diag-item-btn` clicks, theme switches, and Test 1's dialog/`Mod+A`/Search sequence without `AxeBuilder`; `F16` isolates individual rules (`target-size`, `label-content-name-mismatch`, `document-title`, `color-contrast`, `button-name`, `label`, `aria-hidden-focus`, `scrollable-region-focusable`, `link-in-text-block`, `nested-interactive`) and splits all `62` `wcag2a` rules into `4` disjoint chunks; `F17` compares `.exclude`/`.include` across `#cm-host` and `.diag-pane` for `target-size`, `label-content-name-mismatch`, and all WCAG tags; and `F18` tests `AxeBuilder.setLegacyMode(true)` (`unverified` pending CI run).
+
+### Changed
+
+- Updated `docs/adr/0006-e2e-and-a11y-tooling.md` and `docs/feature-matrix.md` §1–§2 to record the verified CI results across runs `46221771732`, `46240956864`, and `46241950996` (`check` and `e2e-spike` passed; Firefox `e2e` child process exited with `signal 11` `SIGSEGV`; `F1`–`F3`, `F11`, `F12[wcag2aa]`, and `F12[wcag21aa]` passed while `F4`–`F5`, `F7`, `F12[wcag2a]`, `F12[wcag21a]`, and `F12[wcag22aa]` crashed; underlying engine trigger remains `unverified`).
+
 ## [DEV-0021] - 2026-11-29
 
 - **Sync:** direct
-- **Refs:** ADR-0005, ADR-0006, tests/e2e/diag-firefox-axe.spec.ts, .github/workflows/ci.yml, docs/adr/0005-codemirror-and-csp.md, docs/adr/0006-e2e-and-a11y-tooling.md, docs/feature-matrix.md, CHANGELOG.md
+- **Refs:** ADR-0005, ADR-0006, tests/e2e/diag-firefox-axe.spec.ts, .github/workflows/ci.yml, scripts/check-aistudio-assets.mjs, scripts/check-aistudio-assets.test.mjs, package.json, .gitignore, AGENTS.md, README.md, README.ja.md, CONTRIBUTING.md, docs/adr/0005-codemirror-and-csp.md, docs/adr/0006-e2e-and-a11y-tooling.md, docs/feature-matrix.md, CHANGELOG.md
 
 ### Added
 
 - Added independent-page, non-failing Firefox diagnostic scenarios `F7`–`F14` to `tests/e2e/diag-firefox-axe.spec.ts` (preserving `F1`–`F6` and keeping `tests/e2e/app.spec.ts` unchanged) to isolate Firefox `Page crashed` (`F7` malformed XML without Search, `F8` malformed without Search `.exclude('#cm-host')`, `F9` malformed without Search `.include('#cm-host')`, `F10` malformed + Search `.exclude('#cm-host')`, `F11` well-formed sample + Search, `F12` single-tag `wcag2a`/`wcag2aa`/`wcag21a`/`wcag21aa`/`wcag22aa` on separate pages, `F13` 4 sequential `AxeBuilder` runs → `Mod+A` well-formed edit length check without diag wait, and `F14` 4 sequential `AxeBuilder` runs → `Mod+A` malformed XML + `.diag-list` wait reproducing Test 1), subscribing to `page.on('crash')` and `page.on('pageerror')` across `F1`–`F14` with single-line `[diag] <label> ...` logs (`unverified` until CI run).
+- Added cross-platform AI Studio temporary attachment guard/cleanup script `scripts/check-aistudio-assets.mjs` (`--clean` / default `--check`) and Vitest unit tests `scripts/check-aistudio-assets.test.mjs`, exposed via `npm run aistudio:clean` and `npm run aistudio:check` in `package.json` and wired into `npm run check` (failing locally and in CI if any leftover or git-tracked files exist under `public/assets/aistudio/`).
 
 ### Changed
 
 - Added temporary `env: DEBUG: pw:browser` to the existing `e2e` job's `Run production app E2E and a11y checks` step in `.github/workflows/ci.yml` (without splitting jobs or modifying pinned action SHAs) to capture Firefox browser-process `stderr` on crash (`ADR-0006` records the log-volume impact).
+- Added a mandatory pre-flight `public/assets/aistudio/` cleanup rule to `AGENTS.md` (and updated §2, §10, `.gitignore`, `README.md`, `README.ja.md`, `CONTRIBUTING.md`, and `docs/feature-matrix.md` §1) so leftover attachments from interrupted turns are checked and deleted at the start of every task and verified empty by `npm run check`.
 - Updated `docs/adr/0005-codemirror-and-csp.md`, `docs/adr/0006-e2e-and-a11y-tooling.md`, and `docs/feature-matrix.md` §1–§2 to record the verified `DEV-0020` CI `e2e` results (`87 tests`, `workers: 1` → `71 passed / 12 skipped / 4 failed`: Chromium `23/23` and WebKit `23/23` passed with zero `style-src-attr` violations and zero trailing `\n` while underlying `contenteditable` mechanism remains `unverified`; Firefox `S1`–`S7` incl. `S7` `insertCompositionText` non-interception, `Tests 3–8`, and `F1`–`F3` passed; Firefox `Tests 1–2` `Page crashed` and manual real-IME / screen-reader / macOS/Safari checks remain `unverified`).
 
 ## [DEV-0020] - 2026-11-29
