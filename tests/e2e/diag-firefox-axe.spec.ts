@@ -599,6 +599,7 @@ interface ConfigurablePreAxeOptions {
   readonly runAtSteps: readonly [boolean, boolean, boolean, boolean];
   readonly legacyMode?: boolean;
   readonly excludeCmHost?: boolean;
+  readonly disabledRules?: readonly string[];
 }
 
 async function runConfiguredPreAxeBuilder(
@@ -606,6 +607,9 @@ async function runConfiguredPreAxeBuilder(
   options: ConfigurablePreAxeOptions,
 ): Promise<string[]> {
   let builder = new AxeBuilder({ page }).withTags([...WCAG_TAGS]);
+  if (options.disabledRules && options.disabledRules.length > 0) {
+    builder = builder.disableRules([...options.disabledRules]);
+  }
   if (options.excludeCmHost) {
     builder = builder.exclude('#cm-host');
   }
@@ -689,6 +693,522 @@ async function runModAMalformedAndWaitDiag(
   const domState = await readShadowEditorDomState(page);
   const diagBtnCount = await page.locator('.diag-list .diag-item-btn').count();
   return { reachedPhase: 'after-diag-visible', docLength: domState.docLength, diagBtnCount };
+}
+
+interface Stage1MutationEntry {
+  readonly rootKind: 'document' | 'shadow';
+  readonly type: string;
+  readonly target: string;
+  readonly attributeName: string | null;
+  readonly oldValue: string | null;
+  readonly newValue: string | null;
+  readonly addedCount: number;
+  readonly removedCount: number;
+}
+
+interface AriaJsonSummary {
+  readonly nodeCount: number;
+  readonly roleCounts: Readonly<Record<string, number>>;
+  readonly interactiveNames: readonly string[];
+  readonly treeHash: string;
+}
+
+interface Stage1DetailedState {
+  readonly step: string;
+  readonly hasFocus: boolean;
+  readonly activeElement: string;
+  readonly shadowActiveElement: string | null;
+  readonly ariaHiddenNodes: readonly string[];
+  readonly inertNodes: readonly string[];
+  readonly openDialogs: readonly string[];
+  readonly iframeCount: number;
+  readonly headStyleCount: number;
+  readonly bodyStyleCount: number;
+  readonly fontCount: number;
+  readonly docAdoptedSheets: number;
+  readonly shadowAdoptedSheets: number;
+  readonly shadowStyleTags: number;
+  readonly shadowNodesTotal: number;
+  readonly cmContentAttrs: readonly string[];
+  readonly cmLineCount: number;
+  readonly windowAxePresent: boolean;
+  readonly windowAxeKeys: readonly string[];
+  readonly axeDomAttrCount: number;
+  readonly ariaJsonSummary: AriaJsonSummary;
+}
+
+function summarizeAriaJson(root: unknown): AriaJsonSummary {
+  const roleCounts: Record<string, number> = {};
+  const interactiveNames: string[] = [];
+  let nodeCount = 0;
+
+  const visit = (node: unknown): void => {
+    if (Array.isArray(node)) {
+      for (const item of node) {
+        visit(item);
+      }
+      return;
+    }
+    if (typeof node !== 'object' || node === null) {
+      return;
+    }
+    nodeCount += 1;
+    const record = node as Readonly<Record<string, unknown>>;
+    const role = typeof record.role === 'string' ? record.role : '(none)';
+    roleCounts[role] = (roleCounts[role] ?? 0) + 1;
+    if (
+      role === 'button' ||
+      role === 'textbox' ||
+      role === 'combobox' ||
+      role === 'checkbox' ||
+      role === 'dialog' ||
+      role === 'link'
+    ) {
+      const name = typeof record.name === 'string' ? record.name : '';
+      interactiveNames.push(`${role}:${name}`);
+    }
+    if ('children' in record) {
+      visit(record.children);
+    }
+  };
+
+  visit(root);
+  const serialized = JSON.stringify(root) ?? '';
+  return {
+    nodeCount,
+    roleCounts,
+    interactiveNames,
+    treeHash: fnv1aHash(serialized),
+  };
+}
+
+interface Stage1DiagWindow {
+  __xmlensStage1Mut?: {
+    active: boolean;
+    records: Stage1MutationEntry[];
+  };
+  __xmlensStage1Hooked?: boolean;
+}
+
+async function installStage1MutationObserver(page: Page): Promise<void> {
+  await page.addInitScript(() => {
+    const win = window as unknown as Stage1DiagWindow;
+    win.__xmlensStage1Mut = { active: false, records: [] };
+    if (win.__xmlensStage1Hooked) {
+      return;
+    }
+    win.__xmlensStage1Hooked = true;
+
+    const describeNode = (node: Node): string => {
+      if (!(node instanceof Element)) {
+        return node.nodeName;
+      }
+      const id = node.id ? `#${node.id}` : '';
+      const cls =
+        typeof node.className === 'string' && node.className.trim().length > 0
+          ? `.${node.className.trim().split(/\s+/).slice(0, 3).join('.')}`
+          : '';
+      return `${node.tagName.toLowerCase()}${id}${cls}`;
+    };
+
+    const MAX_MUT = 200;
+    const makeObserver = (rootKind: 'document' | 'shadow'): MutationObserver =>
+      new MutationObserver((list) => {
+        const state = win.__xmlensStage1Mut;
+        if (!state || !state.active) {
+          return;
+        }
+        for (const rec of list) {
+          if (state.records.length >= MAX_MUT) {
+            break;
+          }
+          const targetEl = rec.target instanceof Element ? rec.target : null;
+          state.records.push({
+            rootKind,
+            type: rec.type,
+            target: describeNode(rec.target),
+            attributeName: rec.attributeName,
+            oldValue: rec.oldValue,
+            newValue:
+              rec.type === 'attributes' && targetEl && rec.attributeName
+                ? targetEl.getAttribute(rec.attributeName)
+                : null,
+            addedCount: rec.addedNodes.length,
+            removedCount: rec.removedNodes.length,
+          });
+        }
+      });
+
+    const obsInit: MutationObserverInit = {
+      subtree: true,
+      childList: true,
+      attributes: true,
+      attributeOldValue: true,
+      characterData: true,
+    };
+
+    try {
+      makeObserver('document').observe(document, obsInit);
+    } catch {
+      // Ignore observer setup issues.
+    }
+
+    const origAttachShadow = Element.prototype.attachShadow;
+    Element.prototype.attachShadow = function attachShadowStage1(
+      this: Element,
+      init: ShadowRootInit,
+    ): ShadowRoot {
+      const shadow = origAttachShadow.call(this, init);
+      try {
+        makeObserver('shadow').observe(shadow, obsInit);
+      } catch {
+        // Ignore shadow observer issues.
+      }
+      return shadow;
+    };
+  });
+}
+
+async function captureStage1DetailedState(page: Page, step: string): Promise<Stage1DetailedState> {
+  const dom = await page.evaluate(() => {
+    const describeEl = (el: Element | null): string => {
+      if (!el) {
+        return '(none)';
+      }
+      const id = el.id ? `#${el.id}` : '';
+      const cls =
+        typeof el.className === 'string' && el.className.trim().length > 0
+          ? `.${el.className.trim().split(/\s+/).slice(0, 4).join('.')}`
+          : '';
+      return `${el.tagName.toLowerCase()}${id}${cls}`;
+    };
+
+    const host = document.getElementById('cm-host');
+    const shadow = host?.shadowRoot ?? null;
+    const cmContent = shadow?.querySelector('.cm-content') ?? null;
+    const axeObj = (globalThis as { readonly axe?: Readonly<Record<string, unknown>> }).axe;
+
+    return {
+      hasFocus: document.hasFocus(),
+      activeElement: describeEl(document.activeElement),
+      shadowActiveElement: shadow?.activeElement ? describeEl(shadow.activeElement) : null,
+      ariaHiddenNodes: Array.from(document.querySelectorAll('[aria-hidden]')).map(
+        (el) => `${describeEl(el)}=${el.getAttribute('aria-hidden') ?? ''}`,
+      ),
+      inertNodes: Array.from(document.querySelectorAll('[inert]')).map((el) => describeEl(el)),
+      openDialogs: Array.from(document.querySelectorAll('dialog[open]')).map((el) =>
+        describeEl(el),
+      ),
+      iframeCount: document.getElementsByTagName('iframe').length,
+      headStyleCount: document.head.querySelectorAll('style').length,
+      bodyStyleCount: document.body.querySelectorAll('style').length,
+      fontCount: document.fonts.size,
+      docAdoptedSheets: document.adoptedStyleSheets.length,
+      shadowAdoptedSheets: shadow ? shadow.adoptedStyleSheets.length : -1,
+      shadowStyleTags: shadow ? shadow.querySelectorAll('style').length : -1,
+      shadowNodesTotal: shadow ? shadow.querySelectorAll('*').length : -1,
+      cmContentAttrs: cmContent
+        ? Array.from(cmContent.attributes).map((a) => `${a.name}=${a.value}`)
+        : [],
+      cmLineCount: shadow ? shadow.querySelectorAll('.cm-line').length : -1,
+      windowAxePresent: typeof axeObj === 'object' && axeObj !== null,
+      windowAxeKeys: axeObj ? Object.keys(axeObj).sort() : [],
+      axeDomAttrCount: document.querySelectorAll('[data-axe], [id*="axe"]').length,
+    };
+  });
+
+  let ariaJson: unknown;
+  try {
+    ariaJson = await page.ariaSnapshotJSON({ depth: 6, timeout: 5000 });
+  } catch (err: unknown) {
+    ariaJson = { error: err instanceof Error ? err.message : String(err) };
+  }
+
+  return {
+    step,
+    ...dom,
+    ariaJsonSummary: summarizeAriaJson(ariaJson),
+  };
+}
+
+function diffStage1States(
+  before: Stage1DetailedState,
+  after: Stage1DetailedState,
+): Record<string, { before: unknown; after: unknown }> {
+  const pairs: readonly (readonly [string, unknown, unknown])[] = [
+    ['hasFocus', before.hasFocus, after.hasFocus],
+    ['activeElement', before.activeElement, after.activeElement],
+    ['shadowActiveElement', before.shadowActiveElement, after.shadowActiveElement],
+    ['ariaHiddenNodes', before.ariaHiddenNodes, after.ariaHiddenNodes],
+    ['inertNodes', before.inertNodes, after.inertNodes],
+    ['openDialogs', before.openDialogs, after.openDialogs],
+    ['iframeCount', before.iframeCount, after.iframeCount],
+    ['headStyleCount', before.headStyleCount, after.headStyleCount],
+    ['bodyStyleCount', before.bodyStyleCount, after.bodyStyleCount],
+    ['fontCount', before.fontCount, after.fontCount],
+    ['docAdoptedSheets', before.docAdoptedSheets, after.docAdoptedSheets],
+    ['shadowAdoptedSheets', before.shadowAdoptedSheets, after.shadowAdoptedSheets],
+    ['shadowStyleTags', before.shadowStyleTags, after.shadowStyleTags],
+    ['shadowNodesTotal', before.shadowNodesTotal, after.shadowNodesTotal],
+    ['cmContentAttrs', before.cmContentAttrs, after.cmContentAttrs],
+    ['cmLineCount', before.cmLineCount, after.cmLineCount],
+    ['windowAxePresent', before.windowAxePresent, after.windowAxePresent],
+    ['axeDomAttrCount', before.axeDomAttrCount, after.axeDomAttrCount],
+    ['ariaNodeCount', before.ariaJsonSummary.nodeCount, after.ariaJsonSummary.nodeCount],
+    ['ariaRoleCounts', before.ariaJsonSummary.roleCounts, after.ariaJsonSummary.roleCounts],
+    ['ariaTreeHash', before.ariaJsonSummary.treeHash, after.ariaJsonSummary.treeHash],
+  ];
+  const diffs: Record<string, { before: unknown; after: unknown }> = {};
+  for (const [key, b, a] of pairs) {
+    if (JSON.stringify(b) !== JSON.stringify(a)) {
+      diffs[key] = { before: b, after: a };
+    }
+  }
+  return diffs;
+}
+
+type F26InterceptMode =
+  | 'baseline'
+  | 'worker-calc-no-dom'
+  | 'worker-strip-diags'
+  | 'block-diag-list'
+  | 'block-diag-list-and-live'
+  | 'strip-cm-lint-classes';
+
+interface F26WorkerEventRecord {
+  readonly wellFormed: boolean;
+  readonly diagCount: number;
+  readonly elementCount: number;
+  readonly forwardedToApp: boolean;
+}
+
+interface F26InitState {
+  mode: F26InterceptMode;
+  active: boolean;
+  workerRecords: F26WorkerEventRecord[];
+  blockedDiagListCount: number;
+  blockedLiveMsgCount: number;
+  strippedCmLintCount: number;
+}
+
+interface F26DiagWindow {
+  __xmlensF26?: F26InitState;
+  __xmlensF26Hooked?: boolean;
+}
+
+async function installF26DiagGate(page: Page, mode: F26InterceptMode): Promise<void> {
+  await page.addInitScript((initMode: F26InterceptMode) => {
+    const win = window as unknown as F26DiagWindow;
+    const state: F26InitState = {
+      mode: initMode,
+      active: false,
+      workerRecords: [],
+      blockedDiagListCount: 0,
+      blockedLiveMsgCount: 0,
+      strippedCmLintCount: 0,
+    };
+    win.__xmlensF26 = state;
+    if (win.__xmlensF26Hooked) {
+      return;
+    }
+    win.__xmlensF26Hooked = true;
+
+    const listenerMap = new WeakMap<EventListenerOrEventListenerObject, EventListener>();
+    const origWorkerAdd = Worker.prototype.addEventListener;
+    const origWorkerRemove = Worker.prototype.removeEventListener;
+
+    Worker.prototype.addEventListener = function addEventListenerWithDiag(
+      this: Worker,
+      type: string,
+      listener: EventListenerOrEventListenerObject | null,
+      options?: boolean | AddEventListenerOptions,
+    ): void {
+      if (!listener) {
+        return;
+      }
+      if (type !== 'message') {
+        origWorkerAdd.call(this, type, listener, options);
+        return;
+      }
+      const wrapped: EventListener = function wrappedWorkerMessage(this: Worker, evt: Event): void {
+        const msgEvt = evt instanceof MessageEvent ? evt : null;
+        const payload = msgEvt?.data as
+          | {
+              readonly type?: unknown;
+              readonly ok?: unknown;
+              readonly result?: {
+                readonly wellFormed?: unknown;
+                readonly diagnostics?: readonly unknown[];
+                readonly elementCount?: unknown;
+              };
+            }
+          | undefined;
+        let evtToForward: Event = evt;
+        if (
+          state.active &&
+          payload &&
+          payload.type === 'checkWellFormedness' &&
+          payload.ok === true &&
+          payload.result
+        ) {
+          const wellFormed = Boolean(payload.result.wellFormed);
+          const diagCount = Array.isArray(payload.result.diagnostics)
+            ? payload.result.diagnostics.length
+            : -1;
+          const elementCount =
+            typeof payload.result.elementCount === 'number' ? payload.result.elementCount : -1;
+
+          if (state.mode === 'worker-calc-no-dom') {
+            state.workerRecords.push({
+              wellFormed,
+              diagCount,
+              elementCount,
+              forwardedToApp: false,
+            });
+            return;
+          }
+          if (state.mode === 'worker-strip-diags') {
+            state.workerRecords.push({
+              wellFormed,
+              diagCount,
+              elementCount,
+              forwardedToApp: true,
+            });
+            evtToForward = new MessageEvent('message', {
+              data: {
+                ...payload,
+                result: {
+                  ...payload.result,
+                  diagnostics: [],
+                  truncatedDiagnostics: false,
+                },
+              },
+            });
+          } else {
+            state.workerRecords.push({
+              wellFormed,
+              diagCount,
+              elementCount,
+              forwardedToApp: true,
+            });
+          }
+        }
+        if (typeof listener === 'function') {
+          listener.call(this, evtToForward);
+        } else {
+          listener.handleEvent(evtToForward);
+        }
+      };
+      listenerMap.set(listener, wrapped);
+      origWorkerAdd.call(this, type, wrapped, options);
+    };
+
+    Worker.prototype.removeEventListener = function removeEventListenerWithDiag(
+      this: Worker,
+      type: string,
+      listener: EventListenerOrEventListenerObject | null,
+      options?: boolean | EventListenerOptions,
+    ): void {
+      if (!listener) {
+        return;
+      }
+      if (type === 'message') {
+        const mapped = listenerMap.get(listener);
+        if (mapped) {
+          origWorkerRemove.call(this, type, mapped, options);
+          return;
+        }
+      }
+      origWorkerRemove.call(this, type, listener, options);
+    };
+
+    const origAppendChild = Element.prototype.appendChild;
+    Element.prototype.appendChild = function appendChildWithDiag<T extends Node>(
+      this: Element,
+      node: T,
+    ): T {
+      if (
+        state.active &&
+        (state.mode === 'block-diag-list' || state.mode === 'block-diag-list-and-live') &&
+        this.classList.contains('diag-list-container')
+      ) {
+        state.blockedDiagListCount += 1;
+        return node;
+      }
+      return origAppendChild.call(this, node) as T;
+    };
+
+    const textContentDesc = Object.getOwnPropertyDescriptor(Node.prototype, 'textContent');
+    if (textContentDesc?.set) {
+      const origTextContentSet = textContentDesc.set;
+      Object.defineProperty(Node.prototype, 'textContent', {
+        configurable: textContentDesc.configurable ?? true,
+        enumerable: textContentDesc.enumerable ?? true,
+        ...(textContentDesc.get !== undefined ? { get: textContentDesc.get } : {}),
+        set(this: Node, value: string | null) {
+          if (
+            state.active &&
+            state.mode === 'block-diag-list-and-live' &&
+            this instanceof Element &&
+            this.classList.contains('diag-message')
+          ) {
+            state.blockedLiveMsgCount += 1;
+            return;
+          }
+          origTextContentSet.call(this, value);
+        },
+      });
+    }
+
+    const sanitizeLintClasses = (raw: string): string =>
+      raw
+        .split(/\s+/)
+        .filter((token) => token.length > 0 && !/^cm-lint(Range|Point|-marker)/.test(token))
+        .join(' ');
+
+    const classNameDesc = Object.getOwnPropertyDescriptor(Element.prototype, 'className');
+    if (classNameDesc?.set) {
+      const origClassNameSet = classNameDesc.set;
+      Object.defineProperty(Element.prototype, 'className', {
+        configurable: classNameDesc.configurable ?? true,
+        enumerable: classNameDesc.enumerable ?? true,
+        ...(classNameDesc.get !== undefined ? { get: classNameDesc.get } : {}),
+        set(this: Element, value: string) {
+          if (
+            state.active &&
+            state.mode === 'strip-cm-lint-classes' &&
+            typeof value === 'string' &&
+            /cm-lint(Range|Point|-marker)/.test(value)
+          ) {
+            state.strippedCmLintCount += 1;
+            origClassNameSet.call(this, sanitizeLintClasses(value));
+            return;
+          }
+          origClassNameSet.call(this, value);
+        },
+      });
+    }
+
+    const origSetAttr = Element.prototype.setAttribute;
+    Element.prototype.setAttribute = function setAttributeWithDiag(
+      this: Element,
+      name: string,
+      value: string,
+    ): void {
+      if (
+        state.active &&
+        state.mode === 'strip-cm-lint-classes' &&
+        name.toLowerCase() === 'class' &&
+        typeof value === 'string' &&
+        /cm-lint(Range|Point|-marker)/.test(value)
+      ) {
+        state.strippedCmLintCount += 1;
+        origSetAttr.call(this, name, sanitizeLintClasses(value));
+        return;
+      }
+      origSetAttr.call(this, name, value);
+    };
+  }, mode);
 }
 
 test.describe('Diagnostic: Firefox AxeBuilder crash isolation', () => {
@@ -2330,6 +2850,539 @@ test.describe('Diagnostic: Firefox AxeBuilder crash isolation', () => {
           label,
           status: 'passed',
           docLength: domState.docLength,
+          crashes: monitor.crashCount,
+          pageErrors: monitor.pageErrors,
+        },
+        logLine,
+      );
+    });
+  });
+
+  const stage1Cases: readonly {
+    readonly stateName: 'initial' | 'sample' | 'about' | 'save';
+    readonly legacyMode: boolean;
+  }[] = [
+    { stateName: 'initial', legacyMode: false },
+    { stateName: 'sample', legacyMode: false },
+    { stateName: 'about', legacyMode: false },
+    { stateName: 'save', legacyMode: false },
+    { stateName: 'initial', legacyMode: true },
+    { stateName: 'sample', legacyMode: true },
+    { stateName: 'about', legacyMode: true },
+    { stateName: 'save', legacyMode: true },
+  ];
+
+  for (const sc of stage1Cases) {
+    const modeLabel = sc.legacyMode ? 'legacy' : 'normal';
+    const label = `F25-stage1-${modeLabel}-${sc.stateName}`;
+    test(`${label}: compare DOM, accessibility state, ariaSnapshotJSON, and mutations before/after axe`, async ({
+      page,
+    }, testInfo) => {
+      const monitor = attachFirefoxDiagMonitor(page);
+      await runScenarioSafely(testInfo, label, monitor, async () => {
+        await installStage1MutationObserver(page);
+        await page.goto('./?lang=en');
+        await expect(page.locator('#cm-host .cm-content')).toBeVisible();
+
+        if (sc.stateName === 'sample' || sc.stateName === 'about' || sc.stateName === 'save') {
+          await page.getByRole('button', { name: t('en', 'toolbar.loadSample') }).click();
+          await expect(page.locator('footer.status-bar')).toContainText(
+            t('en', 'statusBar.wellFormed'),
+          );
+        }
+        if (sc.stateName === 'about') {
+          await page.locator('#about-button').click();
+          await expect(page.locator('dialog.about-dialog:not(.save-dialog)')).toBeVisible();
+        } else if (sc.stateName === 'save') {
+          await page.locator('#save-button').click();
+          await expect(page.locator('dialog.save-dialog')).toBeVisible();
+          await expect(page.locator('#save-filename-input')).toBeFocused();
+        }
+
+        const before = await captureStage1DetailedState(page, 'before-axe');
+        await page.evaluate(() => {
+          const win = window as unknown as Stage1DiagWindow;
+          if (win.__xmlensStage1Mut) {
+            win.__xmlensStage1Mut.records = [];
+            win.__xmlensStage1Mut.active = true;
+          }
+        });
+
+        let builder = new AxeBuilder({ page }).withTags([...WCAG_TAGS]);
+        if (sc.legacyMode) {
+          builder = builder.setLegacyMode(true);
+        }
+        const results = await builder.analyze();
+
+        const mutationsDuringAxe = await page.evaluate(() => {
+          const win = window as unknown as Stage1DiagWindow;
+          if (win.__xmlensStage1Mut) {
+            win.__xmlensStage1Mut.active = false;
+            return win.__xmlensStage1Mut.records;
+          }
+          return [];
+        });
+        const after = await captureStage1DetailedState(page, 'after-axe');
+        const diff = diffStage1States(before, after);
+
+        const logLine = `[diag] ${label} status=passed violations=${results.violations.length} mutCount=${mutationsDuringAxe.length} diff=${JSON.stringify(diff)} crashes=${monitor.crashCount} pageErrors=${JSON.stringify(monitor.pageErrors)}`;
+        await recordDiagResult(
+          testInfo,
+          label,
+          {
+            label,
+            stateName: sc.stateName,
+            legacyMode: sc.legacyMode,
+            violations: results.violations.map((v) => v.id),
+            before,
+            after,
+            diff,
+            mutationsDuringAxe,
+            crashes: monitor.crashCount,
+            pageErrors: monitor.pageErrors,
+          },
+          logLine,
+        );
+      });
+    });
+  }
+
+  const stage2Modes: readonly {
+    readonly id: string;
+    readonly mode: F26InterceptMode;
+  }[] = [
+    { id: 'F26a-stage2-baseline-full-dom', mode: 'baseline' },
+    { id: 'F26b-stage2-worker-calc-no-dom', mode: 'worker-calc-no-dom' },
+    { id: 'F26c-stage2-worker-strip-diags', mode: 'worker-strip-diags' },
+    { id: 'F26d-stage2-block-diag-list-only', mode: 'block-diag-list' },
+    { id: 'F26e-stage2-block-diag-list-and-live', mode: 'block-diag-list-and-live' },
+    { id: 'F26f-stage2-strip-cm-lint-classes', mode: 'strip-cm-lint-classes' },
+  ];
+
+  for (const cfg of stage2Modes) {
+    test(`${cfg.id}: isolate worker diagnostic computation vs CodeMirror/diag-pane DOM reflection after 4 normal AxeBuilder checks`, async ({
+      page,
+    }, testInfo) => {
+      const monitor = attachFirefoxDiagMonitor(page);
+      await runScenarioSafely(testInfo, cfg.id, monitor, async () => {
+        await installF26DiagGate(page, cfg.mode);
+        await runTest1ConfigurableSequence(page, { runAtSteps: [true, true, true, true] });
+
+        await page.evaluate(() => {
+          const win = window as unknown as F26DiagWindow;
+          if (win.__xmlensF26) {
+            win.__xmlensF26.active = true;
+          }
+        });
+
+        await page.locator('#cm-host .cm-content').click();
+        const shortcuts = await detectPlatformShortcuts(page);
+        await page.keyboard.press(`${shortcuts.mod}+a`);
+        await page.keyboard.type('<root><broken></root>');
+
+        await expect
+          .poll(async () =>
+            page.evaluate(() => {
+              const win = window as unknown as F26DiagWindow;
+              return (
+                win.__xmlensF26?.workerRecords.some((r) => !r.wellFormed && r.diagCount > 0) ??
+                false
+              );
+            }),
+          )
+          .toBe(true);
+
+        if (cfg.mode === 'baseline' || cfg.mode === 'strip-cm-lint-classes') {
+          await expect(page.locator('.diag-list .diag-item-btn').first()).toBeVisible();
+        }
+        await page.waitForTimeout(400);
+
+        const summary = await page.evaluate(() => {
+          const win = window as unknown as F26DiagWindow;
+          const host = document.getElementById('cm-host');
+          const shadow = host?.shadowRoot ?? null;
+          return {
+            workerRecords: win.__xmlensF26?.workerRecords ?? [],
+            blockedDiagListCount: win.__xmlensF26?.blockedDiagListCount ?? 0,
+            blockedLiveMsgCount: win.__xmlensF26?.blockedLiveMsgCount ?? 0,
+            strippedCmLintCount: win.__xmlensF26?.strippedCmLintCount ?? 0,
+            diagItemBtnCount: document.querySelectorAll('.diag-list .diag-item-btn').length,
+            diagMessageText: (document.querySelector('.diag-message')?.textContent ?? '').trim(),
+            statusBarText: (document.querySelector('footer.status-bar')?.textContent ?? '').trim(),
+            cmLintRangeCount: shadow ? shadow.querySelectorAll('.cm-lintRange').length : -1,
+            docLength: Number(host?.getAttribute('data-doc-length') ?? '-1'),
+          };
+        });
+
+        const logLine = `[diag] ${cfg.id} status=passed workerCount=${summary.workerRecords.length} diagBtnCount=${summary.diagItemBtnCount} cmLintRange=${summary.cmLintRangeCount} blockedList=${summary.blockedDiagListCount} blockedLive=${summary.blockedLiveMsgCount} strippedLint=${summary.strippedCmLintCount} crashes=${monitor.crashCount} pageErrors=${JSON.stringify(monitor.pageErrors)}`;
+        await recordDiagResult(
+          testInfo,
+          cfg.id,
+          {
+            label: cfg.id,
+            mode: cfg.mode,
+            status: 'passed',
+            ...summary,
+            crashes: monitor.crashCount,
+            pageErrors: monitor.pageErrors,
+          },
+          logLine,
+        );
+      });
+    });
+  }
+
+  test('F26g-stage2-direct-diag-pane-dom-no-cm-edit: inject .diag-list + .diag-message DOM updates after 4 normal AxeBuilder checks without editing CodeMirror', async ({
+    page,
+  }, testInfo) => {
+    const monitor = attachFirefoxDiagMonitor(page);
+    const label = 'F26g-stage2-direct-diag-pane-dom-no-cm-edit';
+    await runScenarioSafely(testInfo, label, monitor, async () => {
+      await runTest1ConfigurableSequence(page, { runAtSteps: [true, true, true, true] });
+      await page.evaluate(() => {
+        const msg = document.querySelector('.diag-message');
+        if (msg) {
+          msg.classList.remove('is-valid', 'has-warnings');
+          msg.classList.add('is-invalid');
+          msg.textContent = '1 error, 0 warnings';
+        }
+        const container = document.querySelector('.diag-list-container');
+        if (container) {
+          const list = document.createElement('ul');
+          list.className = 'diag-list';
+          list.setAttribute('aria-label', 'Diagnostics');
+          const item = document.createElement('li');
+          item.className = 'diag-item is-error';
+          const btn = document.createElement('button');
+          btn.className = 'diag-item-btn';
+          btn.type = 'button';
+          btn.textContent = 'Error Line 1, Column 15 Unexpected close tag';
+          item.appendChild(btn);
+          const details = document.createElement('details');
+          details.className = 'diag-raw-details';
+          const summary = document.createElement('summary');
+          summary.className = 'diag-raw-summary';
+          summary.textContent = 'Raw parser detail';
+          const code = document.createElement('code');
+          code.className = 'diag-raw-code';
+          code.textContent = '1:15: unexpected close tag';
+          details.append(summary, code);
+          item.appendChild(details);
+          list.appendChild(item);
+          container.replaceChildren(list);
+        }
+      });
+      await expect(page.locator('.diag-list .diag-item-btn').first()).toBeVisible();
+      await page.waitForTimeout(400);
+      const domState = await readShadowEditorDomState(page);
+      const logLine = `[diag] ${label} status=passed docLength=${domState.docLength} crashes=${monitor.crashCount} pageErrors=${JSON.stringify(monitor.pageErrors)}`;
+      await recordDiagResult(
+        testInfo,
+        label,
+        {
+          label,
+          status: 'passed',
+          docLength: domState.docLength,
+          crashes: monitor.crashCount,
+          pageErrors: monitor.pageErrors,
+        },
+        logLine,
+      );
+    });
+  });
+
+  test('F27a-stage3-delete-window-axe-after-4axe: delete window.axe and settle before Mod+A malformed XML', async ({
+    page,
+  }, testInfo) => {
+    const monitor = attachFirefoxDiagMonitor(page);
+    const label = 'F27a-stage3-delete-window-axe-after-4axe';
+    await runScenarioSafely(testInfo, label, monitor, async () => {
+      await runTest1ConfigurableSequence(page, { runAtSteps: [true, true, true, true] });
+      const deleted = await page.evaluate(() => {
+        const win = window as unknown as { axe?: unknown; partialResults?: unknown };
+        const hadAxe = 'axe' in win;
+        delete win.axe;
+        delete win.partialResults;
+        return { hadAxe, hasAxeAfter: 'axe' in win };
+      });
+      await page.waitForTimeout(500);
+      const post = await runModAMalformedAndWaitDiag(page, label, monitor);
+      const logLine = `[diag] ${label} status=passed deleted=${JSON.stringify(deleted)} reachedPhase=${post.reachedPhase} docLength=${post.docLength} diagBtnCount=${post.diagBtnCount} crashes=${monitor.crashCount} pageErrors=${JSON.stringify(monitor.pageErrors)}`;
+      await recordDiagResult(
+        testInfo,
+        label,
+        {
+          label,
+          status: 'passed',
+          deleted,
+          ...post,
+          crashes: monitor.crashCount,
+          pageErrors: monitor.pageErrors,
+        },
+        logLine,
+      );
+    });
+  });
+
+  test('F27b-stage3-new-page-same-context-after-4axe: Page 1 runs 4 axe checks, fresh Page 2 runs Mod+A malformed XML without axe', async ({
+    page,
+  }, testInfo) => {
+    const monitor = attachFirefoxDiagMonitor(page);
+    const label = 'F27b-stage3-new-page-same-context-after-4axe';
+    await runScenarioSafely(testInfo, label, monitor, async () => {
+      await runTest1ConfigurableSequence(page, { runAtSteps: [true, true, true, true] });
+      const page2 = await page.context().newPage();
+      const monitor2 = attachFirefoxDiagMonitor(page2);
+      try {
+        await page2.goto('./?lang=en');
+        await page2.getByRole('button', { name: t('en', 'toolbar.loadSample') }).click();
+        await expect(page2.locator('footer.status-bar')).toContainText(
+          t('en', 'statusBar.wellFormed'),
+        );
+        const post = await runModAMalformedAndWaitDiag(page2, label, monitor2);
+        const logLine = `[diag] ${label} status=passed reachedPhase=${post.reachedPhase} docLength=${post.docLength} diagBtnCount=${post.diagBtnCount} page1Crashes=${monitor.crashCount} page2Crashes=${monitor2.crashCount} page2Errors=${JSON.stringify(monitor2.pageErrors)}`;
+        await recordDiagResult(
+          testInfo,
+          label,
+          {
+            label,
+            status: 'passed',
+            ...post,
+            page1Crashes: monitor.crashCount,
+            page2Crashes: monitor2.crashCount,
+            page2Errors: monitor2.pageErrors,
+          },
+          logLine,
+        );
+      } finally {
+        await page2.close().catch(() => {});
+      }
+    });
+  });
+
+  test('F27c-stage3-page-reload-after-4axe: same Page runs 4 axe checks then reloads before Mod+A malformed XML', async ({
+    page,
+  }, testInfo) => {
+    const monitor = attachFirefoxDiagMonitor(page);
+    const label = 'F27c-stage3-page-reload-after-4axe';
+    await runScenarioSafely(testInfo, label, monitor, async () => {
+      await runTest1ConfigurableSequence(page, { runAtSteps: [true, true, true, true] });
+      await page.reload();
+      await page.getByRole('button', { name: t('en', 'toolbar.loadSample') }).click();
+      await expect(page.locator('footer.status-bar')).toContainText(
+        t('en', 'statusBar.wellFormed'),
+      );
+      const post = await runModAMalformedAndWaitDiag(page, label, monitor);
+      const logLine = `[diag] ${label} status=passed reachedPhase=${post.reachedPhase} docLength=${post.docLength} diagBtnCount=${post.diagBtnCount} crashes=${monitor.crashCount} pageErrors=${JSON.stringify(monitor.pageErrors)}`;
+      await recordDiagResult(
+        testInfo,
+        label,
+        {
+          label,
+          status: 'passed',
+          ...post,
+          crashes: monitor.crashCount,
+          pageErrors: monitor.pageErrors,
+        },
+        logLine,
+      );
+    });
+  });
+
+  test('F27d-stage3-4axe-runpartial-no-blankpage: run axe.runPartial at 4 steps without blankPage/finishRun before Mod+A malformed XML', async ({
+    page,
+  }, testInfo) => {
+    const monitor = attachFirefoxDiagMonitor(page);
+    const label = 'F27d-stage3-4axe-runpartial-no-blankpage';
+    await runScenarioSafely(testInfo, label, monitor, async () => {
+      const runInPagePartial = async (): Promise<number> => {
+        await page.evaluate(axe.source);
+        return page.evaluate(
+          async (tags) => {
+            const axeApi = (window as unknown as { axe: typeof axe }).axe;
+            const partial = await axeApi.runPartial(document, {
+              runOnly: { type: 'tag', values: tags },
+            });
+            return partial.results.length;
+          },
+          [...WCAG_TAGS],
+        );
+      };
+
+      await page.goto('./?lang=en');
+      await expect(page.locator('#cm-host .cm-content')).toBeVisible();
+      const c1 = await runInPagePartial();
+
+      await page.getByRole('button', { name: t('en', 'toolbar.loadSample') }).click();
+      await expect(page.locator('footer.status-bar')).toContainText(
+        t('en', 'statusBar.wellFormed'),
+      );
+      const c2 = await runInPagePartial();
+
+      await page.locator('#about-button').click();
+      const aboutDialog = page.locator('dialog.about-dialog:not(.save-dialog)');
+      await expect(aboutDialog).toBeVisible();
+      const c3 = await runInPagePartial();
+      await page.keyboard.press('Escape');
+      await expect(aboutDialog).not.toBeVisible();
+
+      await page.locator('#save-button').click();
+      const saveDialog = page.locator('dialog.save-dialog');
+      await expect(saveDialog).toBeVisible();
+      const c4 = await runInPagePartial();
+      await page.keyboard.press('Escape');
+      await expect(saveDialog).not.toBeVisible();
+
+      const post = await runModAMalformedAndWaitDiag(page, label, monitor);
+      const logLine = `[diag] ${label} status=passed partialCounts=${JSON.stringify([c1, c2, c3, c4])} reachedPhase=${post.reachedPhase} docLength=${post.docLength} diagBtnCount=${post.diagBtnCount} crashes=${monitor.crashCount} pageErrors=${JSON.stringify(monitor.pageErrors)}`;
+      await recordDiagResult(
+        testInfo,
+        label,
+        {
+          label,
+          status: 'passed',
+          partialCounts: [c1, c2, c3, c4],
+          ...post,
+          crashes: monitor.crashCount,
+          pageErrors: monitor.pageErrors,
+        },
+        logLine,
+      );
+    });
+  });
+
+  test('F27e-stage3-4axe-legacy-plus-blankpage: run legacyMode plus context.newPage() blankPage open/close at 4 steps before Mod+A malformed XML', async ({
+    page,
+  }, testInfo) => {
+    const monitor = attachFirefoxDiagMonitor(page);
+    const label = 'F27e-stage3-4axe-legacy-plus-blankpage';
+    await runScenarioSafely(testInfo, label, monitor, async () => {
+      const runLegacyWithBlankPage = async (): Promise<number> => {
+        const res = await new AxeBuilder({ page })
+          .withTags([...WCAG_TAGS])
+          .setLegacyMode(true)
+          .analyze();
+        const blankPage = await page.context().newPage();
+        try {
+          await blankPage.evaluate(axe.source);
+        } finally {
+          await blankPage.close().catch(() => {});
+        }
+        return res.violations.length;
+      };
+
+      await page.goto('./?lang=en');
+      await expect(page.locator('#cm-host .cm-content')).toBeVisible();
+      await runLegacyWithBlankPage();
+
+      await page.getByRole('button', { name: t('en', 'toolbar.loadSample') }).click();
+      await expect(page.locator('footer.status-bar')).toContainText(
+        t('en', 'statusBar.wellFormed'),
+      );
+      await runLegacyWithBlankPage();
+
+      await page.locator('#about-button').click();
+      const aboutDialog = page.locator('dialog.about-dialog:not(.save-dialog)');
+      await expect(aboutDialog).toBeVisible();
+      await runLegacyWithBlankPage();
+      await page.keyboard.press('Escape');
+      await expect(aboutDialog).not.toBeVisible();
+
+      await page.locator('#save-button').click();
+      const saveDialog = page.locator('dialog.save-dialog');
+      await expect(saveDialog).toBeVisible();
+      await runLegacyWithBlankPage();
+      await page.keyboard.press('Escape');
+      await expect(saveDialog).not.toBeVisible();
+
+      const post = await runModAMalformedAndWaitDiag(page, label, monitor);
+      const logLine = `[diag] ${label} status=passed reachedPhase=${post.reachedPhase} docLength=${post.docLength} diagBtnCount=${post.diagBtnCount} crashes=${monitor.crashCount} pageErrors=${JSON.stringify(monitor.pageErrors)}`;
+      await recordDiagResult(
+        testInfo,
+        label,
+        {
+          label,
+          status: 'passed',
+          ...post,
+          crashes: monitor.crashCount,
+          pageErrors: monitor.pageErrors,
+        },
+        logLine,
+      );
+    });
+  });
+
+  test('F27f-stage3-playwright-aria-snapshot-only-no-axe: run Playwright ariaSnapshot + ariaSnapshotJSON at 4 steps without axe before Mod+A malformed XML', async ({
+    page,
+  }, testInfo) => {
+    const monitor = attachFirefoxDiagMonitor(page);
+    const label = 'F27f-stage3-playwright-aria-snapshot-only-no-axe';
+    await runScenarioSafely(testInfo, label, monitor, async () => {
+      await page.goto('./?lang=en');
+      await expect(page.locator('#cm-host .cm-content')).toBeVisible();
+      await page.ariaSnapshot({ timeout: 5000 });
+      await page.ariaSnapshotJSON({ depth: 6, timeout: 5000 });
+
+      await page.getByRole('button', { name: t('en', 'toolbar.loadSample') }).click();
+      await expect(page.locator('footer.status-bar')).toContainText(
+        t('en', 'statusBar.wellFormed'),
+      );
+      await page.ariaSnapshot({ timeout: 5000 });
+      await page.ariaSnapshotJSON({ depth: 6, timeout: 5000 });
+
+      await page.locator('#about-button').click();
+      const aboutDialog = page.locator('dialog.about-dialog:not(.save-dialog)');
+      await expect(aboutDialog).toBeVisible();
+      await page.ariaSnapshot({ timeout: 5000 });
+      await page.ariaSnapshotJSON({ depth: 6, timeout: 5000 });
+      await page.keyboard.press('Escape');
+      await expect(aboutDialog).not.toBeVisible();
+
+      await page.locator('#save-button').click();
+      const saveDialog = page.locator('dialog.save-dialog');
+      await expect(saveDialog).toBeVisible();
+      await page.ariaSnapshot({ timeout: 5000 });
+      await page.ariaSnapshotJSON({ depth: 6, timeout: 5000 });
+      await page.keyboard.press('Escape');
+      await expect(saveDialog).not.toBeVisible();
+
+      const post = await runModAMalformedAndWaitDiag(page, label, monitor);
+      const logLine = `[diag] ${label} status=passed reachedPhase=${post.reachedPhase} docLength=${post.docLength} diagBtnCount=${post.diagBtnCount} crashes=${monitor.crashCount} pageErrors=${JSON.stringify(monitor.pageErrors)}`;
+      await recordDiagResult(
+        testInfo,
+        label,
+        {
+          label,
+          status: 'passed',
+          ...post,
+          crashes: monitor.crashCount,
+          pageErrors: monitor.pageErrors,
+        },
+        logLine,
+      );
+    });
+  });
+
+  test('F27g-stage3-4axe-disable-crashing-rules: Test 1 4 normal AxeBuilder checks with target-size/label-content-name-mismatch/nested-interactive disabled before Mod+A malformed XML', async ({
+    page,
+  }, testInfo) => {
+    const monitor = attachFirefoxDiagMonitor(page);
+    const label = 'F27g-stage3-4axe-disable-crashing-rules';
+    await runScenarioSafely(testInfo, label, monitor, async () => {
+      const pre = await runTest1ConfigurableSequence(page, {
+        runAtSteps: [true, true, true, true],
+        disabledRules: [...CRASHING_TARGET_RULES],
+      });
+      const post = await runModAMalformedAndWaitDiag(page, label, monitor);
+      const logLine = `[diag] ${label} status=passed axeStepsRun=${pre.axeStepsRun} reachedPhase=${post.reachedPhase} docLength=${post.docLength} diagBtnCount=${post.diagBtnCount} crashes=${monitor.crashCount} pageErrors=${JSON.stringify(monitor.pageErrors)}`;
+      await recordDiagResult(
+        testInfo,
+        label,
+        {
+          label,
+          status: 'passed',
+          axeStepsRun: pre.axeStepsRun,
+          ...post,
           crashes: monitor.crashCount,
           pageErrors: monitor.pageErrors,
         },

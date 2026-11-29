@@ -7,6 +7,19 @@ This changelog separates **development changelog versions** (`DEV-NNNN`, monoton
 
 (none)
 
+## [DEV-0025] - 2026-11-29
+
+- **Sync:** direct
+- **Refs:** ADR-0006, tests/e2e/diag-firefox-axe.spec.ts, docs/adr/0006-e2e-and-a11y-tooling.md, docs/feature-matrix.md, CHANGELOG.md
+
+### Added
+
+- Added three-stage Firefox crash-isolation diagnostics (`F25`–`F27`) to `tests/e2e/diag-firefox-axe.spec.ts` without modifying production `packages/*` or `tests/e2e/app.spec.ts`: Stage 1 (`F25-stage1-{normal|legacy}-{initial|sample|about|save}`) compares `MutationObserver` activity (document + wrapped `attachShadow`), DOM/a11y attributes, `window.axe` keys, and Playwright `ariaSnapshotJSON({ depth: 6 })` role summaries before vs. after individual normal and `legacyMode` `AxeBuilder.analyze()` calls across all 4 states; Stage 2 (`F26a`–`F26g`) isolates Worker diagnostic calculation vs. Light DOM and CodeMirror `ShadowRoot` reflection (`F26a` baseline, `F26b` worker calculation only with DOM updates suppressed, `F26c` worker diagnostics stripped keeping `wellFormed: false` `.diag-message`/status bar, `F26d` `.diag-list` blocked, `F26e` `.diag-list` + `.diag-message` `aria-live` blocked, `F26f` `.cm-lintRange`/`.cm-lintPoint`/`.cm-lint-marker` classes stripped, and `F26g` direct `.diag-list` + `.diag-message` DOM injection without CodeMirror edits); and Stage 3 (`F27a`–`F27g`) separates residual state (`delete window.axe`, same-context new page, `page.reload()`, disabled crashing rules) from Firefox/`axe`/Playwright mechanisms (`axe.runPartial` without `blankPage`, `legacyMode` + `blankPage`, Playwright `ariaSnapshot` + `ariaSnapshotJSON` without `axe`) (`unverified` pending CI run).
+
+### Changed
+
+- Updated `docs/adr/0006-e2e-and-a11y-tooling.md` and `docs/feature-matrix.md` §1–§2 to record the reported post-`DEV-0024` CI narrowing (reaching 4 `axe` calls is not strictly necessary, normal theme switches and well-formed CodeMirror edits succeed after `axe`, while malformed XML input plus diagnostic display updates remain the crash condition) alongside `DEV-0025` diagnostics (`F25`–`F27`, marked `unverified` pending CI output).
+
 ## [DEV-0024] - 2026-11-29
 
 - **Sync:** direct
