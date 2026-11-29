@@ -7,6 +7,19 @@ This changelog separates **development changelog versions** (`DEV-NNNN`, monoton
 
 (none)
 
+## [DEV-0023] - 2026-11-29
+
+- **Sync:** direct
+- **Refs:** ADR-0006, tests/e2e/diag-firefox-axe.spec.ts, docs/adr/0006-e2e-and-a11y-tooling.md, docs/feature-matrix.md, CHANGELOG.md
+
+### Added
+
+- Added `F19`–`F21` Firefox crash-isolation diagnostics to `tests/e2e/diag-firefox-axe.spec.ts` without modifying `packages/*` or `tests/e2e/app.spec.ts`: `F19` completes the `#cm-host`/`.diag-pane` include/exclude matrix for `nested-interactive` and `label-content-name-mismatch` and isolates `target-size`, `label-content-name-mismatch`, and `nested-interactive` across `legacy-targets` (evaluated node inspection), `runpartial-inpage` (summary only, no `blankPage`), `runpartial-ipc` (full `PartialResult` over IPC without `finishRun`), `no-selectors` (`selectors`/`ancestry`/`xpath: false`), and `violations-only` (`resultTypes: ['violations']`); `F20` traces normal `AxeBuilder` stages step by step (`inject` → `getFrameContexts` → `runPartial-inpage` → `runPartial-ipc` → `blankPage-finishRun`), tests `mainFrame` `axe.configure` (`F20b`), `no-selectors`/`violations-only` across all WCAG tags (`F20c`/`F20d`), and `setLegacyMode(true)` on Test 2 theme switches and Test 1's 5-check sequence (`F20e`/`F20f`); and `F21a`–`F21f` probe cross-test post-crash impact (`browser.isConnected()`, `contextPages`, subsequent normal `AxeBuilder` and axe-free malformed XML) plus same-page 4-call normal vs. `legacyMode` sequences (`unverified` pending CI run).
+
+### Changed
+
+- Updated `docs/adr/0006-e2e-and-a11y-tooling.md` and `docs/feature-matrix.md` §1–§2 to record the post-`DEV-0022` CI observations (`F18` `setLegacyMode(true)` passed with all WCAG tags; `target-size`, `label-content-name-mismatch`, and `nested-interactive` identified as crashing rules in normal mode; exact trigger and post-crash propagation remain `unverified`).
+
 ## [DEV-0022] - 2026-11-29
 
 - **Sync:** direct
