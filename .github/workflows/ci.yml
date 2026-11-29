@@ -84,4 +84,6 @@ jobs:
         run: npx playwright install --with-deps chromium firefox webkit
 
       - name: Run production app E2E and a11y checks
+        env:
+          DEBUG: pw:browser
         run: npm run test:e2e

@@ -7,6 +7,20 @@ This changelog separates **development changelog versions** (`DEV-NNNN`, monoton
 
 (none)
 
+## [DEV-0021] - 2026-11-29
+
+- **Sync:** direct
+- **Refs:** ADR-0005, ADR-0006, tests/e2e/diag-firefox-axe.spec.ts, .github/workflows/ci.yml, docs/adr/0005-codemirror-and-csp.md, docs/adr/0006-e2e-and-a11y-tooling.md, docs/feature-matrix.md, CHANGELOG.md
+
+### Added
+
+- Added independent-page, non-failing Firefox diagnostic scenarios `F7`–`F14` to `tests/e2e/diag-firefox-axe.spec.ts` (preserving `F1`–`F6` and keeping `tests/e2e/app.spec.ts` unchanged) to isolate Firefox `Page crashed` (`F7` malformed XML without Search, `F8` malformed without Search `.exclude('#cm-host')`, `F9` malformed without Search `.include('#cm-host')`, `F10` malformed + Search `.exclude('#cm-host')`, `F11` well-formed sample + Search, `F12` single-tag `wcag2a`/`wcag2aa`/`wcag21a`/`wcag21aa`/`wcag22aa` on separate pages, `F13` 4 sequential `AxeBuilder` runs → `Mod+A` well-formed edit length check without diag wait, and `F14` 4 sequential `AxeBuilder` runs → `Mod+A` malformed XML + `.diag-list` wait reproducing Test 1), subscribing to `page.on('crash')` and `page.on('pageerror')` across `F1`–`F14` with single-line `[diag] <label> ...` logs (`unverified` until CI run).
+
+### Changed
+
+- Added temporary `env: DEBUG: pw:browser` to the existing `e2e` job's `Run production app E2E and a11y checks` step in `.github/workflows/ci.yml` (without splitting jobs or modifying pinned action SHAs) to capture Firefox browser-process `stderr` on crash (`ADR-0006` records the log-volume impact).
+- Updated `docs/adr/0005-codemirror-and-csp.md`, `docs/adr/0006-e2e-and-a11y-tooling.md`, and `docs/feature-matrix.md` §1–§2 to record the verified `DEV-0020` CI `e2e` results (`87 tests`, `workers: 1` → `71 passed / 12 skipped / 4 failed`: Chromium `23/23` and WebKit `23/23` passed with zero `style-src-attr` violations and zero trailing `\n` while underlying `contenteditable` mechanism remains `unverified`; Firefox `S1`–`S7` incl. `S7` `insertCompositionText` non-interception, `Tests 3–8`, and `F1`–`F3` passed; Firefox `Tests 1–2` `Page crashed` and manual real-IME / screen-reader / macOS/Safari checks remain `unverified`).
+
 ## [DEV-0020] - 2026-11-29
 
 - **Sync:** direct
