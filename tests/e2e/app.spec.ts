@@ -58,7 +58,7 @@ for (const locale of LOCALES) {
 
       // About dialog open -> axe -> Escape closes and restores focus
       await page.locator('#about-button').click();
-      const aboutDialog = page.locator('dialog.about-dialog:not(.save-dialog)');
+      const aboutDialog = page.locator('dialog[aria-labelledby="about-dialog-title"]');
       await expect(aboutDialog).toBeVisible();
       await expectNoAxeViolations(page, `${locale}:about-dialog`);
       await page.keyboard.press('Escape');

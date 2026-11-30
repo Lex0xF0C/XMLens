@@ -7,6 +7,19 @@ This changelog separates **development changelog versions** (`DEV-NNNN`, monoton
 
 (none)
 
+## [DEV-0028] - 2026-11-30
+
+- **Sync:** direct
+- **Refs:** tests/e2e/app.spec.ts, docs/feature-matrix.md, CHANGELOG.md
+
+### Fixed
+
+- **Unambiguous About dialog locator in E2E Test 1 (`tests/e2e/app.spec.ts`):** Because `DEV-0027`'s `#close-tab-dialog` reuses `.about-dialog` styling (`class="about-dialog confirm-close-dialog"`), `page.locator('dialog.about-dialog:not(.save-dialog)')` in Test 1 (`mounts inside ShadowRoot with zero CSP/console/network errors and passes axe across states and dialogs`) resolved to 2 elements and failed with a Playwright strict mode violation at `app.spec.ts:62` across Chromium and WebKit (`en`/`ja`; `73 passed / 4 failed / 4 skipped` in `DEV-0027` CI `e2e`). Updated the selector to `page.locator('dialog[aria-labelledby="about-dialog-title"]')` with no changes to production code (`packages/*`), `axe` rules/tags, or the `DEV-0026` Firefox × `axe` skips (`unverified` pending CI `e2e` re-run; Chromium/WebKit Test 1 `about-dialog`, `save-dialog`, and `malformed-search` `axe` stages were blocked prior to line 62 and have not yet executed).
+
+### Changed
+
+- Updated `docs/feature-matrix.md` (§1 and §2) to record the `DEV-0027` CI `e2e` passes (`replace-selection.spec.ts` `S1`–`S7`, Test 5 `ja` CM Search phrases, Test 9 multi-tab Undo/close confirmation + `:multi-tab` `axe`, and Test 10 snippet insert/Undo) while keeping Test 1's post-About `axe` stages (`about-dialog`, `save-dialog`, `malformed-search`) explicitly `unverified` pending `DEV-0028` CI `e2e` re-run.
+
 ## [DEV-0027] - 2026-11-30
 
 - **Sync:** direct
