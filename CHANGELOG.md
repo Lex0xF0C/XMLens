@@ -7,6 +7,21 @@ This changelog separates **development changelog versions** (`DEV-NNNN`, monoton
 
 (none)
 
+## [DEV-0026] - 2026-11-30
+
+- **Sync:** direct
+- **Refs:** ADR-0006, tests/e2e/app.spec.ts, tests/e2e/diag-firefox-axe.spec.ts, .github/workflows/ci.yml, docs/adr/0006-e2e-and-a11y-tooling.md, docs/feature-matrix.md, CHANGELOG.md
+
+### Changed
+
+- Temporarily skipped the 2 Firefox × `axe` tests (`mounts inside ShadowRoot with zero CSP/console/network errors and passes axe across states and dialogs` and `passes axe WCAG 2.2 AA across Light, Dark, and High contrast themes with diagnostics and Search panel`, `en`/`ja`) in `tests/e2e/app.spec.ts` strictly when `browserName === 'firefox'` under **explicit maintainer approval** (after `DEV-0021`–`DEV-0025` isolation and `--repeat-each=10` re-runs yielded deterministic `1380 passed / 40 failed` Firefox child-process `SIGSEGV` crashes with no improvement; Chromium, WebKit, Firefox Tests 3–8, and `axe` rules/tags remain unchanged; root cause `unverified`; re-verify on Playwright / `axe-core` / Firefox version updates).
+- Removed temporary `env: DEBUG: pw:browser` from the `e2e` job in `.github/workflows/ci.yml` while keeping all pinned action SHAs, job layout, permissions, and `tests/e2e/diag-replace-all.spec.ts` unchanged.
+- Updated `docs/adr/0006-e2e-and-a11y-tooling.md` (added the maintainer-approved investigation-cutoff and skip section) and `docs/feature-matrix.md` §1–§2 (summarized diagnostic history and noted the maintainer-approved skip; root cause `unverified`).
+
+### Removed
+
+- Deleted temporary Firefox crash-isolation spec `tests/e2e/diag-firefox-axe.spec.ts` (investigation summary preserved in `ADR-0006`).
+
 ## [DEV-0025] - 2026-11-29
 
 - **Sync:** direct

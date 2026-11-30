@@ -1,7 +1,7 @@
 # ADR-0006: Cross-Browser E2E & Accessibility Tooling (Playwright + axe)
 
-- **Status:** Accepted (2026-11-28 — `e2e-spike` passed 6/6 across Chromium, Firefox, and WebKit on CI run `46068522284`; constraints retained: `devDependencies` only, unmodified, never bundled into `dist/` or GitHub Pages; `MPL-2.0` exceptions strictly `@axe-core/playwright` and `axe-core`; Playwright browser binaries excluded from git and `dist/`; production `tests/e2e/` passes `16/16` in Chromium and WebKit, Firefox `F1`–`F3`/`F11`/`F12[wcag2aa,wcag21aa]` and `F18` (`legacyMode=true`) pass while normal-mode `target-size`, `label-content-name-mismatch`, and `nested-interactive` trigger Firefox crash under `F19`–`F21` isolation)
-- **Date:** 2026-11-24 (updated 2026-11-27; promoted 2026-11-28; production `tests/e2e/` added 2026-11-28; Firefox diagnostics updated 2026-11-29)
+- **Status:** Accepted (2026-11-28 — `e2e-spike` passed 6/6 across Chromium, Firefox, and WebKit on CI run `46068522284`; constraints retained: `devDependencies` only, unmodified, never bundled into `dist/` or GitHub Pages; `MPL-2.0` exceptions strictly `@axe-core/playwright` and `axe-core`; Playwright browser binaries excluded from git and `dist/`; production `tests/e2e/` passes `16/16` in Chromium and WebKit and Tests 3–8 in Firefox, while the 2 Firefox × `axe` tests are temporarily skipped under explicit maintainer approval as of 2026-11-30 due to deterministic `SIGSEGV`, root cause `unverified`)
+- **Date:** 2026-11-24 (updated 2026-11-27; promoted 2026-11-28; production `tests/e2e/` added 2026-11-28; Firefox diagnostics updated 2026-11-29; maintainer-approved Firefox skip recorded 2026-11-30)
 
 ## Context
 
@@ -110,6 +110,20 @@ Review notes & remaining TODOs:
       - **Stage 1 (`F25-stage1-{normal|legacy}-{initial|sample|about|save}`):** Records `MutationObserver` activity across `document` and wrapped `attachShadow` roots, `activeElement`, `[aria-hidden]`/`[inert]`/`dialog[open]`/`iframe`/`style`/`document.fonts.size`/`adoptedStyleSheets`/`window.axe` keys, and Playwright `ariaSnapshotJSON({ depth: 6 })` role summaries + diffs before vs. after individual normal vs. `legacyMode` `AxeBuilder.analyze()` calls across all 4 states.
       - **Stage 2 (`F26a`–`F26g`):** Isolates Worker diagnostic calculation vs. Light DOM and CodeMirror `ShadowRoot` updates after 4 normal `AxeBuilder` checks: full DOM baseline (`F26a`), Worker calculation complete with `.diag-list`, `.diag-message`, and `setDiagnostics` DOM updates suppressed (`F26b`), Worker result stripped to `wellFormed: false, diagnostics: []` keeping `.diag-message`/status bar active with empty `.diag-list` and `@codemirror/lint` (`F26c`), `.diag-list` DOM insertion alone blocked (`F26d`), `.diag-list` + `.diag-message` (`aria-live="polite"`) updates blocked (`F26e`), `.cm-lintRange`/`.cm-lintPoint`/`.cm-lint-marker` classes stripped in CodeMirror while keeping `.diag-list` (`F26f`), and direct `.diag-list` + `.diag-message` DOM injection without CodeMirror editing (`F26g`).
       - **Stage 3 (`F27a`–`F27g`):** Separates post-`axe` residual page/browser state from Firefox + `axe`/Playwright mechanisms: `delete window.axe` + settle (`F27a`), fresh second `Page` in the same `BrowserContext` (`F27b`), `page.reload()` (`F27c`), 4 in-page `axe.runPartial` calls without `blankPage`/`finishRun` (`F27d`), 4 `legacyMode=true` calls paired with `blankPage` open/close (`F27e`), 4 axe-free Playwright `ariaSnapshot` + `ariaSnapshotJSON` calls (`F27f`), and 4 normal `AxeBuilder` calls with `target-size`/`label-content-name-mismatch`/`nested-interactive` disabled (`F27g`) prior to `Mod+A` malformed XML.
+
+## Firefox × axe クラッシュ調査の打ち切りとスキップ（メンテナ承認）
+
+- **承認の明示:** 本措置は、**メンテナ（人間）による 2026-11-30（Asia/Tokyo）の個別の明示的な承認**に基づく一時的な例外判断であり、AI エージェントが独自に判断したものではありません（`AGENTS.md` §6「失敗テストをスキップして CI を通さない」の個別例外適用）。
+- **判断理由:** `DEV-0021`〜`DEV-0025` で `F0`〜`F27` の切り分け診断を実施し、さらに `--repeat-each=10` で再実行した結果、`1380 passed / 40 failed`（失敗は Firefox の下記 2 テスト × `en`/`ja` × 10 回のみ）となり、**毎回同一パターンで再現する非フレーキーかつ決定的な障害**であり、複数回の試行で改善が見られなかったため調査を打ち切りました。
+- **検証済みの事実:**
+  - 失敗するのは Firefox における `tests/e2e/app.spec.ts` の 2 テスト（`mounts inside ShadowRoot with zero CSP/console/network errors and passes axe across states and dialogs` および `passes axe WCAG 2.2 AA across Light, Dark, and High contrast themes with diagnostics and Search panel`）のみで、Chromium・WebKit では `16/16` 全件が通過しています。
+  - 診断（`F16`–`F21` 等）により、通常モード（`runPartialRecursive` + `finishRun`）の `target-size`・`label-content-name-mismatch`・`nested-interactive` でクラッシュする一方、`setLegacyMode(true)`（`F18`）および `axe` を使用しない `app.spec.ts` テスト 3〜8 は Firefox でも通過することを確認しました。
+  - `DEBUG=pw:browser` により Firefox 子プロセスの `signal 11 (SIGSEGV)`（Playwright `Page crashed`）を観測しました。
+- **`unverified` の事項:** エンジンレベルの根本原因（Firefox / Gecko 側か `axe-core` 側か Playwright 側の起因切り分けを含む）、および実機（Windows / macOS）版 Firefox での挙動は引き続き **`unverified`** です。
+- **スキップの範囲:** `tests/e2e/app.spec.ts` における上記 2 テストの **Firefox 実行のみ**（`browserName === 'firefox'` の `test.skip`）。`axe-core` のルール・タグ・アサーションの弱体化や `setLegacyMode(true)` への差し替え、他テスト・Chromium・WebKit への変更は一切行っていません。
+- **カバレッジへの影響:** Firefox では CI 上で当該 2 テスト分の `axe` 自動検査が実行されません。一方、Chromium / WebKit における全 `axe` 検査、および Firefox における `axe` を使わない機能テスト 3〜8（と `e2e-spike`）は継続して実行されます。Firefox 上での視覚・アクセシビリティ確認が必要な場合は、下記「Fallback: Manual Maintainer Checklist for Windows Browsers」に基づく実機 Firefox での手動確認で補います。
+- **再開条件:** Playwright・`axe-core`・Firefox のいずれかのメジャーまたはマイナーバージョン更新時に、上記 2 テストの `test.skip` を一時解除して再検証し、クラッシュせず通過することを確認でき次第スキップを削除します。
+- **削除したもの:** 切り分け用の一時診断スペック `tests/e2e/diag-firefox-axe.spec.ts`、および `.github/workflows/ci.yml` の一時 `env: DEBUG: pw:browser` 設定（`tests/e2e/diag-replace-all.spec.ts` は別件診断のため保持）。
 
 ## Fallback: Manual Maintainer Checklist for Windows Browsers
 

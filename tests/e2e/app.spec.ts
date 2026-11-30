@@ -25,9 +25,15 @@ const THEMES = ['light', 'dark', 'high-contrast'] as const;
 
 for (const locale of LOCALES) {
   test.describe(`XMLens production app (${locale})`, () => {
+    // Re-enable condition: re-verify on Playwright / axe-core / Firefox version updates and remove skip once passing.
     test('mounts inside ShadowRoot with zero CSP/console/network errors and passes axe across states and dialogs', async ({
       page,
+      browserName,
     }) => {
+      test.skip(
+        browserName === 'firefox',
+        'Maintainer-approved skip: repeated isolation attempts (DEV-0021–DEV-0025, --repeat-each=10) showed no improvement; Firefox child process SIGSEGV, root cause unverified; see ADR-0006',
+      );
       const collectors = await attachDiagnosticsCollectors(page);
       await page.goto(`./?lang=${locale}`);
 
@@ -86,9 +92,15 @@ for (const locale of LOCALES) {
       await assertCleanPage(collectors);
     });
 
+    // Re-enable condition: re-verify on Playwright / axe-core / Firefox version updates and remove skip once passing.
     test('passes axe WCAG 2.2 AA across Light, Dark, and High contrast themes with diagnostics and Search panel', async ({
       page,
+      browserName,
     }) => {
+      test.skip(
+        browserName === 'firefox',
+        'Maintainer-approved skip: repeated isolation attempts (DEV-0021–DEV-0025, --repeat-each=10) showed no improvement; Firefox child process SIGSEGV, root cause unverified; see ADR-0006',
+      );
       const collectors = await attachDiagnosticsCollectors(page);
       await page.goto(`./?lang=${locale}`);
 
