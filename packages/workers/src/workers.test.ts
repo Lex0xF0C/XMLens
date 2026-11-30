@@ -1,7 +1,9 @@
 import { describe, expect, it } from 'vitest';
 import {
+  createAnalysisWorkerClient,
   createWellFormednessWorkerClient,
   createXPathWorkerClient,
+  DEFAULT_ANALYSIS_TIMEOUT_MS,
   DEFAULT_FORMAT_TIMEOUT_MS,
   handleWorkerRequest,
   isWorkerResponse,
@@ -369,6 +371,116 @@ describe('worker protocol and handler', () => {
       }
     }
   });
+
+  it('handles computeXmlStats and buildOutline requests and strictly validates payloads and options', () => {
+    const xml = '<root xmlns="urn:test"><a><b id="1">hi</b></a></root>';
+    const statsRes = handleWorkerRequest({
+      protocolVersion: WORKER_PROTOCOL_VERSION,
+      id: 30,
+      type: 'computeXmlStats',
+      payload: { xml, options: { maxElements: 10, topHotspots: 2 } },
+    });
+    expect(statsRes.ok).toBe(true);
+    expect(isWorkerResponse(statsRes)).toBe(true);
+    if (statsRes.ok && statsRes.type === 'computeXmlStats') {
+      expect(statsRes.result.status).toBe('ok');
+      if (statsRes.result.status === 'ok') {
+        expect(statsRes.result.elementCount).toBe(3);
+        expect(statsRes.result.sizeHotspots).toHaveLength(2);
+      }
+    }
+
+    const outlineRes = handleWorkerRequest({
+      protocolVersion: WORKER_PROTOCOL_VERSION,
+      id: 31,
+      type: 'buildOutline',
+      payload: { xml, options: { maxNodes: 10 } },
+    });
+    expect(outlineRes.ok).toBe(true);
+    expect(isWorkerResponse(outlineRes)).toBe(true);
+    if (outlineRes.ok && outlineRes.type === 'buildOutline') {
+      expect(outlineRes.result.status).toBe('ok');
+      if (outlineRes.result.status === 'ok') {
+        expect(outlineRes.result.nodes).toHaveLength(3);
+        expect(outlineRes.result.nodes[0]?.namespaceURI).toBe('urn:test');
+      }
+    }
+
+    expect(
+      isWorkerResponse({
+        protocolVersion: WORKER_PROTOCOL_VERSION,
+        id: 32,
+        ok: true,
+        type: 'computeXmlStats',
+        result: { status: 'invalid-status' },
+      }),
+    ).toBe(false);
+
+    const badPayloads: readonly unknown[] = [
+      {
+        protocolVersion: WORKER_PROTOCOL_VERSION,
+        id: 33,
+        type: 'computeXmlStats',
+        payload: { xml: 123 },
+      },
+      {
+        protocolVersion: WORKER_PROTOCOL_VERSION,
+        id: 34,
+        type: 'computeXmlStats',
+        payload: { xml: '<a/>', options: null },
+      },
+      {
+        protocolVersion: WORKER_PROTOCOL_VERSION,
+        id: 35,
+        type: 'computeXmlStats',
+        payload: { xml: '<a/>', options: { maxElements: 0 } },
+      },
+      {
+        protocolVersion: WORKER_PROTOCOL_VERSION,
+        id: 36,
+        type: 'computeXmlStats',
+        payload: { xml: '<a/>', options: { topHotspots: -1 } },
+      },
+      {
+        protocolVersion: WORKER_PROTOCOL_VERSION,
+        id: 37,
+        type: 'computeXmlStats',
+        payload: { xml: '<a/>', options: { assumedEncoding: 42 } },
+      },
+      {
+        protocolVersion: WORKER_PROTOCOL_VERSION,
+        id: 38,
+        type: 'buildOutline',
+        payload: { xml: null },
+      },
+      {
+        protocolVersion: WORKER_PROTOCOL_VERSION,
+        id: 39,
+        type: 'buildOutline',
+        payload: { xml: '<a/>', options: [] },
+      },
+      {
+        protocolVersion: WORKER_PROTOCOL_VERSION,
+        id: 40,
+        type: 'buildOutline',
+        payload: { xml: '<a/>', options: { maxNodes: 0 } },
+      },
+      {
+        protocolVersion: WORKER_PROTOCOL_VERSION,
+        id: 41,
+        type: 'buildOutline',
+        payload: { xml: '<a/>', options: { assumedEncoding: 99 } },
+      },
+    ];
+
+    for (const rawReq of badPayloads) {
+      const res = handleWorkerRequest(rawReq);
+      expect(res.ok).toBe(false);
+      if (!res.ok) {
+        expect(res.error.code).toBe('INVALID_REQUEST');
+      }
+    }
+  });
 });
 
 function requireWorker(workers: readonly FakeWorker[], index: number): FakeWorker {
@@ -673,6 +785,104 @@ describe('createXPathWorkerClient', () => {
     expect(requireWorker(workers, 0).terminated).toBe(true);
 
     const recovered = client.getXPathAtOffset('<a>hi</a>', 4);
+    expect(workers).toHaveLength(2);
+    const worker1 = requireWorker(workers, 1);
+    worker1.emitMessage(handleWorkerRequest(worker1.postedMessages[0]));
+    const outcome = await recovered;
+    expect(outcome.status).toBe('ok');
+
+    client.dispose();
+  });
+});
+
+describe('createAnalysisWorkerClient', () => {
+  it('runs computeStats and buildOutline independently without cancelling check/format or XPath workers', async () => {
+    expect(DEFAULT_ANALYSIS_TIMEOUT_MS).toBe(10_000);
+
+    const checkWorkers: FakeWorker[] = [];
+    const xpathWorkers: FakeWorker[] = [];
+    const analysisWorkers: FakeWorker[] = [];
+
+    const wfClient = createWellFormednessWorkerClient(() => {
+      const w = new FakeWorker();
+      checkWorkers.push(w);
+      return w;
+    });
+    const xpathClient = createXPathWorkerClient(() => {
+      const w = new FakeWorker();
+      xpathWorkers.push(w);
+      return w;
+    });
+    const analysisClient = createAnalysisWorkerClient(() => {
+      const w = new FakeWorker();
+      analysisWorkers.push(w);
+      return w;
+    });
+
+    const xml = '<root><a>hi</a></root>';
+    const checkPromise = wfClient.check(xml);
+    const xpathPromise = xpathClient.getXPathAtOffset(xml, 10);
+    const statsPromise = analysisClient.computeStats(xml);
+
+    // A subsequent buildOutline on analysisClient supersedes only the analysis worker.
+    const outlinePromise = analysisClient.buildOutline(xml);
+    expect(checkWorkers).toHaveLength(1);
+    expect(requireWorker(checkWorkers, 0).terminated).toBe(false);
+    expect(xpathWorkers).toHaveLength(1);
+    expect(requireWorker(xpathWorkers, 0).terminated).toBe(false);
+    expect(analysisWorkers).toHaveLength(2);
+    expect(requireWorker(analysisWorkers, 0).terminated).toBe(true);
+    expect(await statsPromise).toEqual({ status: 'cancelled' });
+
+    const activeAnalysisWorker = requireWorker(analysisWorkers, 1);
+    activeAnalysisWorker.emitMessage(handleWorkerRequest(activeAnalysisWorker.postedMessages[0]));
+    const outlineOutcome = await outlinePromise;
+    expect(outlineOutcome.status).toBe('ok');
+    if (outlineOutcome.status === 'ok' && outlineOutcome.result.status === 'ok') {
+      expect(outlineOutcome.result.nodes).toHaveLength(2);
+    }
+
+    const statsAgainPromise = analysisClient.computeStats(xml);
+    expect(analysisWorkers).toHaveLength(2);
+    activeAnalysisWorker.emitMessage(handleWorkerRequest(activeAnalysisWorker.postedMessages[1]));
+    const statsOutcome = await statsAgainPromise;
+    expect(statsOutcome.status).toBe('ok');
+    if (statsOutcome.status === 'ok' && statsOutcome.result.status === 'ok') {
+      expect(statsOutcome.result.elementCount).toBe(2);
+    }
+
+    requireWorker(checkWorkers, 0).emitMessage(
+      handleWorkerRequest(requireWorker(checkWorkers, 0).postedMessages[0]),
+    );
+    requireWorker(xpathWorkers, 0).emitMessage(
+      handleWorkerRequest(requireWorker(xpathWorkers, 0).postedMessages[0]),
+    );
+    expect((await checkPromise).status).toBe('ok');
+    expect((await xpathPromise).status).toBe('ok');
+
+    wfClient.dispose();
+    xpathClient.dispose();
+    analysisClient.dispose();
+    expect(await analysisClient.computeStats(xml)).toEqual({ status: 'cancelled' });
+    expect(await analysisClient.buildOutline(xml)).toEqual({ status: 'cancelled' });
+  });
+
+  it('terminates on timeout and respawns cleanly on subsequent analysis calls', async () => {
+    const workers: FakeWorker[] = [];
+    const client = createAnalysisWorkerClient(
+      () => {
+        const w = new FakeWorker();
+        workers.push(w);
+        return w;
+      },
+      { timeoutMs: 25 },
+    );
+
+    expect(await client.computeStats('<a/>')).toEqual({ status: 'timeout' });
+    expect(workers).toHaveLength(1);
+    expect(requireWorker(workers, 0).terminated).toBe(true);
+
+    const recovered = client.buildOutline('<a/>');
     expect(workers).toHaveLength(2);
     const worker1 = requireWorker(workers, 1);
     worker1.emitMessage(handleWorkerRequest(worker1.postedMessages[0]));

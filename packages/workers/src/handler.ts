@@ -1,10 +1,14 @@
 import {
+  buildOutline,
   checkWellFormedness,
+  computeXmlStats,
   formatXml,
   getXPathAtOffset,
   type FormatXmlOptions,
   type IndentStyle,
+  type OutlineOptions,
   type WellFormednessOptions,
+  type XmlStatsOptions,
 } from '@xmlens/core';
 import { isRecord, WORKER_PROTOCOL_VERSION, type WorkerResponse } from './protocol';
 
@@ -86,6 +90,108 @@ function parseFormatXmlOptionsStrict(raw: unknown): ParsedFormatOptions {
   return { ok: true, options };
 }
 
+type ParsedStatsOptions =
+  | { readonly ok: true; readonly options?: XmlStatsOptions }
+  | { readonly ok: false; readonly message: string };
+
+function parseXmlStatsOptionsStrict(raw: unknown): ParsedStatsOptions {
+  if (raw === undefined) {
+    return { ok: true };
+  }
+  if (!isRecord(raw)) {
+    return { ok: false, message: 'Payload "options" must be an object when provided.' };
+  }
+
+  let maxElements: number | undefined;
+  if (raw.maxElements !== undefined) {
+    if (
+      typeof raw.maxElements !== 'number' ||
+      !Number.isFinite(raw.maxElements) ||
+      raw.maxElements < 1
+    ) {
+      return {
+        ok: false,
+        message: 'Option "maxElements" must be a finite number >= 1.',
+      };
+    }
+    maxElements = Math.floor(raw.maxElements);
+  }
+
+  let topHotspots: number | undefined;
+  if (raw.topHotspots !== undefined) {
+    if (
+      typeof raw.topHotspots !== 'number' ||
+      !Number.isFinite(raw.topHotspots) ||
+      raw.topHotspots < 0
+    ) {
+      return {
+        ok: false,
+        message: 'Option "topHotspots" must be a finite non-negative number.',
+      };
+    }
+    topHotspots = Math.floor(raw.topHotspots);
+  }
+
+  let assumedEncoding: string | undefined;
+  if (raw.assumedEncoding !== undefined) {
+    if (typeof raw.assumedEncoding !== 'string') {
+      return {
+        ok: false,
+        message: 'Option "assumedEncoding" must be a string.',
+      };
+    }
+    assumedEncoding = raw.assumedEncoding;
+  }
+
+  const options: XmlStatsOptions = {
+    ...(maxElements !== undefined ? { maxElements } : {}),
+    ...(topHotspots !== undefined ? { topHotspots } : {}),
+    ...(assumedEncoding !== undefined ? { assumedEncoding } : {}),
+  };
+  return { ok: true, options };
+}
+
+type ParsedOutlineOptions =
+  | { readonly ok: true; readonly options?: OutlineOptions }
+  | { readonly ok: false; readonly message: string };
+
+function parseOutlineOptionsStrict(raw: unknown): ParsedOutlineOptions {
+  if (raw === undefined) {
+    return { ok: true };
+  }
+  if (!isRecord(raw)) {
+    return { ok: false, message: 'Payload "options" must be an object when provided.' };
+  }
+
+  let maxNodes: number | undefined;
+  if (raw.maxNodes !== undefined) {
+    if (typeof raw.maxNodes !== 'number' || !Number.isFinite(raw.maxNodes) || raw.maxNodes < 1) {
+      return {
+        ok: false,
+        message: 'Option "maxNodes" must be a finite number >= 1.',
+      };
+    }
+    maxNodes = Math.floor(raw.maxNodes);
+  }
+
+  let assumedEncoding: string | undefined;
+  if (raw.assumedEncoding !== undefined) {
+    if (typeof raw.assumedEncoding !== 'string') {
+      return {
+        ok: false,
+        message: 'Option "assumedEncoding" must be a string.',
+      };
+    }
+    assumedEncoding = raw.assumedEncoding;
+  }
+
+  const options: OutlineOptions = {
+    ...(maxNodes !== undefined ? { maxNodes } : {}),
+    ...(assumedEncoding !== undefined ? { assumedEncoding } : {}),
+  };
+  return { ok: true, options };
+}
+
 function invalidRequestResponse(id: number, message: string): WorkerResponse {
   return {
     protocolVersion: WORKER_PROTOCOL_VERSION,
@@ -100,7 +206,7 @@ function invalidRequestResponse(id: number, message: string): WorkerResponse {
 
 /**
  * Pure, Node-testable worker request dispatcher.
- * Validates the versioned RPC envelope and runs `@xmlens/core` checks/formatting without DOM dependencies.
+ * Validates the versioned RPC envelope and runs `@xmlens/core` checks/formatting/analysis without DOM dependencies.
  */
 export function handleWorkerRequest(rawRequest: unknown): WorkerResponse {
   if (!isRecord(rawRequest)) {
@@ -210,6 +316,70 @@ export function handleWorkerRequest(rawRequest: unknown): WorkerResponse {
         id: rawRequest.id,
         ok: true,
         type: 'getXPathAtOffset',
+        result,
+      };
+    } catch (err: unknown) {
+      return {
+        protocolVersion: WORKER_PROTOCOL_VERSION,
+        id: rawRequest.id,
+        ok: false,
+        error: {
+          code: 'INTERNAL_ERROR',
+          message: err instanceof Error ? err.message : String(err),
+        },
+      };
+    }
+  }
+
+  if (rawRequest.type === 'computeXmlStats') {
+    if (typeof rawRequest.payload.xml !== 'string') {
+      return invalidRequestResponse(rawRequest.id, 'Payload "xml" must be a string.');
+    }
+
+    const parsedOptions = parseXmlStatsOptionsStrict(rawRequest.payload.options);
+    if (!parsedOptions.ok) {
+      return invalidRequestResponse(rawRequest.id, parsedOptions.message);
+    }
+
+    try {
+      const result = computeXmlStats(rawRequest.payload.xml, parsedOptions.options);
+      return {
+        protocolVersion: WORKER_PROTOCOL_VERSION,
+        id: rawRequest.id,
+        ok: true,
+        type: 'computeXmlStats',
+        result,
+      };
+    } catch (err: unknown) {
+      return {
+        protocolVersion: WORKER_PROTOCOL_VERSION,
+        id: rawRequest.id,
+        ok: false,
+        error: {
+          code: 'INTERNAL_ERROR',
+          message: err instanceof Error ? err.message : String(err),
+        },
+      };
+    }
+  }
+
+  if (rawRequest.type === 'buildOutline') {
+    if (typeof rawRequest.payload.xml !== 'string') {
+      return invalidRequestResponse(rawRequest.id, 'Payload "xml" must be a string.');
+    }
+
+    const parsedOptions = parseOutlineOptionsStrict(rawRequest.payload.options);
+    if (!parsedOptions.ok) {
+      return invalidRequestResponse(rawRequest.id, parsedOptions.message);
+    }
+
+    try {
+      const result = buildOutline(rawRequest.payload.xml, parsedOptions.options);
+      return {
+        protocolVersion: WORKER_PROTOCOL_VERSION,
+        id: rawRequest.id,
+        ok: true,
+        type: 'buildOutline',
         result,
       };
     } catch (err: unknown) {

@@ -7,6 +7,34 @@ This changelog separates **development changelog versions** (`DEV-NNNN`, monoton
 
 (none)
 
+## [DEV-0027] - 2026-11-30
+
+- **Sync:** direct
+- **Refs:** ADR-0005, ADR-0006, ADR-0009, ADR-0015, packages/core/src/xmlStats.ts, packages/core/src/outline.ts, packages/core/src/xmlTokenizer.ts, packages/core/src/xpathAtOffset.ts, packages/core/src/index.ts, packages/workers/src/protocol.ts, packages/workers/src/handler.ts, packages/workers/src/client.ts, packages/workers/src/index.ts, packages/app/src/tabsModel.ts, packages/app/src/snippets.ts, packages/app/src/editor/xmlEditorCore.ts, packages/app/src/editor/xmlEditor.ts, packages/app/src/main.ts, packages/app/src/styles.css, locales/en.json, locales/ja.json, tests/e2e/replace-selection.spec.ts, tests/e2e/app.spec.ts, docs/adr/0005-codemirror-and-csp.md, docs/adr/0015-ui-framework.md, docs/feature-matrix.md, CHANGELOG.md
+
+### Added
+
+- **CodeMirror built-in UI phrase localization (`A1`):** Added `CODE_MIRROR_PHRASE_KEYS` and `buildCodeMirrorPhrases` (`packages/app/src/editor/xmlEditorCore.ts`) wired through a dedicated `EditorState.phrases` `Compartment` in `mountXmlEditor` (`setPhrases` called from `applyLocale` without resetting Undo history, selection, or focus), covering all 28 built-in `@codemirror/{view,search,lint,language,commands}` UI phrases in `locales/en.json` and `locales/ja.json` (`needs-ja-review` noted for new `cm.*` Japanese translations) with unit tests in `xmlEditorCore.test.ts` and `ja` Search panel E2E assertions in `tests/e2e/app.spec.ts` (`unverified` pending CI `e2e`).
+- **Document tabs with stable `untitled:N` URI identity (`A2`):** Added DOM-free `packages/app/src/tabsModel.ts` (tested in `tabsModel.test.ts`) managing monotonic `untitled:N` session URIs distinct from filenames, adjacent/first/last keyboard navigation, and modified-close guards; wired into `packages/app/src/main.ts` and `packages/app/src/styles.css` with per-tab `EditorState` snapshots (isolated Undo/Redo history and worker epochs), accessible `role="tablist"`/`role="tab"`/`role="tabpanel"` bar (`ArrowLeft`/`ArrowRight`/`Home`/`End`/`Delete`), middle-click close, and a `<dialog id="close-tab-dialog">` confirmation when closing modified tabs, plus E2E coverage in `tests/e2e/app.spec.ts` (with `expectNoAxeViolations` gated on `browserName !== 'firefox'`, `unverified` pending CI `e2e`; `needs-ja-review` for new `tabs.*` Japanese translations).
+- **Basic undoable XML snippets (`A3`):** Added `packages/app/src/snippets.ts` (`xmlDecl`, `comment`, `cdata`, `stylesheet`, `xmlns`; tested in `snippets.test.ts`) and `createSnippetTransactionSpec` (`xmlEditorCore.ts`) wired to an accessible toolbar `<select id="snippet-select">` + `#insert-snippet-button` (`insertSnippetUndoable`) inserting at active selection in one `userEdited` Undo step, with unit and E2E tests (`needs-ja-review` for `snippets.*` Japanese translations; JSON import/export remains out of M1 scope).
+- **M2 DOM-free analysis foundation (`B1`–`B4`):**
+  - Added iterative `computeXmlStats` (`packages/core/src/xmlStats.ts`, using `saxes`) computing element/attribute frequencies (excluding `xmlns`/`xmlns:*`), depth histogram and max depth, namespace inventory (`declarationCount`/`elementUsageCount`/`attributeUsageCount`), `nodeCounts`, top-N UTF-16 element span `sizeHotspots`, and `maxElements` truncation (`truncated: boolean`), aligning internal DTD entity handling with `checkWellFormedness` (`XML_DTD_ENTITY_EXPANSION_DISABLED`).
+  - Added iterative `buildOutline`, `findOutlineNodeAtOffset`, and `getOutlineNodeSpan` (`packages/core/src/outline.ts`) reusing shared `parseStartTagNamespaces` extracted in `packages/core/src/xmlTokenizer.ts` (also deduplicating `xpathAtOffset.ts`).
+  - Added unit/golden/edge/deep-nesting/1 MiB timing tests (`xmlStats.test.ts`, `outline.test.ts`) and exports in `packages/core/src/index.ts`.
+  - Extended `@xmlens/workers` (`protocol.ts`, `handler.ts`, `client.ts`, `index.ts`, `workers.test.ts`) with typed versioned `computeXmlStats` and `buildOutline` messages, strict request/response guards, and a dedicated single-flight `createAnalysisWorkerClient` (`DEFAULT_ANALYSIS_TIMEOUT_MS = 10_000`) isolated from well-formedness/format and XPath workers.
+- **Regression E2E spec (`A0`):** Promoted `tests/e2e/diag-replace-all.spec.ts` (`S1`–`S7`) to clean cross-browser English regression spec `tests/e2e/replace-selection.spec.ts` (`unverified` pending CI `e2e`).
+
+### Changed
+
+- Updated `docs/adr/0005-codemirror-and-csp.md` (`Status` header and §3 closing note) so Firefox × `axe` tracking references `ADR-0006` (`DEV-0026` maintainer-approved skip; root cause `unverified`) rather than ongoing isolation.
+- Updated `tests/e2e/app.spec.ts` Test 5 `Shift+Tab` focus-exit target from `#theme-select` to `#new-tab-button` to match the new `.tab-bar` DOM order preceding `#cm-host` (keeping Tests 1–2 Firefox × `axe` skips untouched).
+- Updated `docs/feature-matrix.md` (§2 and §5) to mark M1 editor capabilities complete (incl. tabs and basic snippets) and record the M2 core/worker analysis foundation.
+- Updated `docs/adr/0015-ui-framework.md` (keeping `Status: Proposed` with zero framework packages installed on `main`) with a decision matrix, verified `DEV-0027` `npm run build` baseline (`179,780` B gzip code/markup), live `npm view` metadata, transparent `unverified` status for the missing `experiment/adr-0015-gzip-measurement` branch, provisional recommendation (`Preact + @preact/signals`), and maintainer questions.
+
+### Removed
+
+- Deleted diagnostic spec `tests/e2e/diag-replace-all.spec.ts` (promoted into `tests/e2e/replace-selection.spec.ts`).
+
 ## [DEV-0026] - 2026-11-30
 
 - **Sync:** direct

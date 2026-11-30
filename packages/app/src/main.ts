@@ -4,7 +4,6 @@ import {
   inspectXmlDeclarationForSave,
   type Diagnostic,
   type IndentStyle,
-  type LineEnding,
   type LocaleCode,
   type LoneSurrogateLocation,
   type MessageCatalog,
@@ -28,6 +27,8 @@ import {
   type DecodeXmlResult,
   type EncodingOverride,
 } from './decodeXml';
+import { mountXmlEditor, type XmlEditor, type XmlEditorState } from './editor/xmlEditor';
+import { buildCodeMirrorPhrases } from './editor/xmlEditorCore';
 import {
   getDefaultSavePreferences,
   isLineEnding,
@@ -37,13 +38,30 @@ import {
   SAVE_ENCODING_OPTIONS,
   triggerBlobDownload,
 } from './saveXml';
+import { BASIC_XML_SNIPPETS, findSnippetById, type BasicSnippetId } from './snippets';
+import './styles.css';
+import {
+  activateTab,
+  closeTab,
+  createInitialTabsManager,
+  createNewTab,
+  findTabById,
+  formatTabDisplayLabel,
+  getActiveTab,
+  getAdjacentTabId,
+  getTabBaseName,
+  openTabForFile,
+  renameTabFilename,
+  shouldConfirmTabClose,
+  updateTab,
+  type DocumentTabState,
+  type TabsManagerState,
+} from './tabsModel';
 import {
   buildValidationViewModel,
-  createInitialDocumentEditState,
   resolveEffectiveXPathStatus,
   resolveStatusBarState,
   transitionDocumentEditState,
-  type DocumentEditState,
   type ValidationMessageKey,
   type ValidationStatus,
 } from './validationView';
@@ -51,10 +69,7 @@ import {
   shouldDiscardAsyncXPathResult,
   XPATH_DEBOUNCE_MS,
   xpathStatusFromWorkerOutcome,
-  type XPathStatusState,
 } from './xpathCursor';
-import { mountXmlEditor, type XmlEditor } from './editor/xmlEditor';
-import './styles.css';
 
 type ThemeMode = 'light' | 'dark' | 'high-contrast';
 
@@ -123,11 +138,6 @@ function createEl<K extends keyof HTMLElementTagNameMap>(
   return el;
 }
 
-interface LoadedEncodingInfo {
-  readonly encoding: string;
-  readonly hasBom: boolean;
-}
-
 function isEncodingOverride(value: string): value is EncodingOverride {
   return (ENCODING_OVERRIDE_OPTIONS as readonly string[]).includes(value);
 }
@@ -146,24 +156,21 @@ function mountApp(): void {
   let theme: ThemeMode = detectInitialTheme();
   let encodingOverride: EncodingOverride = 'auto';
   let indentStyle: IndentStyle = 'spaces-2';
-  let loadedFileBytes: Uint8Array | null = null;
-  let loadedFileName: string | null = null;
-  let loadedLineEnding: LineEnding = 'LF';
-  let loadedEncodingInfo: LoadedEncodingInfo | null = null;
-  let documentEditState: DocumentEditState = createInitialDocumentEditState();
-  let xmlDraft = '';
-  let validationStatus: ValidationStatus = { kind: 'empty' };
-  let xpathStatus: XPathStatusState = { kind: 'none' };
-  let isProcessing = false;
+
+  let tabsManager: TabsManagerState<XmlEditorState> = createInitialTabsManager<XmlEditorState>();
+  const pendingRecheckTabIds = new Set<string>();
   let debounceTimer: ReturnType<typeof setTimeout> | null = null;
   let xpathDebounceTimer: ReturnType<typeof setTimeout> | null = null;
-  let checkEpoch = 0;
-  let xpathEpoch = 0;
 
   let activeSaveLegacyEncoding: string | undefined;
   let activeSaveDeclCheck: XmlDeclarationSaveCheck | null = null;
   let activeSaveSelectedEncoding: SaveEncoding = 'UTF-8';
   let activeSaveLoneSurrogate: LoneSurrogateLocation | null = null;
+
+  let pendingCloseTabId: string | null = null;
+  let pendingCloseReturnFocusEl: HTMLElement | null = null;
+  let pendingCloseTabName = '';
+  let restoreFocusOnCloseCancel = false;
 
   const spawnXmlWorker = (): Worker =>
     new Worker(new URL('../../workers/src/xmlWorker.ts', import.meta.url), { type: 'module' });
@@ -252,6 +259,28 @@ function mountApp(): void {
     className: 'tb-btn',
     attrs: { type: 'button' },
   });
+
+  const snippetGroup = createEl('div', { className: 'control-group snippet-group' });
+  const snippetLabel = createEl('label', {
+    className: 'control-label',
+    attrs: { for: 'snippet-select' },
+  });
+  const snippetSelect = createEl('select', {
+    className: 'tb-select',
+    attrs: { id: 'snippet-select' },
+  });
+  const snippetOptionElements = new Map<BasicSnippetId, HTMLOptionElement>();
+  for (const snippet of BASIC_XML_SNIPPETS) {
+    const opt = createEl('option', { attrs: { value: snippet.id } });
+    snippetOptionElements.set(snippet.id, opt);
+    snippetSelect.appendChild(opt);
+  }
+  const insertSnippetBtn = createEl('button', {
+    className: 'tb-btn',
+    attrs: { id: 'insert-snippet-button', type: 'button' },
+  });
+  snippetGroup.append(snippetLabel, snippetSelect, insertSnippetBtn);
+
   const aboutBtn = createEl('button', {
     className: 'tb-btn',
     attrs: { id: 'about-button', type: 'button' },
@@ -265,6 +294,8 @@ function mountApp(): void {
     formatBtn,
     searchBtn,
     checkBtn,
+    createEl('span', { className: 'toolbar-sep', attrs: { 'aria-hidden': 'true' } }),
+    snippetGroup,
     createEl('span', { className: 'toolbar-sep', attrs: { 'aria-hidden': 'true' } }),
     aboutBtn,
   );
@@ -373,11 +404,34 @@ function mountApp(): void {
   });
   editorPane.appendChild(editorHeading);
 
+  const tabBar = createEl('div', { className: 'tab-bar' });
+  const tabList = createEl('div', {
+    className: 'tab-list',
+    attrs: { role: 'tablist' },
+  });
+  const tabBarActions = createEl('div', { className: 'tab-bar-actions' });
+  const closeTabBtn = createEl('button', {
+    className: 'tb-btn tab-action-btn',
+    attrs: { id: 'close-tab-button', type: 'button' },
+  });
+  const newTabBtn = createEl('button', {
+    className: 'tb-btn tab-action-btn',
+    attrs: { id: 'new-tab-button', type: 'button' },
+  });
+  tabBarActions.append(closeTabBtn, newTabBtn);
+  tabBar.append(tabList, tabBarActions);
+  editorPane.appendChild(tabBar);
+
+  const editorTabPanel = createEl('div', {
+    className: 'editor-tabpanel',
+    attrs: { id: 'editor-tabpanel', role: 'tabpanel' },
+  });
   const cmHost = createEl('div', {
     className: 'cm-host',
     attrs: { id: 'cm-host' },
   });
-  editorPane.appendChild(cmHost);
+  editorTabPanel.appendChild(cmHost);
+  editorPane.appendChild(editorTabPanel);
 
   const diagnosticsPane = createEl('section', {
     className: 'pane',
@@ -579,7 +633,53 @@ function mountApp(): void {
   saveDialog.appendChild(saveForm);
   workbench.appendChild(saveDialog);
 
+  const closeTabDialog = createEl('dialog', {
+    className: 'about-dialog confirm-close-dialog',
+    attrs: {
+      id: 'close-tab-dialog',
+      'aria-labelledby': 'close-tab-dialog-title',
+      'aria-describedby': 'close-tab-dialog-message',
+    },
+  });
+  const closeTabDialogHeader = createEl('div', { className: 'about-header' });
+  const closeTabDialogTitle = createEl('h2', {
+    className: 'about-title',
+    attrs: { id: 'close-tab-dialog-title' },
+  });
+  closeTabDialogHeader.appendChild(closeTabDialogTitle);
+  const closeTabDialogBody = createEl('div', { className: 'about-body' });
+  const closeTabDialogMessage = createEl('p', {
+    attrs: { id: 'close-tab-dialog-message' },
+  });
+  closeTabDialogBody.appendChild(closeTabDialogMessage);
+  const closeTabDialogFooter = createEl('div', { className: 'about-footer save-footer' });
+  const closeTabKeepBtn = createEl('button', {
+    className: 'tb-btn',
+    attrs: { id: 'close-tab-keep-button', type: 'button' },
+  });
+  const closeTabDiscardBtn = createEl('button', {
+    className: 'tb-btn',
+    attrs: { id: 'close-tab-discard-button', type: 'button' },
+  });
+  closeTabDialogFooter.append(closeTabKeepBtn, closeTabDiscardBtn);
+  closeTabDialog.append(closeTabDialogHeader, closeTabDialogBody, closeTabDialogFooter);
+  workbench.appendChild(closeTabDialog);
+
   root.replaceChildren(workbench);
+
+  const getCurrentTab = (): DocumentTabState<XmlEditorState> => getActiveTab(tabsManager);
+
+  const saveActiveEditorSnapshot = (): void => {
+    const currentState = editor?.getState();
+    if (!currentState) {
+      return;
+    }
+    const activeId = tabsManager.activeTabId;
+    tabsManager = updateTab(tabsManager, activeId, (tab) => ({
+      ...tab,
+      editorState: currentState,
+    }));
+  };
 
   const clearDebounce = (): void => {
     if (debounceTimer !== null) {
@@ -596,7 +696,11 @@ function mountApp(): void {
   };
 
   const updateXPathStatusView = (): void => {
-    const effectiveStatus = resolveEffectiveXPathStatus(validationStatus, xpathStatus);
+    const activeTab = getCurrentTab();
+    const effectiveStatus = resolveEffectiveXPathStatus(
+      activeTab.validationStatus,
+      activeTab.xpathStatus,
+    );
     if (effectiveStatus.kind === 'path') {
       statusXpathField.textContent = t('statusBar.xpath', {
         value: effectiveStatus.breadcrumb,
@@ -610,12 +714,17 @@ function mountApp(): void {
     }
   };
 
-  const clearXPathStatus = (): void => {
-    ++xpathEpoch;
-    clearXPathDebounce();
-    xpathWorkerClient.cancel();
-    xpathStatus = { kind: 'none' };
-    updateXPathStatusView();
+  const clearXPathStatusForTab = (tabId: string): void => {
+    tabsManager = updateTab(tabsManager, tabId, (tab) => ({
+      ...tab,
+      xpathEpoch: tab.xpathEpoch + 1,
+      xpathStatus: { kind: 'none' },
+    }));
+    if (tabId === tabsManager.activeTabId) {
+      clearXPathDebounce();
+      xpathWorkerClient.cancel();
+      updateXPathStatusView();
+    }
   };
 
   const renderDiagnosticsList = (
@@ -671,7 +780,7 @@ function mountApp(): void {
           focus: true,
           scrollIntoView: true,
         });
-        scheduleXPathLookup(0);
+        scheduleXPathLookupForTab(tabsManager.activeTabId, 0);
       });
 
       item.appendChild(jumpBtn);
@@ -708,18 +817,19 @@ function mountApp(): void {
     formatMessage(CATALOGS[locale], CATALOGS.en, diag.messageKey, diag.params);
 
   const updateStatusViews = (): void => {
+    const activeTab = getCurrentTab();
     resultBox.classList.remove('is-valid', 'is-invalid', 'has-warnings');
     diagListContainer.replaceChildren();
 
     const encodingValue =
-      loadedEncodingInfo === null
+      activeTab.loadedEncodingInfo === null
         ? t('statusBar.encodingNone')
-        : loadedEncodingInfo.hasBom
-          ? t('statusBar.encodingWithBom', { encoding: loadedEncodingInfo.encoding })
-          : loadedEncodingInfo.encoding;
+        : activeTab.loadedEncodingInfo.hasBom
+          ? t('statusBar.encodingWithBom', { encoding: activeTab.loadedEncodingInfo.encoding })
+          : activeTab.loadedEncodingInfo.encoding;
     statusEncodingField.textContent = t('statusBar.encoding', { value: encodingValue });
 
-    const viewModel = buildValidationViewModel(validationStatus);
+    const viewModel = buildValidationViewModel(activeTab.validationStatus);
     for (const cls of viewModel.resultClasses) {
       resultBox.classList.add(cls);
     }
@@ -728,7 +838,7 @@ function mountApp(): void {
         ? { ...viewModel.resultMessageParams, detail: t(viewModel.resultDetailKey) }
         : viewModel.resultMessageParams;
     resultBox.textContent = t(viewModel.resultMessageKey, resultParams);
-    const statusStateDisplay = resolveStatusBarState(isProcessing, viewModel);
+    const statusStateDisplay = resolveStatusBarState(activeTab.isProcessing, viewModel);
     statusStateField.textContent = t(statusStateDisplay.key, statusStateDisplay.params);
     statusCountField.textContent = t('statusBar.elements', { count: viewModel.elementCount });
     renderDiagnosticsList(viewModel.diagnostics, viewModel.truncatedDiagnostics);
@@ -736,9 +846,53 @@ function mountApp(): void {
     updateXPathStatusView();
   };
 
-  const setCheckingState = (): void => {
-    isProcessing = true;
-    statusStateField.textContent = t('statusBar.checking');
+  const setTabCheckingState = (tabId: string): void => {
+    tabsManager = updateTab(tabsManager, tabId, (tab) => ({
+      ...tab,
+      isProcessing: true,
+    }));
+    if (tabId === tabsManager.activeTabId) {
+      statusStateField.textContent = t('statusBar.checking');
+    }
+  };
+
+  const renderTabBar = (): void => {
+    const activeTab = getCurrentTab();
+    const tabButtons: HTMLButtonElement[] = [];
+
+    for (const tab of tabsManager.tabs) {
+      const isSelected = tab.id === activeTab.id;
+      const btnId = `tab-btn-${tab.id}`;
+      const btn = createEl('button', {
+        className: isSelected ? 'tab-btn is-active' : 'tab-btn',
+        text: formatTabDisplayLabel(tab),
+        attrs: {
+          id: btnId,
+          type: 'button',
+          role: 'tab',
+          'aria-selected': isSelected ? 'true' : 'false',
+          tabindex: isSelected ? '0' : '-1',
+          'aria-controls': 'editor-tabpanel',
+          title: tab.filename !== null ? `${tab.filename} (${tab.uri})` : tab.uri,
+          'data-tab-id': tab.id,
+          'data-tab-uri': tab.uri,
+        },
+      });
+      btn.addEventListener('click', () => {
+        switchToTab(tab.id);
+      });
+      btn.addEventListener('auxclick', (event) => {
+        if (event.button === 1) {
+          event.preventDefault();
+          requestCloseTab(tab.id, btn);
+        }
+      });
+      tabButtons.push(btn);
+    }
+
+    tabList.replaceChildren(...tabButtons);
+    editorTabPanel.setAttribute('aria-labelledby', `tab-btn-${activeTab.id}`);
+    closeTabBtn.setAttribute('aria-label', `${t('tabs.closeTab')}: ${getTabBaseName(activeTab)}`);
   };
 
   const updateSaveDeclarationLocaleText = (): void => {
@@ -769,6 +923,15 @@ function mountApp(): void {
     }
   };
 
+  const updateCloseTabDialogLocaleText = (): void => {
+    closeTabDialogTitle.textContent = t('tabs.confirmCloseTitle');
+    closeTabDialogMessage.textContent = t('tabs.confirmCloseMessage', {
+      name: pendingCloseTabName,
+    });
+    closeTabKeepBtn.textContent = t('tabs.confirmCloseKeep');
+    closeTabDiscardBtn.textContent = t('tabs.confirmCloseDiscard');
+  };
+
   const applyLocale = (): void => {
     applyDocumentAttributes();
 
@@ -783,6 +946,15 @@ function mountApp(): void {
     searchBtn.textContent = t('toolbar.search');
     checkBtn.textContent = t('toolbar.checkWellFormedness');
     aboutBtn.textContent = t('toolbar.about');
+
+    snippetLabel.textContent = t('snippets.label');
+    for (const snippet of BASIC_XML_SNIPPETS) {
+      const opt = snippetOptionElements.get(snippet.id);
+      if (opt) {
+        opt.textContent = t(snippet.labelKey);
+      }
+    }
+    insertSnippetBtn.textContent = t('snippets.insert');
 
     settingsGroup.setAttribute('aria-label', t('nav.settingsLabel'));
     encodingLabel.textContent = t('nav.fileEncoding');
@@ -819,8 +991,14 @@ function mountApp(): void {
     }
 
     editorHeading.textContent = t('pane.editorHeading');
+    tabList.setAttribute('aria-label', t('tabs.listLabel'));
+    closeTabBtn.textContent = t('tabs.closeTab');
+    newTabBtn.textContent = t('tabs.newTab');
+    renderTabBar();
+
     editor?.setAriaLabel(t('pane.editorHeading'));
     editor?.setPlaceholder(t('preview.placeholder'));
+    editor?.setPhrases(buildCodeMirrorPhrases(CATALOGS[locale], CATALOGS.en));
     diagHeading.textContent = t('pane.diagnosticsHeading');
 
     statusBar.setAttribute('aria-label', t('statusBar.label'));
@@ -846,34 +1024,59 @@ function mountApp(): void {
     saveCancelBtn.textContent = t('save.cancel');
     saveConfirmBtn.textContent = t('save.confirm');
     updateSaveDynamicLocaleText();
+    updateCloseTabDialogLocaleText();
 
     updateStatusViews();
   };
 
-  const runXPathLookup = async (xmlText: string, cursorOffset: number): Promise<void> => {
-    const requestEpoch = ++xpathEpoch;
+  const runXPathLookupForTab = async (
+    tabId: string,
+    xmlText: string,
+    cursorOffset: number,
+  ): Promise<void> => {
+    let requestEpoch = 0;
+    tabsManager = updateTab(tabsManager, tabId, (tab) => {
+      requestEpoch = tab.xpathEpoch + 1;
+      return { ...tab, xpathEpoch: requestEpoch };
+    });
+
+    const targetTab = findTabById(tabsManager, tabId);
+    if (!targetTab) {
+      return;
+    }
+
+    const isActive = tabId === tabsManager.activeTabId;
     if (
+      !isActive ||
       editor?.isComposing() ||
       xmlText.trim().length === 0 ||
       utf8ByteLength(xmlText) > MAX_PREVIEW_BYTES ||
-      validationStatus.kind === 'decode-error' ||
-      validationStatus.kind === 'too-large' ||
-      validationStatus.kind === 'read-error'
+      targetTab.validationStatus.kind === 'decode-error' ||
+      targetTab.validationStatus.kind === 'too-large' ||
+      targetTab.validationStatus.kind === 'read-error'
     ) {
       xpathWorkerClient.cancel();
       if (!editor?.isComposing()) {
-        xpathStatus = { kind: 'none' };
-        updateXPathStatusView();
+        tabsManager = updateTab(tabsManager, tabId, (tab) => ({
+          ...tab,
+          xpathStatus: { kind: 'none' },
+        }));
+        if (tabId === tabsManager.activeTabId) {
+          updateXPathStatusView();
+        }
       }
       return;
     }
 
     const outcome = await xpathWorkerClient.getXPathAtOffset(xmlText, cursorOffset);
+    const latestTab = findTabById(tabsManager, tabId);
     if (
+      !latestTab ||
+      latestTab.id !== tabsManager.activeTabId ||
       outcome.status === 'cancelled' ||
       shouldDiscardAsyncXPathResult({
         requestEpoch,
-        currentEpoch: xpathEpoch,
+        currentEpoch: latestTab.xpathEpoch,
         sentText: xmlText,
         sentOffset: cursorOffset,
         currentText: editor?.getText() ?? '',
@@ -884,67 +1087,87 @@ function mountApp(): void {
       return;
     }
 
-    xpathStatus = xpathStatusFromWorkerOutcome(outcome);
+    tabsManager = updateTab(tabsManager, tabId, (tab) => ({
+      ...tab,
+      xpathStatus: xpathStatusFromWorkerOutcome(outcome),
+    }));
     updateXPathStatusView();
   };
 
-  const scheduleXPathLookup = (delayMs: number = XPATH_DEBOUNCE_MS): void => {
+  function scheduleXPathLookupForTab(tabId: string, delayMs: number = XPATH_DEBOUNCE_MS): void {
     clearXPathDebounce();
     xpathWorkerClient.cancel();
-    if (editor?.isComposing()) {
+    if (tabId !== tabsManager.activeTabId || editor?.isComposing()) {
       return;
     }
     const currentText = editor?.getText() ?? '';
     const currentOffset = editor?.headOffset() ?? 0;
     if (delayMs <= 0) {
-      void runXPathLookup(currentText, currentOffset);
+      void runXPathLookupForTab(tabId, currentText, currentOffset);
       return;
     }
     xpathDebounceTimer = setTimeout(() => {
       xpathDebounceTimer = null;
-      if (editor?.isComposing()) {
+      if (tabId !== tabsManager.activeTabId || editor?.isComposing()) {
         return;
       }
-      void runXPathLookup(editor?.getText() ?? '', editor?.headOffset() ?? 0);
+      void runXPathLookupForTab(tabId, editor?.getText() ?? '', editor?.headOffset() ?? 0);
     }, delayMs);
-  };
+  }
 
-  const runWorkerCheck = async (
+  const runWorkerCheckForTab = async (
+    tabId: string,
     xmlText: string,
     checkOptions?: {
       readonly assumedEncoding?: string;
       readonly preDiagnostics?: readonly Diagnostic[];
     },
   ): Promise<void> => {
-    const epoch = ++checkEpoch;
+    let epoch = 0;
+    tabsManager = updateTab(tabsManager, tabId, (tab) => {
+      epoch = tab.checkEpoch + 1;
+      return { ...tab, checkEpoch: epoch };
+    });
+
     const trimmed = xmlText.trim();
     if (!trimmed) {
       workerClient.cancel();
-      isProcessing = false;
-      validationStatus = { kind: 'empty' };
-      updateStatusViews();
+      tabsManager = updateTab(tabsManager, tabId, (tab) => ({
+        ...tab,
+        isProcessing: false,
+        validationStatus: { kind: 'empty' },
+      }));
+      if (tabId === tabsManager.activeTabId) {
+        updateStatusViews();
+      }
       return;
     }
 
     if (utf8ByteLength(xmlText) > MAX_PREVIEW_BYTES) {
       workerClient.cancel();
-      isProcessing = false;
-      validationStatus = { kind: 'too-large', limitMb: 1 };
-      updateStatusViews();
+      tabsManager = updateTab(tabsManager, tabId, (tab) => ({
+        ...tab,
+        isProcessing: false,
+        validationStatus: { kind: 'too-large', limitMb: 1 },
+      }));
+      if (tabId === tabsManager.activeTabId) {
+        updateStatusViews();
+      }
       return;
     }
 
-    setCheckingState();
+    setTabCheckingState(tabId);
     const workerOptions =
       checkOptions?.assumedEncoding !== undefined
         ? { assumedEncoding: checkOptions.assumedEncoding }
         : undefined;
     const outcome = await workerClient.check(xmlText, workerOptions);
-    if (epoch !== checkEpoch || outcome.status === 'cancelled') {
+    const latestTab = findTabById(tabsManager, tabId);
+    if (!latestTab || latestTab.checkEpoch !== epoch || outcome.status === 'cancelled') {
       return;
     }
 
-    isProcessing = false;
+    let nextValidationStatus: ValidationStatus;
     if (outcome.status === 'ok') {
       const preDiags = checkOptions?.preDiagnostics ?? [];
       const result: WellFormednessResult =
@@ -954,163 +1177,540 @@ function mountApp(): void {
               diagnostics: [...preDiags, ...outcome.result.diagnostics],
             }
           : outcome.result;
-      validationStatus = { kind: 'checked', result };
+      nextValidationStatus = { kind: 'checked', result };
     } else if (outcome.status === 'timeout') {
-      validationStatus = { kind: 'worker-timeout' };
+      nextValidationStatus = { kind: 'worker-timeout' };
     } else {
-      validationStatus = { kind: 'worker-error', detail: outcome.message };
+      nextValidationStatus = { kind: 'worker-error', detail: outcome.message };
     }
-    updateStatusViews();
+
+    tabsManager = updateTab(tabsManager, tabId, (tab) => ({
+      ...tab,
+      isProcessing: false,
+      validationStatus: nextValidationStatus,
+    }));
+
+    if (tabId === tabsManager.activeTabId) {
+      updateStatusViews();
+    }
   };
 
-  const applyDecodedBytesResult = async (decoded: DecodeXmlResult): Promise<void> => {
-    if (editor?.isComposing()) {
-      return;
-    }
-    if (!decoded.ok) {
-      ++checkEpoch;
-      workerClient.cancel();
-      isProcessing = false;
-      xmlDraft = '';
-      editor?.setDocument('');
-      loadedEncodingInfo = { encoding: decoded.encoding, hasBom: decoded.hasBom };
-      loadedLineEnding = 'LF';
-      documentEditState = transitionDocumentEditState(documentEditState, {
-        type: 'file-decode-cleared',
-      });
-      validationStatus = {
-        kind: 'decode-error',
-        failureReason: decoded.failureReason,
-        encoding: decoded.encoding,
-        diagnostics: decoded.diagnostics,
-      };
-      clearXPathStatus();
-      updateStatusViews();
+  const applyDecodedBytesResultForTab = async (
+    tabId: string,
+    decoded: DecodeXmlResult,
+  ): Promise<void> => {
+    if (editor?.isComposing() || !findTabById(tabsManager, tabId)) {
       return;
     }
 
-    // Detect dominant line ending before normalizing CRLF/CR to LF so xmlDraft, size checks,
+    if (!decoded.ok) {
+      workerClient.cancel();
+      const emptyState = editor?.createEmptyState('') ?? null;
+      tabsManager = updateTab(tabsManager, tabId, (tab) => ({
+        ...tab,
+        editorState: emptyState,
+        checkEpoch: tab.checkEpoch + 1,
+        isProcessing: false,
+        loadedEncodingInfo: { encoding: decoded.encoding, hasBom: decoded.hasBom },
+        loadedLineEnding: 'LF',
+        documentEditState: transitionDocumentEditState(tab.documentEditState, {
+          type: 'file-decode-cleared',
+        }),
+        validationStatus: {
+          kind: 'decode-error',
+          failureReason: decoded.failureReason,
+          encoding: decoded.encoding,
+          diagnostics: decoded.diagnostics,
+        },
+      }));
+      if (tabId === tabsManager.activeTabId && emptyState) {
+        editor?.setState(emptyState);
+      }
+      clearXPathStatusForTab(tabId);
+      if (tabId === tabsManager.activeTabId) {
+        updateStatusViews();
+        renderTabBar();
+      }
+      return;
+    }
+
+    // Detect dominant line ending before normalizing CRLF/CR to LF so tab EditorState, size checks,
     // worker diagnostic offsets, and CodeMirror doc share identical LF coordinates.
     const normalizedEditor = normalizeDecodedTextForEditor(decoded.text);
     if (utf8ByteLength(normalizedEditor.text) > MAX_PREVIEW_BYTES) {
-      ++checkEpoch;
       workerClient.cancel();
-      isProcessing = false;
-      xmlDraft = '';
-      editor?.setDocument('');
-      loadedEncodingInfo = null;
-      loadedLineEnding = 'LF';
-      documentEditState = transitionDocumentEditState(documentEditState, {
-        type: 'file-decode-cleared',
-      });
-      validationStatus = { kind: 'too-large', limitMb: 1 };
-      clearXPathStatus();
-      updateStatusViews();
+      const emptyState = editor?.createEmptyState('') ?? null;
+      tabsManager = updateTab(tabsManager, tabId, (tab) => ({
+        ...tab,
+        editorState: emptyState,
+        checkEpoch: tab.checkEpoch + 1,
+        isProcessing: false,
+        loadedEncodingInfo: null,
+        loadedLineEnding: 'LF',
+        documentEditState: transitionDocumentEditState(tab.documentEditState, {
+          type: 'file-decode-cleared',
+        }),
+        validationStatus: { kind: 'too-large', limitMb: 1 },
+      }));
+      if (tabId === tabsManager.activeTabId && emptyState) {
+        editor?.setState(emptyState);
+      }
+      clearXPathStatusForTab(tabId);
+      if (tabId === tabsManager.activeTabId) {
+        updateStatusViews();
+        renderTabBar();
+      }
       return;
     }
 
-    loadedLineEnding = normalizedEditor.lineEnding;
-    xmlDraft = normalizedEditor.text;
-    editor?.setDocument(xmlDraft);
-    loadedEncodingInfo = { encoding: decoded.encoding, hasBom: decoded.hasBom };
-    documentEditState = transitionDocumentEditState(documentEditState, {
-      type: 'file-loaded',
-      assumedEncoding: decoded.assumedEncoding,
-      preDiagnostics: decoded.diagnostics,
-    });
-    clearXPathStatus();
-    await runWorkerCheck(xmlDraft, {
+    const loadedState = editor?.createEmptyState(normalizedEditor.text) ?? null;
+    tabsManager = updateTab(tabsManager, tabId, (tab) => ({
+      ...tab,
+      editorState: loadedState,
+      loadedLineEnding: normalizedEditor.lineEnding,
+      loadedEncodingInfo: { encoding: decoded.encoding, hasBom: decoded.hasBom },
+      documentEditState: transitionDocumentEditState(tab.documentEditState, {
+        type: 'file-loaded',
+        assumedEncoding: decoded.assumedEncoding,
+        preDiagnostics: decoded.diagnostics,
+      }),
+    }));
+    if (tabId === tabsManager.activeTabId && loadedState) {
+      editor?.setState(loadedState);
+    }
+    clearXPathStatusForTab(tabId);
+    if (tabId === tabsManager.activeTabId) {
+      renderTabBar();
+    }
+    await runWorkerCheckForTab(tabId, normalizedEditor.text, {
       assumedEncoding: decoded.assumedEncoding,
       preDiagnostics: decoded.diagnostics,
     });
   };
 
-  const decodeAndCheckLoadedBytes = async (bytes: Uint8Array): Promise<void> => {
+  const decodeAndCheckLoadedBytesForTab = async (
+    tabId: string,
+    bytes: Uint8Array,
+  ): Promise<void> => {
     if (editor?.isComposing()) {
       return;
     }
     clearDebounce();
     const decoded = decodeXmlBytes(bytes, encodingOverride);
-    await applyDecodedBytesResult(decoded);
+    await applyDecodedBytesResultForTab(tabId, decoded);
   };
 
-  const resetLoadedFileState = (): void => {
-    loadedFileBytes = null;
-    loadedFileName = null;
-    loadedLineEnding = 'LF';
-    loadedEncodingInfo = null;
-    documentEditState = transitionDocumentEditState(documentEditState, {
-      type: 'sample-loaded',
-    });
+  const suspendPendingTimersForTab = (tabId: string): void => {
+    if (debounceTimer !== null) {
+      clearDebounce();
+      pendingRecheckTabIds.add(tabId);
+    }
+    clearXPathDebounce();
+    workerClient.cancel();
+    xpathWorkerClient.cancel();
+
+    const tab = findTabById(tabsManager, tabId);
+    if (tab && tab.isProcessing) {
+      pendingRecheckTabIds.add(tabId);
+      tabsManager = updateTab(tabsManager, tabId, (current) => ({
+        ...current,
+        isProcessing: false,
+        checkEpoch: current.checkEpoch + 1,
+        xpathEpoch: current.xpathEpoch + 1,
+      }));
+    } else if (tab) {
+      tabsManager = updateTab(tabsManager, tabId, (current) => ({
+        ...current,
+        xpathEpoch: current.xpathEpoch + 1,
+      }));
+    }
   };
+
+  function switchToTab(targetTabId: string): void {
+    if (targetTabId === tabsManager.activeTabId || !findTabById(tabsManager, targetTabId)) {
+      return;
+    }
+    const prevTabId = tabsManager.activeTabId;
+    saveActiveEditorSnapshot();
+    suspendPendingTimersForTab(prevTabId);
+
+    tabsManager = activateTab(tabsManager, targetTabId);
+    let nextTab = getActiveTab(tabsManager);
+    if (nextTab.editorState === null && editor) {
+      const emptyState = editor.createEmptyState('');
+      tabsManager = updateTab(tabsManager, nextTab.id, (tab) => ({
+        ...tab,
+        editorState: emptyState,
+      }));
+      nextTab = getActiveTab(tabsManager);
+    }
+    if (nextTab.editorState && editor) {
+      editor.setState(nextTab.editorState);
+    }
+
+    renderTabBar();
+    updateStatusViews();
+
+    if (pendingRecheckTabIds.delete(nextTab.id)) {
+      const text = editor?.getText() ?? '';
+      if (nextTab.loadedFileBytes !== null && !nextTab.documentEditState.isModifiedSinceLoad) {
+        void runWorkerCheckForTab(nextTab.id, text, {
+          ...(nextTab.documentEditState.lastAssumedEncoding !== undefined
+            ? { assumedEncoding: nextTab.documentEditState.lastAssumedEncoding }
+            : {}),
+          preDiagnostics: nextTab.documentEditState.lastPreDiagnostics,
+        });
+      } else {
+        void runWorkerCheckForTab(nextTab.id, text);
+      }
+    } else if (
+      nextTab.validationStatus.kind === 'checked' &&
+      nextTab.validationStatus.result.wellFormed
+    ) {
+      scheduleXPathLookupForTab(nextTab.id, 0);
+    }
+  }
+
+  const createAndActivateBlankTab = (): void => {
+    saveActiveEditorSnapshot();
+    suspendPendingTimersForTab(tabsManager.activeTabId);
+
+    const created = createNewTab(tabsManager);
+    tabsManager = created.manager;
+    if (editor) {
+      const emptyState = editor.createEmptyState('');
+      tabsManager = updateTab(tabsManager, created.tab.id, (tab) => ({
+        ...tab,
+        editorState: emptyState,
+      }));
+      editor.setState(emptyState);
+    }
+    renderTabBar();
+    updateStatusViews();
+  };
+
+  const performCloseTab = (targetTabId: string): void => {
+    if (!findTabById(tabsManager, targetTabId)) {
+      return;
+    }
+    saveActiveEditorSnapshot();
+    const wasActive = targetTabId === tabsManager.activeTabId;
+    if (wasActive) {
+      clearDebounce();
+      clearXPathDebounce();
+      workerClient.cancel();
+      xpathWorkerClient.cancel();
+    }
+    pendingRecheckTabIds.delete(targetTabId);
+
+    tabsManager = closeTab(tabsManager, targetTabId);
+    let nextActive = getActiveTab(tabsManager);
+    if (wasActive) {
+      if (nextActive.editorState === null && editor) {
+        const emptyState = editor.createEmptyState('');
+        tabsManager = updateTab(tabsManager, nextActive.id, (tab) => ({
+          ...tab,
+          editorState: emptyState,
+        }));
+        nextActive = getActiveTab(tabsManager);
+      }
+      if (nextActive.editorState && editor) {
+        editor.setState(nextActive.editorState);
+      }
+    }
+
+    renderTabBar();
+    updateStatusViews();
+
+    if (wasActive && pendingRecheckTabIds.delete(nextActive.id)) {
+      void runWorkerCheckForTab(nextActive.id, editor?.getText() ?? '');
+    }
+  };
+
+  function requestCloseTab(targetTabId: string, returnFocusEl?: HTMLElement | null): void {
+    saveActiveEditorSnapshot();
+    const targetTab = findTabById(tabsManager, targetTabId);
+    if (!targetTab) {
+      return;
+    }
+
+    if (!shouldConfirmTabClose(targetTab)) {
+      performCloseTab(targetTabId);
+      return;
+    }
+
+    pendingCloseTabId = targetTabId;
+    pendingCloseTabName = getTabBaseName(targetTab);
+    pendingCloseReturnFocusEl = returnFocusEl ?? null;
+    restoreFocusOnCloseCancel = true;
+    updateCloseTabDialogLocaleText();
+    if (!closeTabDialog.open) {
+      closeTabDialog.showModal();
+      closeTabKeepBtn.focus();
+    }
+  }
 
   const openXmlFile = async (file: File): Promise<void> => {
-    clearDebounce();
-    const fileEpoch = ++checkEpoch;
+    saveActiveEditorSnapshot();
+    const prevActiveId = tabsManager.activeTabId;
+    const activeTextEmpty = (editor?.getText().length ?? 0) === 0;
+    const opened = openTabForFile(tabsManager, file.name, {
+      activeTabTextEmpty: activeTextEmpty,
+    });
+    tabsManager = opened.manager;
+    const targetTabId = opened.targetTabId;
+
+    if (targetTabId !== prevActiveId) {
+      suspendPendingTimersForTab(prevActiveId);
+      if (editor) {
+        const emptyState = editor.createEmptyState('');
+        tabsManager = updateTab(tabsManager, targetTabId, (tab) => ({
+          ...tab,
+          editorState: emptyState,
+        }));
+        editor.setState(emptyState);
+      }
+    } else {
+      clearDebounce();
+    }
+
+    let fileEpoch = 0;
+    tabsManager = updateTab(tabsManager, targetTabId, (tab) => {
+      fileEpoch = tab.checkEpoch + 1;
+      return { ...tab, checkEpoch: fileEpoch };
+    });
+    renderTabBar();
+    updateStatusViews();
+
     const outcome = await loadAndDecodeXmlFile(file, MAX_PREVIEW_BYTES, encodingOverride);
-    if (fileEpoch !== checkEpoch || editor?.isComposing()) {
+    const latestTab = findTabById(tabsManager, targetTabId);
+    if (!latestTab || latestTab.checkEpoch !== fileEpoch || editor?.isComposing()) {
       return;
     }
 
     if (outcome.status === 'too-large') {
-      workerClient.cancel();
-      isProcessing = false;
-      resetLoadedFileState();
-      validationStatus = { kind: 'too-large', limitMb: 1 };
-      clearXPathStatus();
-      updateStatusViews();
+      if (targetTabId === tabsManager.activeTabId) {
+        workerClient.cancel();
+      }
+      const emptyState = editor?.createEmptyState('') ?? null;
+      tabsManager = updateTab(tabsManager, targetTabId, (tab) => ({
+        ...tab,
+        editorState: emptyState,
+        loadedFileBytes: null,
+        loadedLineEnding: 'LF',
+        loadedEncodingInfo: null,
+        isProcessing: false,
+        documentEditState: transitionDocumentEditState(tab.documentEditState, {
+          type: 'sample-loaded',
+        }),
+        validationStatus: { kind: 'too-large', limitMb: 1 },
+      }));
+      if (targetTabId === tabsManager.activeTabId && emptyState) {
+        editor?.setState(emptyState);
+      }
+      clearXPathStatusForTab(targetTabId);
+      if (targetTabId === tabsManager.activeTabId) {
+        updateStatusViews();
+        renderTabBar();
+      }
       return;
     }
 
     if (outcome.status === 'read-error') {
-      workerClient.cancel();
-      isProcessing = false;
-      resetLoadedFileState();
-      validationStatus = { kind: 'read-error', detail: outcome.detail };
-      clearXPathStatus();
-      updateStatusViews();
+      if (targetTabId === tabsManager.activeTabId) {
+        workerClient.cancel();
+      }
+      const emptyState = editor?.createEmptyState('') ?? null;
+      tabsManager = updateTab(tabsManager, targetTabId, (tab) => ({
+        ...tab,
+        editorState: emptyState,
+        loadedFileBytes: null,
+        loadedLineEnding: 'LF',
+        loadedEncodingInfo: null,
+        isProcessing: false,
+        documentEditState: transitionDocumentEditState(tab.documentEditState, {
+          type: 'sample-loaded',
+        }),
+        validationStatus: { kind: 'read-error', detail: outcome.detail },
+      }));
+      if (targetTabId === tabsManager.activeTabId && emptyState) {
+        editor?.setState(emptyState);
+      }
+      clearXPathStatusForTab(targetTabId);
+      if (targetTabId === tabsManager.activeTabId) {
+        updateStatusViews();
+        renderTabBar();
+      }
       return;
     }
 
-    loadedFileBytes = outcome.bytes;
-    loadedFileName = file.name;
-    await applyDecodedBytesResult(outcome.decoded);
+    tabsManager = updateTab(tabsManager, targetTabId, (tab) => ({
+      ...tab,
+      loadedFileBytes: outcome.bytes,
+      filename: file.name,
+    }));
+    await applyDecodedBytesResultForTab(targetTabId, outcome.decoded);
   };
 
   editor = mountXmlEditor({
     host: cmHost,
-    initialText: xmlDraft,
+    initialText: '',
     ariaLabel: t('pane.editorHeading'),
     placeholderText: t('preview.placeholder'),
+    initialPhrases: buildCodeMirrorPhrases(CATALOGS[locale], CATALOGS.en),
     onUpdate(classification) {
+      const activeId = tabsManager.activeTabId;
+      const currentState = editor?.getState();
+      if (!currentState) {
+        return;
+      }
+
       if (classification.docChanged) {
-        xmlDraft = editor?.getText() ?? '';
+        const currentText = currentState.doc.toString();
+        const beforeModified = getCurrentTab().documentEditState.isModifiedSinceLoad;
+
+        tabsManager = updateTab(tabsManager, activeId, (tab) => ({
+          ...tab,
+          editorState: currentState,
+          ...(classification.userEdited
+            ? {
+                isProcessing: false,
+                documentEditState: transitionDocumentEditState(tab.documentEditState, {
+                  type: 'user-edited',
+                }),
+              }
+            : {}),
+        }));
+
+        const afterModified = getCurrentTab().documentEditState.isModifiedSinceLoad;
+        if (beforeModified !== afterModified) {
+          renderTabBar();
+        }
+
         if (classification.userEdited) {
-          documentEditState = transitionDocumentEditState(documentEditState, {
-            type: 'user-edited',
-          });
           clearDebounce();
           workerClient.cancel();
-          isProcessing = false;
-          const scheduledText = xmlDraft;
+          const scheduledTabId = activeId;
+          const scheduledText = currentText;
           debounceTimer = setTimeout(() => {
             debounceTimer = null;
-            void runWorkerCheck(scheduledText);
+            if (scheduledTabId !== tabsManager.activeTabId) {
+              pendingRecheckTabIds.add(scheduledTabId);
+              return;
+            }
+            void runWorkerCheckForTab(scheduledTabId, scheduledText);
           }, INPUT_DEBOUNCE_MS);
         }
-        scheduleXPathLookup();
+        scheduleXPathLookupForTab(activeId);
       } else if (classification.selectionSet) {
-        scheduleXPathLookup();
+        tabsManager = updateTab(tabsManager, activeId, (tab) => ({
+          ...tab,
+          editorState: currentState,
+        }));
+        scheduleXPathLookupForTab(activeId);
       }
     },
     onCompositionEnd() {
-      scheduleXPathLookup();
+      scheduleXPathLookupForTab(tabsManager.activeTabId);
     },
     onFileDrop(droppedFile) {
       if (droppedFile) {
         void openXmlFile(droppedFile);
       }
     },
+  });
+
+  // Snapshot initial blank EditorState onto untitled:1 so every tab owns a state object.
+  saveActiveEditorSnapshot();
+
+  tabList.addEventListener('keydown', (event) => {
+    const focusedTabBtn = (event.target as HTMLElement | null)?.closest<HTMLButtonElement>(
+      '[role="tab"]',
+    );
+    if (!focusedTabBtn) {
+      return;
+    }
+    const focusedTabId = focusedTabBtn.dataset.tabId ?? tabsManager.activeTabId;
+    if (
+      event.key === 'ArrowLeft' ||
+      event.key === 'ArrowRight' ||
+      event.key === 'Home' ||
+      event.key === 'End'
+    ) {
+      event.preventDefault();
+      const direction =
+        event.key === 'ArrowLeft'
+          ? 'prev'
+          : event.key === 'ArrowRight'
+            ? 'next'
+            : event.key === 'Home'
+              ? 'first'
+              : 'last';
+      const targetId = getAdjacentTabId(tabsManager, focusedTabId, direction);
+      if (targetId) {
+        switchToTab(targetId);
+        tabList.querySelector<HTMLButtonElement>(`[data-tab-id="${targetId}"]`)?.focus();
+      }
+      return;
+    }
+    if (event.key === 'Delete') {
+      event.preventDefault();
+      requestCloseTab(focusedTabId, focusedTabBtn);
+    }
+  });
+
+  newTabBtn.addEventListener('click', () => {
+    if (editor?.isComposing()) {
+      return;
+    }
+    createAndActivateBlankTab();
+  });
+
+  closeTabBtn.addEventListener('click', () => {
+    requestCloseTab(tabsManager.activeTabId, closeTabBtn);
+  });
+
+  closeTabKeepBtn.addEventListener('click', () => {
+    closeTabDialog.close();
+  });
+
+  closeTabDiscardBtn.addEventListener('click', () => {
+    const targetId = pendingCloseTabId;
+    pendingCloseTabId = null;
+    restoreFocusOnCloseCancel = false;
+    closeTabDialog.close();
+    if (targetId) {
+      performCloseTab(targetId);
+      const nextBtn = tabList.querySelector<HTMLButtonElement>(
+        `[data-tab-id="${tabsManager.activeTabId}"]`,
+      );
+      nextBtn?.focus();
+    }
+  });
+
+  closeTabDialog.addEventListener('close', () => {
+    const returnEl = pendingCloseReturnFocusEl;
+    const shouldRestore = restoreFocusOnCloseCancel;
+    pendingCloseReturnFocusEl = null;
+    pendingCloseTabId = null;
+    restoreFocusOnCloseCancel = false;
+    if (shouldRestore) {
+      if (returnEl && document.contains(returnEl)) {
+        returnEl.focus();
+      } else {
+        closeTabBtn.focus();
+      }
+    }
+  });
+
+  insertSnippetBtn.addEventListener('click', () => {
+    if (editor?.isComposing()) {
+      return;
+    }
+    const snippet = findSnippetById(snippetSelect.value);
+    if (snippet) {
+      editor?.insertSnippetUndoable(snippet);
+    }
   });
 
   openBtn.addEventListener('click', () => {
@@ -1145,8 +1745,9 @@ function mountApp(): void {
   encodingSelect.addEventListener('change', () => {
     if (isEncodingOverride(encodingSelect.value)) {
       encodingOverride = encodingSelect.value;
-      if (loadedFileBytes !== null && !documentEditState.isModifiedSinceLoad) {
-        void decodeAndCheckLoadedBytes(loadedFileBytes);
+      const activeTab = getCurrentTab();
+      if (activeTab.loadedFileBytes !== null && !activeTab.documentEditState.isModifiedSinceLoad) {
+        void decodeAndCheckLoadedBytesForTab(activeTab.id, activeTab.loadedFileBytes);
       }
     }
   });
@@ -1170,11 +1771,27 @@ function mountApp(): void {
       return;
     }
     clearDebounce();
-    resetLoadedFileState();
-    xmlDraft = t('preview.sampleXml');
-    editor?.setDocument(xmlDraft);
-    clearXPathStatus();
-    void runWorkerCheck(xmlDraft, { assumedEncoding: 'UTF-8' });
+    const activeId = tabsManager.activeTabId;
+    const sampleXml = t('preview.sampleXml');
+    const freshState = editor?.createEmptyState(sampleXml) ?? null;
+
+    tabsManager = updateTab(tabsManager, activeId, (tab) => ({
+      ...tab,
+      filename: null,
+      editorState: freshState,
+      loadedFileBytes: null,
+      loadedLineEnding: 'LF',
+      loadedEncodingInfo: null,
+      documentEditState: transitionDocumentEditState(tab.documentEditState, {
+        type: 'sample-loaded',
+      }),
+    }));
+    if (freshState) {
+      editor?.setState(freshState);
+    }
+    clearXPathStatusForTab(activeId);
+    renderTabBar();
+    void runWorkerCheckForTab(activeId, sampleXml, { assumedEncoding: 'UTF-8' });
   });
 
   searchBtn.addEventListener('click', () => {
@@ -1186,104 +1803,121 @@ function mountApp(): void {
       return;
     }
     clearDebounce();
+    saveActiveEditorSnapshot();
+    const targetTabId = tabsManager.activeTabId;
+    const targetTab = getCurrentTab();
     const sentText = editor?.getText() ?? '';
-    xmlDraft = sentText;
 
     if (utf8ByteLength(sentText) > MAX_PREVIEW_BYTES) {
-      ++checkEpoch;
       workerClient.cancel();
-      isProcessing = false;
-      validationStatus = { kind: 'too-large', limitMb: 1 };
-      clearXPathStatus();
+      tabsManager = updateTab(tabsManager, targetTabId, (tab) => ({
+        ...tab,
+        checkEpoch: tab.checkEpoch + 1,
+        isProcessing: false,
+        validationStatus: { kind: 'too-large', limitMb: 1 },
+      }));
+      clearXPathStatusForTab(targetTabId);
       updateStatusViews();
       return;
     }
 
-    const formatEpoch = ++checkEpoch;
+    let formatEpoch = 0;
+    tabsManager = updateTab(tabsManager, targetTabId, (tab) => {
+      formatEpoch = tab.checkEpoch + 1;
+      return { ...tab, checkEpoch: formatEpoch };
+    });
+
     const formatWasUnmodifiedFile =
-      loadedFileBytes !== null && !documentEditState.isModifiedSinceLoad;
-    const formatAssumedEncoding = documentEditState.lastAssumedEncoding;
-    const formatPreDiagnostics = documentEditState.lastPreDiagnostics;
-    setCheckingState();
+      targetTab.loadedFileBytes !== null && !targetTab.documentEditState.isModifiedSinceLoad;
+    const formatAssumedEncoding = targetTab.documentEditState.lastAssumedEncoding;
+    const formatPreDiagnostics = targetTab.documentEditState.lastPreDiagnostics;
+    setTabCheckingState(targetTabId);
 
     const formatOptions = resolveFormatWorkerOptions({
       indentStyle,
-      hasLoadedFile: loadedFileBytes !== null,
-      isModifiedSinceLoad: documentEditState.isModifiedSinceLoad,
+      hasLoadedFile: targetTab.loadedFileBytes !== null,
+      isModifiedSinceLoad: targetTab.documentEditState.isModifiedSinceLoad,
       maxOutputChars: MAX_PREVIEW_BYTES,
       ...(formatAssumedEncoding !== undefined ? { assumedEncoding: formatAssumedEncoding } : {}),
     });
+
+    const isStaleOrSwitched = (): boolean => {
+      const latest = findTabById(tabsManager, targetTabId);
+      return (
+        !latest ||
+        latest.id !== tabsManager.activeTabId ||
+        shouldDiscardAsyncFormatResult({
+          requestEpoch: formatEpoch,
+          currentEpoch: latest.checkEpoch,
+          sentText,
+          currentText: editor?.getText() ?? '',
+          isComposing: editor?.isComposing() ?? false,
+        })
+      );
+    };
 
     let outcome;
     try {
       outcome = await workerClient.format(sentText, formatOptions);
     } catch (err: unknown) {
-      if (
-        shouldDiscardAsyncFormatResult({
-          requestEpoch: formatEpoch,
-          currentEpoch: checkEpoch,
-          sentText,
-          currentText: editor?.getText() ?? '',
-          isComposing: editor?.isComposing() ?? false,
-        })
-      ) {
+      if (isStaleOrSwitched()) {
         return;
       }
-      isProcessing = false;
       const detail = err instanceof Error ? err.message : String(err);
-      validationStatus = {
-        kind: 'format-failed',
-        reason: 'internal-error',
-        detail,
-        diagnostics: [],
-      };
+      tabsManager = updateTab(tabsManager, targetTabId, (tab) => ({
+        ...tab,
+        isProcessing: false,
+        validationStatus: {
+          kind: 'format-failed',
+          reason: 'internal-error',
+          detail,
+          diagnostics: [],
+        },
+      }));
       updateStatusViews();
       return;
     }
 
-    if (
-      outcome.status === 'cancelled' ||
-      shouldDiscardAsyncFormatResult({
-        requestEpoch: formatEpoch,
-        currentEpoch: checkEpoch,
-        sentText,
-        currentText: editor?.getText() ?? '',
-        isComposing: editor?.isComposing() ?? false,
-      })
-    ) {
+    if (outcome.status === 'cancelled' || isStaleOrSwitched()) {
       return;
     }
 
     if (outcome.status === 'timeout') {
-      isProcessing = false;
-      validationStatus = {
-        kind: 'format-failed',
-        reason: 'internal-error',
-        detailKey: 'preview.workerTimeout',
-        diagnostics: [],
-      };
+      tabsManager = updateTab(tabsManager, targetTabId, (tab) => ({
+        ...tab,
+        isProcessing: false,
+        validationStatus: {
+          kind: 'format-failed',
+          reason: 'internal-error',
+          detailKey: 'preview.workerTimeout',
+          diagnostics: [],
+        },
+      }));
       updateStatusViews();
       return;
     }
 
     if (outcome.status === 'error') {
-      isProcessing = false;
-      validationStatus = {
-        kind: 'format-failed',
-        reason: 'internal-error',
-        detail: outcome.message,
-        diagnostics: [],
-      };
+      tabsManager = updateTab(tabsManager, targetTabId, (tab) => ({
+        ...tab,
+        isProcessing: false,
+        validationStatus: {
+          kind: 'format-failed',
+          reason: 'internal-error',
+          detail: outcome.message,
+          diagnostics: [],
+        },
+      }));
       updateStatusViews();
       return;
     }
 
     const formattedResult = enforceFormattedByteLimit(outcome.result, MAX_PREVIEW_BYTES);
     if (!formattedResult.ok) {
-      isProcessing = false;
       const failureReason = classifyFormatFailure(formattedResult.diagnostics);
+      let nextStatus: ValidationStatus;
       if (failureReason === 'invalid') {
-        validationStatus = {
+        nextStatus = {
           kind: 'checked',
           formatRejected: true,
           result: {
@@ -1300,48 +1934,61 @@ function mountApp(): void {
         const rawDetail = formattedResult.diagnostics[0]?.params?.detail;
         const detail =
           typeof rawDetail === 'string' && rawDetail.length > 0 ? rawDetail : undefined;
-        validationStatus = {
+        nextStatus = {
           kind: 'format-failed',
           reason: failureReason,
           ...(detail !== undefined ? { detail } : {}),
           diagnostics: formattedResult.diagnostics,
         };
       }
+      tabsManager = updateTab(tabsManager, targetTabId, (tab) => ({
+        ...tab,
+        isProcessing: false,
+        validationStatus: nextStatus,
+      }));
       updateStatusViews();
       return;
     }
 
     if (formattedResult.changed) {
       editor?.replaceUndoable(formattedResult.formatted);
-      xmlDraft = editor?.getText() ?? formattedResult.formatted;
-      documentEditState = transitionDocumentEditState(documentEditState, {
-        type: 'format-succeeded',
-        changed: true,
-      });
-      scheduleXPathLookup(0);
-      void runWorkerCheck(xmlDraft);
+      const updatedState = editor?.getState() ?? null;
+      const updatedText = updatedState?.doc.toString() ?? formattedResult.formatted;
+      tabsManager = updateTab(tabsManager, targetTabId, (tab) => ({
+        ...tab,
+        editorState: updatedState,
+        documentEditState: transitionDocumentEditState(tab.documentEditState, {
+          type: 'format-succeeded',
+          changed: true,
+        }),
+      }));
+      renderTabBar();
+      scheduleXPathLookupForTab(targetTabId, 0);
+      void runWorkerCheckForTab(targetTabId, updatedText);
     } else if (formatWasUnmodifiedFile) {
-      void runWorkerCheck(xmlDraft, {
+      void runWorkerCheckForTab(targetTabId, sentText, {
         ...(formatAssumedEncoding !== undefined ? { assumedEncoding: formatAssumedEncoding } : {}),
         preDiagnostics: formatPreDiagnostics,
       });
     } else {
-      void runWorkerCheck(xmlDraft);
+      void runWorkerCheckForTab(targetTabId, sentText);
     }
   });
 
   checkBtn.addEventListener('click', () => {
     clearDebounce();
-    xmlDraft = editor?.getText() ?? '';
-    if (loadedFileBytes !== null && !documentEditState.isModifiedSinceLoad) {
-      void runWorkerCheck(xmlDraft, {
-        ...(documentEditState.lastAssumedEncoding !== undefined
-          ? { assumedEncoding: documentEditState.lastAssumedEncoding }
+    saveActiveEditorSnapshot();
+    const activeTab = getCurrentTab();
+    const currentText = editor?.getText() ?? '';
+    if (activeTab.loadedFileBytes !== null && !activeTab.documentEditState.isModifiedSinceLoad) {
+      void runWorkerCheckForTab(activeTab.id, currentText, {
+        ...(activeTab.documentEditState.lastAssumedEncoding !== undefined
+          ? { assumedEncoding: activeTab.documentEditState.lastAssumedEncoding }
           : {}),
-        preDiagnostics: documentEditState.lastPreDiagnostics,
+        preDiagnostics: activeTab.documentEditState.lastPreDiagnostics,
       });
     } else {
-      void runWorkerCheck(xmlDraft);
+      void runWorkerCheckForTab(activeTab.id, currentText);
     }
   });
 
@@ -1392,9 +2039,13 @@ function mountApp(): void {
   });
 
   saveBtn.addEventListener('click', () => {
-    xmlDraft = editor?.getText() ?? '';
-    const prefs = getDefaultSavePreferences(loadedEncodingInfo, loadedLineEnding);
-    saveFilenameInput.value = sanitizeDownloadFilename(loadedFileName);
+    saveActiveEditorSnapshot();
+    const activeTab = getCurrentTab();
+    const prefs = getDefaultSavePreferences(
+      activeTab.loadedEncodingInfo,
+      activeTab.loadedLineEnding,
+    );
+    saveFilenameInput.value = sanitizeDownloadFilename(activeTab.filename);
     saveEncodingSelect.value = prefs.encoding;
     utf8BomChoice = prefs.encoding === 'UTF-8' ? prefs.includeBom : false;
     saveEolSelect.value = prefs.lineEnding;
@@ -1440,6 +2091,7 @@ function mountApp(): void {
     saveErrorBox.hidden = true;
     saveErrorBox.textContent = '';
 
+    const activeTab = getCurrentTab();
     const currentText = editor?.getText() ?? '';
     const chosenEncoding = isSaveEncoding(saveEncodingSelect.value)
       ? saveEncodingSelect.value
@@ -1469,6 +2121,8 @@ function mountApp(): void {
     }
 
     triggerBlobDownload(prepared.bytes, filename);
+    tabsManager = renameTabFilename(tabsManager, activeTab.id, filename);
+    renderTabBar();
     saveDialog.close();
   });
 

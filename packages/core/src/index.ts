@@ -88,3 +88,27 @@ export {
   type XPathFailureReason,
   type XPathSegment,
 } from './xpathAtOffset';
+
+export {
+  computeXmlStats,
+  type AttributeFrequencyEntry,
+  type DepthHistogramEntry,
+  type ElementFrequencyEntry,
+  type ElementSizeHotspot,
+  type NamespaceUsageEntry,
+  type XmlNodeCounts,
+  type XmlStatsData,
+  type XmlStatsOptions,
+  type XmlStatsResult,
+} from './xmlStats';
+
+export {
+  buildOutline,
+  findOutlineNodeAtOffset,
+  getOutlineNodeSpan,
+  type OutlineNode,
+  type OutlineNodeSpan,
+  type OutlineOptions,
+  type XmlOutlineData,
+  type XmlOutlineResult,
+} from './outline';

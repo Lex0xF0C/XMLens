@@ -27,7 +27,8 @@ import {
   placeholder,
 } from '@codemirror/view';
 import { tags } from '@lezer/highlight';
-import type { Diagnostic } from '@xmlens/core';
+import type { Diagnostic, MessageCatalog } from '@xmlens/core';
+import type { XmlSnippetDefinition } from '../snippets';
 
 export type ProgrammaticDocChangeSource = 'format';
 
@@ -115,6 +116,33 @@ export function createFormatTransactionSpec(
     },
     selection: { anchor: clampedHead },
     annotations: [isolateHistory.of('full'), PROGRAMMATIC_DOC_CHANGE_ANNOTATION.of('format')],
+    scrollIntoView: true,
+  };
+}
+
+/**
+ * Builds an isolated, single-step undoable user-edit transaction inserting an XML snippet at
+ * the active selection and positioning the caret/placeholder selection inside the inserted text.
+ */
+export function createSnippetTransactionSpec(
+  state: EditorState,
+  snippet: XmlSnippetDefinition,
+): TransactionSpec {
+  const mainRange = state.selection.main;
+  const replaceSpec = state.replaceSelection(snippet.text);
+  const insertStart =
+    state.selection.ranges.length === 1
+      ? mainRange.from
+      : state.changes(replaceSpec.changes).mapPos(mainRange.from, -1);
+
+  return {
+    ...replaceSpec,
+    selection: {
+      anchor: insertStart + snippet.selectionAnchor,
+      head: insertStart + snippet.selectionHead,
+    },
+    annotations: isolateHistory.of('full'),
+    userEvent: 'input',
     scrollIntoView: true,
   };
 }
@@ -237,6 +265,57 @@ export function createXmlEditorAriaAttributes(ariaLabel: string): Record<string,
     'aria-label': ariaLabel,
     spellcheck: 'false',
   };
+}
+
+export const CODE_MIRROR_PHRASE_KEYS = {
+  'Control character': 'cm.controlCharacter',
+  close: 'cm.close',
+  Find: 'cm.find',
+  Replace: 'cm.replace',
+  next: 'cm.next',
+  previous: 'cm.previous',
+  all: 'cm.all',
+  'match case': 'cm.matchCase',
+  regexp: 'cm.regexp',
+  'by word': 'cm.byWord',
+  replace: 'cm.replaceAction',
+  'replace all': 'cm.replaceAll',
+  'Go to line': 'cm.goToLine',
+  go: 'cm.go',
+  'replaced match on line $': 'cm.replacedMatchOnLine',
+  'replaced $ matches': 'cm.replacedMatches',
+  'current match': 'cm.currentMatch',
+  'on line': 'cm.onLine',
+  Diagnostics: 'cm.diagnostics',
+  'No diagnostics': 'cm.noDiagnostics',
+  'Folded lines': 'cm.foldedLines',
+  'Unfolded lines': 'cm.unfoldedLines',
+  to: 'cm.to',
+  'folded code': 'cm.foldedCode',
+  unfold: 'cm.unfold',
+  'Fold line': 'cm.foldLine',
+  'Unfold line': 'cm.unfoldLine',
+  'Selection deleted': 'cm.selectionDeleted',
+} as const satisfies Readonly<Record<string, string>>;
+
+/**
+ * Resolves all built-in CodeMirror UI phrase overrides from a localized `MessageCatalog`.
+ */
+export function buildCodeMirrorPhrases(
+  catalog: MessageCatalog,
+  fallbackCatalog?: MessageCatalog,
+): Readonly<Record<string, string>> {
+  const phrases: Record<string, string> = {};
+  for (const [cmKey, messageKey] of Object.entries(CODE_MIRROR_PHRASE_KEYS)) {
+    const localized = catalog[messageKey];
+    if (typeof localized === 'string' && localized.length > 0) {
+      phrases[cmKey] = localized;
+      continue;
+    }
+    const fallback = fallbackCatalog?.[messageKey];
+    phrases[cmKey] = typeof fallback === 'string' && fallback.length > 0 ? fallback : cmKey;
+  }
+  return phrases;
 }
 
 export const xmlEditorHighlightStyle = HighlightStyle.define([
@@ -380,6 +459,8 @@ export interface XmlEditorExtensionOptions {
   readonly ariaLabelCompartment: Compartment;
   readonly placeholderText: string;
   readonly placeholderCompartment: Compartment;
+  readonly phrases: Readonly<Record<string, string>>;
+  readonly phrasesCompartment: Compartment;
   readonly extraExtensions?: readonly Extension[];
 }
 
@@ -409,6 +490,7 @@ export function createXmlEditorExtensions(options: XmlEditorExtensionOptions): E
       EditorView.contentAttributes.of(createXmlEditorAriaAttributes(options.ariaLabel)),
     ),
     options.placeholderCompartment.of(placeholder(options.placeholderText)),
+    options.phrasesCompartment.of(EditorState.phrases.of(options.phrases)),
     ...(options.extraExtensions ?? []),
   ];
 }

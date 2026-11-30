@@ -1,8 +1,12 @@
 import type {
   FormatXmlResult,
   IndentStyle,
+  OutlineOptions,
   WellFormednessOptions,
   WellFormednessResult,
+  XmlOutlineResult,
+  XmlStatsOptions,
+  XmlStatsResult,
   XPathAtOffsetResult,
 } from '@xmlens/core';
 
@@ -44,7 +48,32 @@ export interface GetXPathAtOffsetRequest {
   };
 }
 
-export type WorkerRequest = CheckWellFormednessRequest | FormatXmlRequest | GetXPathAtOffsetRequest;
+export interface ComputeXmlStatsRequest {
+  readonly protocolVersion: typeof WORKER_PROTOCOL_VERSION;
+  readonly id: number;
+  readonly type: 'computeXmlStats';
+  readonly payload: {
+    readonly xml: string;
+    readonly options?: XmlStatsOptions;
+  };
+}
+
+export interface BuildOutlineRequest {
+  readonly protocolVersion: typeof WORKER_PROTOCOL_VERSION;
+  readonly id: number;
+  readonly type: 'buildOutline';
+  readonly payload: {
+    readonly xml: string;
+    readonly options?: OutlineOptions;
+  };
+}
+
+export type WorkerRequest =
+  | CheckWellFormednessRequest
+  | FormatXmlRequest
+  | GetXPathAtOffsetRequest
+  | ComputeXmlStatsRequest
+  | BuildOutlineRequest;
 
 export type WorkerErrorCode = 'INVALID_REQUEST' | 'UNSUPPORTED_PROTOCOL' | 'INTERNAL_ERROR';
 
@@ -72,8 +101,28 @@ export interface GetXPathAtOffsetSuccessResponse {
   readonly result: XPathAtOffsetResult;
 }
 
+export interface ComputeXmlStatsSuccessResponse {
+  readonly protocolVersion: typeof WORKER_PROTOCOL_VERSION;
+  readonly id: number;
+  readonly ok: true;
+  readonly type: 'computeXmlStats';
+  readonly result: XmlStatsResult;
+}
+
+export interface BuildOutlineSuccessResponse {
+  readonly protocolVersion: typeof WORKER_PROTOCOL_VERSION;
+  readonly id: number;
+  readonly ok: true;
+  readonly type: 'buildOutline';
+  readonly result: XmlOutlineResult;
+}
+
 export type WorkerSuccessResponse =
-  CheckWellFormednessSuccessResponse | FormatXmlSuccessResponse | GetXPathAtOffsetSuccessResponse;
+  | CheckWellFormednessSuccessResponse
+  | FormatXmlSuccessResponse
+  | GetXPathAtOffsetSuccessResponse
+  | ComputeXmlStatsSuccessResponse
+  | BuildOutlineSuccessResponse;
 
 export interface WorkerErrorResponse {
   readonly protocolVersion: typeof WORKER_PROTOCOL_VERSION;
@@ -91,6 +140,10 @@ export function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === 'object' && value !== null && !Array.isArray(value);
 }
 
+function isAnalysisStatus(value: unknown): boolean {
+  return value === 'ok' || value === 'empty' || value === 'not-well-formed';
+}
+
 export function isWorkerResponse(value: unknown): value is WorkerResponse {
   if (!isRecord(value)) {
     return false;
@@ -104,6 +157,9 @@ export function isWorkerResponse(value: unknown): value is WorkerResponse {
     }
     if (value.type === 'formatXml' || value.type === 'getXPathAtOffset') {
       return isRecord(value.result) && typeof value.result.ok === 'boolean';
+    }
+    if (value.type === 'computeXmlStats' || value.type === 'buildOutline') {
+      return isRecord(value.result) && isAnalysisStatus(value.result.status);
     }
     return false;
   }

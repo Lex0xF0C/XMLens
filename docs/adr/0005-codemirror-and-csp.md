@@ -1,7 +1,7 @@
 # ADR-0005: CodeMirror 6 Integration Under Strict CSP (M1b Preparation)
 
-- **Status:** Accepted (2026-11-29 — M1b Step 2 production `<textarea>` replacement implemented in `packages/app`; Chromium & WebKit `test:e2e` passed (`23/23` each), Firefox Test 3–8 & `S1`–`S7` passed while Firefox Test 1–2 `Page crashed` isolation continues under `ADR-0006`)
-- **Date:** 2026-11-24 (provisional conditions appended 2026-11-27; spike gates verified 2026-11-28; M1b Step 2 integrated 2026-11-28; `DEV-0020` CI results recorded 2026-11-29)
+- **Status:** Accepted (2026-11-29 — M1b Step 2 production `<textarea>` replacement implemented in `packages/app`; Chromium & WebKit `test:e2e` passed (`23/23` each), Firefox Tests 3–8 & replace-selection regression passed; Firefox Tests 1–2 × `axe` temporarily skipped with maintainer approval under [`ADR-0006`](./0006-e2e-and-a11y-tooling.md), root cause `unverified`)
+- **Date:** 2026-11-24 (provisional conditions appended 2026-11-27; spike gates verified 2026-11-28; M1b Step 2 integrated 2026-11-28; `DEV-0020` CI results recorded 2026-11-29; header status synced 2026-11-30)
 
 ### Acceptance Conditions & Ongoing M1b Constraints (2026-11-27 / Verified 2026-11-28)
 
@@ -233,9 +233,9 @@ M1b Step 2 replaced the temporary `<textarea>` in `packages/app` with `mountXmlE
     2. **WebKit passed completely (`23/23`: `app.spec.ts` `16/16` `en`/`ja` incl. Test 4 Format → Undo → Redo + `S1`–`S7` `7/7`):** Zero CSP violations and zero trailing `\n`.
     3. **Firefox `S1`–`S7` and `app.spec.ts` Tests 3–8 (`en`/`ja`) passed (`19/19`):** In `S7` (`keyboard.insertText('あ')`), `beforeinput` fired with `inputType: "insertCompositionText"` (`isComposing: true`, then `input` with `isComposing: false`), so the `insertText`-only `beforeinput` interception in `xmlEditorCore.ts` did not trigger and `S7` completed cleanly with `["あ"]`, `docLength: 1`.
     4. **Symptom elimination verified vs. underlying mechanism `unverified`:** While the `DEV-0020` `beforeinput` interception eliminated the `style-src-attr` CSP violation and multi-line `Mod+A` trailing `\n` in CI `e2e`, the exact browser-internal root cause of why native `contenteditable` replacement produced those behaviors remains **`unverified`**; only the observed CI effect is verified.
-    5. **Remaining 4 CI failures are Firefox-only (`app.spec.ts` Tests 1 & 2 `en`/`ja`):** Both failed with `Page crashed` around `AxeBuilder` / malformed XML (tracked in `ADR-0006` with `F7`–`F14` isolation diagnostics added in `DEV-0021`).
+    5. **Remaining 4 CI failures are Firefox-only (`app.spec.ts` Tests 1 & 2 `en`/`ja`):** Both failed with `Page crashed` around `AxeBuilder` / malformed XML. See `ADR-0006` for the subsequent `F7`–`F27` isolation history and the maintainer-approved temporary skip (`DEV-0026`; root cause `unverified`).
 - **`unverified` (Headless AI Studio Cannot Run Live Browsers & Manual-Only Checks):**
-  - **Firefox `Page crashed` root cause (`app.spec.ts` Tests 1–2, `F4`–`F6`):** Exact engine-level trigger remains **`unverified`** and is being narrowed via `tests/e2e/diag-firefox-axe.spec.ts` (`F7`–`F14`) and `DEBUG=pw:browser` in CI (`ADR-0006`).
+  - **Firefox `Page crashed` root cause (`app.spec.ts` Tests 1–2):** Exact engine-level trigger remains **`unverified`**; both tests are temporarily skipped on Firefox under maintainer approval (`DEV-0026`, tracked in `ADR-0006` for re-verification on Playwright / `axe-core` / Firefox updates).
   - **Manual-only (cannot be reliably automated in headless Linux Playwright):** Real Japanese IME (`view.composing` / `compositionend` with `beforeinput` interception active), live screen-reader announcements (`XML Input` / `XML 入力`), `prefers-reduced-motion` OS visual check, and macOS/Safari real hardware verification.
 
 ### 4. Production Manual Regression Checklist (`packages/app`, Manual-Only & Fallback)

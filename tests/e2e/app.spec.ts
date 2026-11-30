@@ -279,13 +279,20 @@ for (const locale of LOCALES) {
 
       await editorContent.click();
       await page.keyboard.press('Shift+Tab');
-      await expect(page.locator('#theme-select')).toBeFocused();
+      await expect(page.locator('#new-tab-button')).toBeFocused();
+      expect((await readShadowEditorDomState(page)).activeInsideContent).toBe(false);
       expect(await readEditorText(page)).toBe(beforeTabText);
 
       // Search panel via toolbar button -> Tab navigation -> Escape returns focus to .cm-content
       await page.locator('#search-button').click();
       const searchPanel = page.locator('#cm-host .cm-panel.cm-search');
       await expect(searchPanel).toBeVisible();
+      if (locale === 'ja') {
+        await expect(searchPanel).toContainText(t('ja', 'cm.next'));
+        await expect(searchPanel).toContainText(t('ja', 'cm.previous'));
+        await expect(searchPanel).toContainText(t('ja', 'cm.matchCase'));
+        await expect(searchPanel).toContainText(t('ja', 'cm.replaceAll'));
+      }
       expect((await readShadowEditorDomState(page)).activeControlName).toBe('search');
 
       await page.keyboard.press('Tab');
@@ -488,6 +495,99 @@ for (const locale of LOCALES) {
       await expect(page.locator('#status-xpath')).toHaveText(
         t(locale, 'statusBar.xpath', { value: 'root › child' }),
       );
+
+      await assertCleanPage(collectors);
+    });
+
+    test('maintains isolated per-tab Undo history with stable URIs and confirms closing modified tabs', async ({
+      page,
+      browserName,
+    }) => {
+      const collectors = await attachDiagnosticsCollectors(page);
+      await page.goto(`./?lang=${locale}`);
+      const shortcuts = await detectPlatformShortcuts(page);
+
+      const editorContent = page.locator('#cm-host .cm-content');
+      const tab1 = page.locator('[role="tab"][data-tab-uri="untitled:1"]');
+      await expect(tab1).toHaveAttribute('aria-selected', 'true');
+
+      // Format then edit Tab 1 so Tab 1 has an Undo history entry (<tab1><child/></tab1> <- formatted).
+      await editorContent.click();
+      await page.keyboard.type('<tab1><child/></tab1>');
+      await page.locator('#format-button').click();
+      await expect.poll(async () => (await readEditorLines(page)).length).toBeGreaterThan(1);
+
+      // Open a second file -> creates Tab 2 with untitled:2 URI, preserving Tab 1 separately.
+      const fileInput = page.locator('input.hidden-file-input');
+      await fileInput.setInputFiles(
+        buildInputFilePayload('second.xml', encodeUtf8Bytes('<tab2>two</tab2>')),
+      );
+      const tab2 = page.locator('[role="tab"][data-tab-uri="untitled:2"]');
+      await expect(tab2).toHaveAttribute('aria-selected', 'true');
+      await expect(tab2).toContainText('second.xml');
+      await expect.poll(() => readEditorText(page)).toBe('<tab2>two</tab2>');
+
+      // Edit Tab 2, marking it modified (`*`).
+      await editorContent.click();
+      await page.keyboard.press(`${shortcuts.mod}+a`);
+      await page.keyboard.type('<tab2>edited</tab2>');
+      await expect(tab2).toContainText('second.xml *');
+
+      if (browserName !== 'firefox') {
+        await expectNoAxeViolations(page, `${locale}:multi-tab`);
+      }
+
+      // Switch back to Tab 1 via tab button -> Tab 1 text & independent Undo history are intact.
+      await tab1.click();
+      await expect(tab1).toHaveAttribute('aria-selected', 'true');
+      await expect.poll(() => readEditorText(page)).toContain('<child/>');
+      await editorContent.click();
+      await page.keyboard.press(shortcuts.undo);
+      await expect.poll(() => readEditorText(page)).toBe('<tab1><child/></tab1>');
+
+      // Switch back to Tab 2 -> modified text still preserved independently.
+      await tab2.click();
+      await expect.poll(() => readEditorText(page)).toBe('<tab2>edited</tab2>');
+
+      // Close modified Tab 2 -> Cancel keeps it, Confirm closes and activates Tab 1.
+      await page.locator('#close-tab-button').click();
+      const closeDialog = page.locator('#close-tab-dialog');
+      await expect(closeDialog).toBeVisible();
+      await page.locator('#close-tab-keep-button').click();
+      await expect(closeDialog).not.toBeVisible();
+      await expect(tab2).toBeVisible();
+
+      await page.locator('#close-tab-button').click();
+      await expect(closeDialog).toBeVisible();
+      await page.locator('#close-tab-discard-button').click();
+      await expect(closeDialog).not.toBeVisible();
+      await expect(tab2).toHaveCount(0);
+      await expect(tab1).toHaveAttribute('aria-selected', 'true');
+
+      await assertCleanPage(collectors);
+    });
+
+    test('inserts basic XML snippet at caret as a single-step undoable edit', async ({ page }) => {
+      const collectors = await attachDiagnosticsCollectors(page);
+      await page.goto(`./?lang=${locale}`);
+      const shortcuts = await detectPlatformShortcuts(page);
+
+      const editorContent = page.locator('#cm-host .cm-content');
+      await editorContent.click();
+      await page.keyboard.type('<root></root>');
+      for (let i = 0; i < '</root>'.length; i++) {
+        await page.keyboard.press('ArrowLeft');
+      }
+      await expect.poll(() => readEditorCaretOffset(page)).toBe(6);
+
+      await page.locator('#snippet-select').selectOption('cdata');
+      await page.locator('#insert-snippet-button').click();
+
+      await expect.poll(() => readEditorText(page)).toBe('<root><![CDATA[]]></root>');
+      await expect.poll(() => readEditorCaretOffset(page)).toBe(6 + '<![CDATA['.length);
+
+      await page.keyboard.press(shortcuts.undo);
+      await expect.poll(() => readEditorText(page)).toBe('<root></root>');
 
       await assertCleanPage(collectors);
     });

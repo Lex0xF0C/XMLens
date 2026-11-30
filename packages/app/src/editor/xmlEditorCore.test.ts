@@ -6,11 +6,17 @@ import { Compartment, EditorState, type Transaction } from '@codemirror/state';
 import { EditorView } from '@codemirror/view';
 import { checkWellFormedness, formatXml, getXPathAtOffset } from '@xmlens/core';
 import { describe, expect, it } from 'vitest';
+import enCatalog from '../../../../locales/en.json';
+import jaCatalog from '../../../../locales/ja.json';
+import { BASIC_XML_SNIPPETS, findSnippetById } from '../snippets';
 import {
+  buildCodeMirrorPhrases,
   clampEditorOffset,
   classifyEditorUpdate,
+  CODE_MIRROR_PHRASE_KEYS,
   createBeforeInputReplaceSpec,
   createFormatTransactionSpec,
+  createSnippetTransactionSpec,
   createXmlEditorAriaAttributes,
   createXmlEditorExtensions,
   diagnosticToLintDiagnostic,
@@ -26,8 +32,10 @@ function createNodeEditorState(
   options?: {
     ariaLabel?: string;
     placeholderText?: string;
+    phrases?: Readonly<Record<string, string>>;
     ariaLabelCompartment?: Compartment;
     placeholderCompartment?: Compartment;
+    phrasesCompartment?: Compartment;
   },
 ): EditorState {
   return EditorState.create({
@@ -37,6 +45,8 @@ function createNodeEditorState(
       ariaLabelCompartment: options?.ariaLabelCompartment ?? new Compartment(),
       placeholderText: options?.placeholderText ?? 'Open an XML file or enter XML here...',
       placeholderCompartment: options?.placeholderCompartment ?? new Compartment(),
+      phrases: options?.phrases ?? buildCodeMirrorPhrases(enCatalog),
+      phrasesCompartment: options?.phrasesCompartment ?? new Compartment(),
     }),
   });
 }
@@ -159,6 +169,8 @@ describe('xmlEditorCore (Node / pure EditorState)', () => {
         ariaLabelCompartment: new Compartment(),
         placeholderText: 'Placeholder',
         placeholderCompartment: new Compartment(),
+        phrases: buildCodeMirrorPhrases(enCatalog),
+        phrasesCompartment: new Compartment(),
       }),
     });
 
@@ -284,6 +296,8 @@ describe('xmlEditorCore (Node / pure EditorState)', () => {
         ariaLabelCompartment: new Compartment(),
         placeholderText: 'Placeholder',
         placeholderCompartment: new Compartment(),
+        phrases: buildCodeMirrorPhrases(enCatalog),
+        phrasesCompartment: new Compartment(),
       }),
     });
 
@@ -447,5 +461,106 @@ describe('xmlEditorCore (Node / pure EditorState)', () => {
     };
     expect(undo(target)).toBe(true);
     expect(current.doc.toString()).toBe(multiLineSample);
+  });
+
+  it('builds localized CodeMirror phrase maps from en/ja catalogs and switches via Compartment without losing Undo', () => {
+    const enPhrases = buildCodeMirrorPhrases(enCatalog);
+    const jaPhrases = buildCodeMirrorPhrases(jaCatalog, enCatalog);
+
+    for (const cmKey of Object.keys(CODE_MIRROR_PHRASE_KEYS)) {
+      expect(enPhrases[cmKey]?.length).toBeGreaterThan(0);
+      expect(jaPhrases[cmKey]?.length).toBeGreaterThan(0);
+    }
+
+    const phrasesCompartment = new Compartment();
+    let state = createNodeEditorState('<root/>', {
+      phrases: enPhrases,
+      phrasesCompartment,
+    });
+
+    expect(state.phrase('next')).toBe('next');
+    expect(state.phrase('Diagnostics')).toBe('Diagnostics');
+
+    // Edit and keep caret selection, then switch phrases to Japanese in place.
+    state = state.update({
+      changes: { from: 0, to: state.doc.length, insert: '<root><item/></root>' },
+      selection: { anchor: 6, head: 12 },
+      annotations: isolateHistory.of('full'),
+      userEvent: 'input.type',
+    }).state;
+
+    state = state.update({
+      effects: phrasesCompartment.reconfigure(EditorState.phrases.of(jaPhrases)),
+    }).state;
+
+    expect(state.phrase('next')).toBe(jaCatalog['cm.next']);
+    expect(state.phrase('replace all')).toBe(jaCatalog['cm.replaceAll']);
+    expect(state.phrase('Diagnostics')).toBe(jaCatalog['cm.diagnostics']);
+    expect(state.phrase('Folded lines')).toBe(jaCatalog['cm.foldedLines']);
+    expect(state.selection.main.from).toBe(6);
+    expect(state.selection.main.to).toBe(12);
+
+    let current = state;
+    const target = {
+      get state() {
+        return current;
+      },
+      dispatch(tr: Transaction) {
+        current = tr.state;
+      },
+    };
+    expect(undo(target)).toBe(true);
+    expect(current.doc.toString()).toBe('<root/>');
+  });
+
+  it('inserts snippets as single-step undoable user-edited transactions with expected selection offsets', () => {
+    const cdata = findSnippetById('cdata');
+    const comment = findSnippetById('comment');
+    expect(cdata).toBeDefined();
+    expect(comment).toBeDefined();
+    if (!cdata || !comment) {
+      return;
+    }
+
+    let state = createNodeEditorState('<root></root>');
+    state = state.update({ selection: { anchor: 6 } }).state;
+
+    const insertTr = state.update(createSnippetTransactionSpec(state, cdata));
+    state = insertTr.state;
+    expect(state.doc.toString()).toBe('<root><![CDATA[]]></root>');
+    expect(state.selection.main.anchor).toBe(6 + cdata.selectionAnchor);
+    expect(state.selection.main.head).toBe(6 + cdata.selectionHead);
+    expect(
+      classifyEditorUpdate({
+        docChanged: insertTr.docChanged,
+        selectionSet: insertTr.selection !== undefined,
+        transactions: [insertTr],
+      }),
+    ).toEqual({
+      docChanged: true,
+      userEdited: true,
+      selectionSet: true,
+    });
+
+    let current = state;
+    const target = {
+      get state() {
+        return current;
+      },
+      dispatch(tr: Transaction) {
+        current = tr.state;
+      },
+    };
+    expect(undo(target)).toBe(true);
+    expect(current.doc.toString()).toBe('<root></root>');
+
+    // Verify placeholder selection on comment snippet across all defined snippets.
+    for (const snippet of BASIC_XML_SNIPPETS) {
+      const s = createNodeEditorState('<root/>');
+      const tr = s.update(createSnippetTransactionSpec(s, snippet));
+      expect(tr.state.doc.toString().startsWith(snippet.text)).toBe(true);
+      expect(tr.state.selection.main.anchor).toBe(snippet.selectionAnchor);
+      expect(tr.state.selection.main.head).toBe(snippet.selectionHead);
+    }
   });
 });

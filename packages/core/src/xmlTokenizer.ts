@@ -253,3 +253,143 @@ export function tokenizeXmlForFormat(text: string): readonly XmlToken[] {
 
   return tokens;
 }
+
+const XML_NAMESPACE_URI = 'http://www.w3.org/XML/1998/namespace';
+
+export interface ParsedTagInfo {
+  readonly qname: string;
+  readonly localName: string;
+  readonly namespaceURI: string;
+  readonly namespaces: ReadonlyMap<string, string>;
+}
+
+function decodeBasicXmlAttrValue(raw: string): string {
+  if (!raw.includes('&')) {
+    return raw;
+  }
+  return raw.replace(
+    /&(#x[0-9a-fA-F]+|#[0-9]+|amp|lt|gt|quot|apos);/g,
+    (match, ref: string): string => {
+      if (ref === 'amp') {
+        return '&';
+      }
+      if (ref === 'lt') {
+        return '<';
+      }
+      if (ref === 'gt') {
+        return '>';
+      }
+      if (ref === 'quot') {
+        return '"';
+      }
+      if (ref === 'apos') {
+        return "'";
+      }
+      if (ref.startsWith('#x')) {
+        const cp = Number.parseInt(ref.slice(2), 16);
+        return Number.isFinite(cp) && cp <= 0x10ffff ? String.fromCodePoint(cp) : match;
+      }
+      if (ref.startsWith('#')) {
+        const cp = Number.parseInt(ref.slice(1), 10);
+        return Number.isFinite(cp) && cp <= 0x10ffff ? String.fromCodePoint(cp) : match;
+      }
+      return match;
+    },
+  );
+}
+
+/**
+ * Extracts the start tag's qualified name and namespace declarations (`xmlns` / `xmlns:*`)
+ * using quote-aware attribute scanning so strings inside ordinary attribute values are never
+ * mistaken for namespace declarations.
+ * Internal helper shared by `@xmlens/core` modules (not re-exported publicly).
+ */
+export function parseStartTagNamespaces(
+  rawTag: string,
+  parentNamespaces: ReadonlyMap<string, string>,
+): ParsedTagInfo {
+  let i = 1; // skip '<'
+  const limit = rawTag.endsWith('/>') ? rawTag.length - 2 : rawTag.length - 1;
+
+  const qnameStart = i;
+  while (i < limit && !isXmlWhitespaceChar(rawTag.charAt(i))) {
+    i += 1;
+  }
+  const qname = rawTag.slice(qnameStart, i);
+
+  let ownNamespaces: Map<string, string> | null = null;
+
+  while (i < limit) {
+    while (i < limit && isXmlWhitespaceChar(rawTag.charAt(i))) {
+      i += 1;
+    }
+    if (i >= limit) {
+      break;
+    }
+
+    const nameStart = i;
+    while (i < limit && !isXmlWhitespaceChar(rawTag.charAt(i)) && rawTag.charAt(i) !== '=') {
+      i += 1;
+    }
+    const attrName = rawTag.slice(nameStart, i);
+
+    while (i < limit && isXmlWhitespaceChar(rawTag.charAt(i))) {
+      i += 1;
+    }
+    if (rawTag.charAt(i) !== '=') {
+      continue;
+    }
+    i += 1;
+    while (i < limit && isXmlWhitespaceChar(rawTag.charAt(i))) {
+      i += 1;
+    }
+
+    const quote = rawTag.charAt(i);
+    if (quote !== '"' && quote !== "'") {
+      continue;
+    }
+    i += 1;
+    const valStart = i;
+    while (i < limit && rawTag.charAt(i) !== quote) {
+      i += 1;
+    }
+    const rawAttrValue = rawTag.slice(valStart, i);
+    if (rawTag.charAt(i) === quote) {
+      i += 1;
+    }
+
+    if (attrName === 'xmlns') {
+      ownNamespaces ??= new Map(parentNamespaces);
+      ownNamespaces.set('', decodeBasicXmlAttrValue(rawAttrValue));
+    } else if (attrName.startsWith('xmlns:')) {
+      const prefix = attrName.slice(6);
+      if (prefix.length > 0) {
+        ownNamespaces ??= new Map(parentNamespaces);
+        ownNamespaces.set(prefix, decodeBasicXmlAttrValue(rawAttrValue));
+      }
+    }
+  }
+
+  const effectiveNamespaces: ReadonlyMap<string, string> = ownNamespaces ?? parentNamespaces;
+  const colonIdx = qname.indexOf(':');
+  if (colonIdx < 0) {
+    return {
+      qname,
+      localName: qname,
+      namespaceURI: effectiveNamespaces.get('') ?? '',
+      namespaces: effectiveNamespaces,
+    };
+  }
+
+  const prefix = qname.slice(0, colonIdx);
+  const localName = qname.slice(colonIdx + 1);
+  const namespaceURI =
+    prefix === 'xml' ? XML_NAMESPACE_URI : (effectiveNamespaces.get(prefix) ?? '');
+
+  return {
+    qname,
+    localName,
+    namespaceURI,
+    namespaces: effectiveNamespaces,
+  };
+}

@@ -1,13 +1,19 @@
 import type {
   FormatXmlResult,
+  OutlineOptions,
   WellFormednessOptions,
   WellFormednessResult,
+  XmlOutlineResult,
+  XmlStatsOptions,
+  XmlStatsResult,
   XPathAtOffsetResult,
 } from '@xmlens/core';
 import {
   isWorkerResponse,
   WORKER_PROTOCOL_VERSION,
+  type BuildOutlineRequest,
   type CheckWellFormednessRequest,
+  type ComputeXmlStatsRequest,
   type FormatXmlRequest,
   type FormatXmlWorkerOptions,
   type GetXPathAtOffsetRequest,
@@ -52,6 +58,18 @@ export type WorkerXPathCallResult =
   | { readonly status: 'timeout' }
   | { readonly status: 'error'; readonly message: string };
 
+export type WorkerStatsCallResult =
+  | { readonly status: 'ok'; readonly result: XmlStatsResult }
+  | { readonly status: 'cancelled' }
+  | { readonly status: 'timeout' }
+  | { readonly status: 'error'; readonly message: string };
+
+export type WorkerOutlineCallResult =
+  | { readonly status: 'ok'; readonly result: XmlOutlineResult }
+  | { readonly status: 'cancelled' }
+  | { readonly status: 'timeout' }
+  | { readonly status: 'error'; readonly message: string };
+
 export interface WorkerFormatCallOptions {
   readonly timeoutMs?: number;
 }
@@ -60,11 +78,19 @@ export interface WorkerXPathCallOptions {
   readonly timeoutMs?: number;
 }
 
+export interface WorkerAnalysisCallOptions {
+  readonly timeoutMs?: number;
+}
+
 export interface WellFormednessWorkerClientOptions {
   readonly timeoutMs?: number;
 }
 
 export interface XPathWorkerClientOptions {
+  readonly timeoutMs?: number;
+}
+
+export interface AnalysisWorkerClientOptions {
   readonly timeoutMs?: number;
 }
 
@@ -89,13 +115,31 @@ export interface XPathWorkerClient {
   dispose(): void;
 }
 
+export interface AnalysisWorkerClient {
+  computeStats(
+    xml: string,
+    options?: XmlStatsOptions,
+    callOptions?: WorkerAnalysisCallOptions,
+  ): Promise<WorkerStatsCallResult>;
+  buildOutline(
+    xml: string,
+    options?: OutlineOptions,
+    callOptions?: WorkerAnalysisCallOptions,
+  ): Promise<WorkerOutlineCallResult>;
+  cancel(): void;
+  dispose(): void;
+}
+
 const DEFAULT_TIMEOUT_MS = 5000;
 export const DEFAULT_FORMAT_TIMEOUT_MS = 15_000;
+export const DEFAULT_ANALYSIS_TIMEOUT_MS = 10_000;
 
 interface WorkerResultByType {
   readonly checkWellFormedness: WellFormednessResult;
   readonly formatXml: FormatXmlResult;
   readonly getXPathAtOffset: XPathAtOffsetResult;
+  readonly computeXmlStats: XmlStatsResult;
+  readonly buildOutline: XmlOutlineResult;
 }
 
 type RpcOutcome<TResult> =
@@ -374,6 +418,68 @@ export function createXPathWorkerClient(
           id,
           type: 'getXPathAtOffset',
           payload: { xml, offset },
+        }),
+        callOptions?.timeoutMs,
+      );
+    },
+
+    cancel(): void {
+      runner.cancel();
+    },
+
+    dispose(): void {
+      runner.dispose();
+    },
+  };
+}
+
+/**
+ * Creates a dedicated single-flight RPC client for structural XML stats and outline computation
+ * so background visualization analysis never cancels in-flight well-formedness, format, or cursor XPath requests.
+ */
+export function createAnalysisWorkerClient(
+  spawnWorker: () => WorkerLike,
+  clientOptions?: AnalysisWorkerClientOptions,
+): AnalysisWorkerClient {
+  const runner = createSingleFlightRpcRunner(
+    spawnWorker,
+    clientOptions?.timeoutMs ?? DEFAULT_ANALYSIS_TIMEOUT_MS,
+  );
+
+  return {
+    computeStats(
+      xml: string,
+      options?: XmlStatsOptions,
+      callOptions?: WorkerAnalysisCallOptions,
+    ): Promise<WorkerStatsCallResult> {
+      const payload: { readonly xml: string; readonly options?: XmlStatsOptions } =
+        options !== undefined ? { xml, options } : { xml };
+      return runner.send(
+        'computeXmlStats',
+        (id): ComputeXmlStatsRequest => ({
+          protocolVersion: WORKER_PROTOCOL_VERSION,
+          id,
+          type: 'computeXmlStats',
+          payload,
+        }),
+        callOptions?.timeoutMs,
+      );
+    },
+
+    buildOutline(
+      xml: string,
+      options?: OutlineOptions,
+      callOptions?: WorkerAnalysisCallOptions,
+    ): Promise<WorkerOutlineCallResult> {
+      const payload: { readonly xml: string; readonly options?: OutlineOptions } =
+        options !== undefined ? { xml, options } : { xml };
+      return runner.send(
+        'buildOutline',
+        (id): BuildOutlineRequest => ({
+          protocolVersion: WORKER_PROTOCOL_VERSION,
+          id,
+          type: 'buildOutline',
+          payload,
         }),
         callOptions?.timeoutMs,
       );

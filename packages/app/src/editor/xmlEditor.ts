@@ -4,11 +4,13 @@ import { Compartment, EditorState, type Extension } from '@codemirror/state';
 import { EditorView, placeholder } from '@codemirror/view';
 import type { Diagnostic } from '@xmlens/core';
 import { isFileDataTransfer, pickFirstDroppedFile } from '../decodeXml';
+import type { XmlSnippetDefinition } from '../snippets';
 import {
   clampEditorOffset,
   classifyEditorUpdate,
   createBeforeInputReplaceSpec,
   createFormatTransactionSpec,
+  createSnippetTransactionSpec,
   createXmlEditorAriaAttributes,
   createXmlEditorExtensions,
   evaluateFileDragEvent,
@@ -24,6 +26,8 @@ export interface XmlEditorSelectionOptions {
   readonly scrollIntoView?: boolean;
 }
 
+export type XmlEditorState = EditorState;
+
 /**
  * Thin editor abstraction keeping `packages/app/src/main.ts` decoupled from CodeMirror internals
  * and legacy `<textarea>` DOM APIs.
@@ -31,13 +35,18 @@ export interface XmlEditorSelectionOptions {
 export interface XmlEditor {
   getText(): string;
   setDocument(text: string): void;
+  getState(): EditorState;
+  setState(state: EditorState): void;
+  createEmptyState(initialText?: string): EditorState;
   replaceUndoable(formattedText: string): void;
+  insertSnippetUndoable(snippet: XmlSnippetDefinition): void;
   headOffset(): number;
   setSelection(offset: number, options?: XmlEditorSelectionOptions): void;
   focus(): void;
   isComposing(): boolean;
   setAriaLabel(label: string): void;
   setPlaceholder(text: string): void;
+  setPhrases(phrases: Readonly<Record<string, string>>): void;
   setDiagnostics(
     diagnostics: readonly Diagnostic[],
     formatMessageFn: LocalizedDiagnosticFormatter,
@@ -51,6 +60,7 @@ export interface MountXmlEditorOptions {
   readonly initialText?: string;
   readonly ariaLabel: string;
   readonly placeholderText: string;
+  readonly initialPhrases: Readonly<Record<string, string>>;
   readonly onUpdate: (classification: EditorUpdateClassification) => void;
   readonly onCompositionEnd: () => void;
   readonly onFileDrop: (file: File | null) => void;
@@ -66,9 +76,11 @@ export function mountXmlEditor(options: MountXmlEditorOptions): XmlEditor {
   const shadowRoot = host.shadowRoot ?? host.attachShadow({ mode: 'open' });
   const ariaLabelCompartment = new Compartment();
   const placeholderCompartment = new Compartment();
+  const phrasesCompartment = new Compartment();
 
   let currentAriaLabel = options.ariaLabel;
   let currentPlaceholderText = options.placeholderText;
+  let currentPhrases = options.initialPhrases;
 
   const setDragOverClass = (active: boolean): void => {
     host.classList.toggle('is-drag-over', active);
@@ -153,6 +165,8 @@ export function mountXmlEditor(options: MountXmlEditorOptions): XmlEditor {
         ariaLabelCompartment,
         placeholderText: currentPlaceholderText,
         placeholderCompartment,
+        phrases: currentPhrases,
+        phrasesCompartment,
         extraExtensions,
       }),
     });
@@ -230,8 +244,36 @@ export function mountXmlEditor(options: MountXmlEditorOptions): XmlEditor {
       syncCaretDataset();
     },
 
+    getState(): EditorState {
+      return view.state;
+    },
+
+    setState(state: EditorState): void {
+      view.setState(state);
+      // Sync localized compartments onto restored tab states in case language changed while inactive.
+      view.dispatch({
+        effects: [
+          ariaLabelCompartment.reconfigure(
+            EditorView.contentAttributes.of(createXmlEditorAriaAttributes(currentAriaLabel)),
+          ),
+          placeholderCompartment.reconfigure(placeholder(currentPlaceholderText)),
+          phrasesCompartment.reconfigure(EditorState.phrases.of(currentPhrases)),
+        ],
+      });
+      syncCaretDataset();
+    },
+
+    createEmptyState(initialText = ''): EditorState {
+      return buildState(initialText);
+    },
+
     replaceUndoable(formattedText: string): void {
       view.dispatch(createFormatTransactionSpec(view.state, formattedText));
+    },
+
+    insertSnippetUndoable(snippet: XmlSnippetDefinition): void {
+      view.dispatch(createSnippetTransactionSpec(view.state, snippet));
+      view.focus();
     },
 
     headOffset(): number {
@@ -270,6 +312,13 @@ export function mountXmlEditor(options: MountXmlEditorOptions): XmlEditor {
       currentPlaceholderText = text;
       view.dispatch({
         effects: placeholderCompartment.reconfigure(placeholder(text)),
+      });
+    },
+
+    setPhrases(phrases: Readonly<Record<string, string>>): void {
+      currentPhrases = phrases;
+      view.dispatch({
+        effects: phrasesCompartment.reconfigure(EditorState.phrases.of(phrases)),
       });
     },
 
