@@ -24,9 +24,13 @@ jobs:
         with:
           node-version: '22'
 
-      - name: Resolve isolated spike dependencies
+      - name: Generate isolated spike lockfile
         working-directory: spikes/adr-0015-preact
-        run: npm install --ignore-scripts --no-audit --no-fund
+        run: npm install --package-lock-only --ignore-scripts --no-audit --no-fund
+
+      - name: Install exact resolved spike dependencies
+        working-directory: spikes/adr-0015-preact
+        run: npm ci --ignore-scripts --no-audit --no-fund
 
       - name: Install browser binaries
         working-directory: spikes/adr-0015-preact
