@@ -1,12 +1,14 @@
-import './shared.css';
+import sharedCssUrl from './shared.css?url';
 
 const host = document.querySelector<HTMLElement>('#app');
 if (!host) throw new Error('Missing app host');
 
 const shadow = host.attachShadow({ mode: 'open' });
-const style = document.createElement('style');
-style.textContent = ':host { display:block }';
-shadow.append(style);
+const stylesheet = document.createElement('link');
+stylesheet.rel = 'stylesheet';
+stylesheet.href = sharedCssUrl;
+const shell = document.createElement('section');
+shell.className = 'app-shell';
 
 let selected = 0;
 const labels = ['document', 'catalog', 'entry'];
@@ -17,7 +19,7 @@ tree.setAttribute('aria-label', 'XML outline');
 const status = document.createElement('p');
 status.setAttribute('aria-live', 'polite');
 const button = document.createElement('button');
-button.textContent = 'Increment signal-like state';
+button.textContent = 'Increment signal state';
 button.addEventListener('click', () => {
   selected = (selected + 1) % labels.length;
   update();
@@ -50,5 +52,6 @@ function update() {
   status.textContent = `Selected: ${labels[selected]}`;
 }
 
-shadow.append(tree, button, status);
+shell.append(tree, button, status);
+shadow.append(stylesheet, shell);
 update();
