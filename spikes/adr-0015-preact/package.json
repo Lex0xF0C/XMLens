@@ -5,7 +5,10 @@
   "scripts": {
     "build:plain": "vite build --config vite.plain.config.ts",
     "build:preact": "vite build --config vite.preact.config.ts",
-    "measure": "node measure.mjs"
+    "measure": "node measure.mjs",
+    "preview:all": "node preview.mjs",
+    "test:e2e": "npm run build:plain && npm run build:preact && playwright test --config playwright.config.ts",
+    "measure:json": "node measure.mjs"
   },
   "dependencies": {
     "@preact/signals": "2.11.4",
