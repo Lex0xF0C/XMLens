@@ -41,7 +41,7 @@ jobs:
 
       - name: Run browser compatibility and CSP tests
         working-directory: spikes/adr-0015-preact
-        run: npm run test:e2e
+        run: npx playwright test --config playwright.config.ts
 
       - name: Upload measurement and test evidence
         if: always()
