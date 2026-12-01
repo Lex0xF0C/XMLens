@@ -1,10 +1,15 @@
 import { signal } from '@preact/signals';
 import { render } from 'preact';
-import './shared.css';
+import sharedCssUrl from './shared.css?url';
 
 const host = document.querySelector<HTMLElement>('#app');
 if (!host) throw new Error('Missing app host');
 const shadow = host.attachShadow({ mode: 'open' });
+const stylesheet = document.createElement('link');
+stylesheet.rel = 'stylesheet';
+stylesheet.href = sharedCssUrl;
+shadow.append(stylesheet);
+
 const state = signal(0);
 const labels = ['document', 'catalog', 'entry'];
 
@@ -15,7 +20,7 @@ function Tree() {
   };
 
   return (
-    <section>
+    <section class="app-shell">
       <div class="tree" role="tree" aria-label="XML outline">
         {labels.map((label, index) => (
           <div
