@@ -22,6 +22,7 @@ async function collect(directory, result = []) {
   return result;
 }
 
+const results = [];
 for (const variant of ['plain', 'preact']) {
   const files = await collect('dist/' + variant);
   const total = files.reduce(
@@ -46,5 +47,6 @@ for (const variant of ['plain', 'preact']) {
       ];
     }),
   );
-  stdout.write(JSON.stringify({ variant, files, byType, total }, null, 2) + '\n');
+  results.push({ variant, files, byType, total });
 }
+stdout.write(JSON.stringify(results, null, 2) + '\n');
