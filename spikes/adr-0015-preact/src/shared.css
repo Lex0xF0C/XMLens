@@ -1,15 +1,13 @@
-:root {
+:host {
+  display: block;
   color-scheme: light dark;
   font: 14px system-ui, sans-serif;
 }
 
-body {
-  margin: 0;
-  padding: 1rem;
-}
-
-#app {
+.app-shell {
+  box-sizing: border-box;
   max-width: 42rem;
+  padding: 1rem;
 }
 
 .tree {
