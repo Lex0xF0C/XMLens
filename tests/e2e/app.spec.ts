@@ -274,6 +274,10 @@ for (const locale of LOCALES) {
       const beforeTabText = await readEditorText(page);
       await editorContent.click();
       await page.keyboard.press('Tab');
+      await expect(page.locator('#side-tab-diagnostics')).toBeFocused();
+      expect(await readEditorText(page)).toBe(beforeTabText);
+
+      await page.keyboard.press('Tab');
       await expect(firstDiagBtn).toBeFocused();
       expect(await readEditorText(page)).toBe(beforeTabText);
 

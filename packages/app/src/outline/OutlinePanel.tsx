@@ -1,23 +1,24 @@
-import {
-  formatMessage,
-  type LocaleCode,
-  type MessageCatalog,
-  type OutlineNode,
-} from '@xmlens/core';
+import { formatMessage, type LocaleCode, type MessageCatalog } from '@xmlens/core';
 import type { JSX } from 'preact';
 import { useEffect, useRef } from 'preact/hooks';
 import type { ValidationMessageKey } from '../validationView';
 import type { OutlineStore } from './outlineStore';
-import {
-  getOutlineNodesList,
-  type OutlineTreeNodeMeta,
-  type TabOutlineState,
-} from './outlineTreeModel';
+import { getOutlineNodesList, type TabOutlineState } from './outlineTreeModel';
 
 export interface OutlinePanelProps {
   readonly store: OutlineStore;
   readonly catalogs: Readonly<Record<LocaleCode, MessageCatalog>>;
   readonly onSelectOffset: (offset: number) => void;
+}
+
+const MAX_OUTLINE_INDENT_DEPTH = 12;
+
+function getOutlineDepthClass(level: number): string {
+  const safeLevel = Math.max(1, level);
+  if (safeLevel > MAX_OUTLINE_INDENT_DEPTH) {
+    return 'outline-depth-deep';
+  }
+  return `outline-depth-${safeLevel}`;
 }
 
 function getStatusMessage(
@@ -50,7 +51,7 @@ export function OutlinePanel({ store, catalogs, onSelectOffset }: OutlinePanelPr
   const locale = store.locale.value;
   const activeSideTab = store.activeSideTab.value;
   const entry = store.activeEntry.value;
-  const metaList = store.activeTreeMeta.value;
+  const visibleRows = store.activeVisibleRows.value;
   const state = entry.outlineState;
   const nodes = getOutlineNodesList(state);
   const treeRef = useRef<HTMLUListElement | null>(null);
@@ -138,7 +139,12 @@ export function OutlinePanel({ store, catalogs, onSelectOffset }: OutlinePanelPr
     );
   }
 
-  const rovingTargetId = entry.focusedNodeId ?? entry.selectedNodeId ?? nodes[0]?.id ?? null;
+  const candidateFocusId =
+    entry.focusedNodeId ?? entry.selectedNodeId ?? visibleRows[0]?.node.id ?? null;
+  const rovingTargetId =
+    candidateFocusId !== null && visibleRows.some((row) => row.node.id === candidateFocusId)
+      ? candidateFocusId
+      : (visibleRows[0]?.node.id ?? null);
 
   const handleItemKeyDown = (event: KeyboardEvent): void => {
     const result = store.handleTreeKeyDown(event.key);
@@ -168,64 +174,6 @@ export function OutlinePanel({ store, catalogs, onSelectOffset }: OutlinePanelPr
     }
   };
 
-  const renderTreeNode = (nodeId: number): JSX.Element | null => {
-    const node: OutlineNode | undefined = nodes[nodeId];
-    const meta: OutlineTreeNodeMeta | undefined = metaList[nodeId];
-    if (!node || !meta) {
-      return null;
-    }
-    const hasChildren = meta.childIds.length > 0;
-    const isExpanded = hasChildren && entry.expandedIds.has(node.id);
-    const isSelected = entry.selectedNodeId === node.id;
-    const isFocused = rovingTargetId === node.id;
-    const labelId = `outline-label-${node.id}`;
-
-    return (
-      <li
-        key={node.id}
-        id={`outline-node-${node.id}`}
-        class="outline-item"
-        role="treeitem"
-        data-node-id={String(node.id)}
-        data-start-offset={String(node.startOffset)}
-        aria-labelledby={labelId}
-        aria-level={node.depth}
-        aria-setsize={meta.setSize}
-        aria-posinset={meta.posInSet}
-        aria-selected={isSelected ? 'true' : 'false'}
-        tabIndex={isFocused ? 0 : -1}
-        {...(hasChildren ? { 'aria-expanded': isExpanded ? 'true' : 'false' } : {})}
-        onKeyDown={handleItemKeyDown}
-        onClick={(event) => handleItemClick(event, node.id)}
-      >
-        <div
-          class={`outline-row${isSelected ? ' is-selected' : ''}`}
-          {...(node.namespaceURI ? { title: node.namespaceURI } : {})}
-        >
-          <span
-            class={`outline-toggle${
-              hasChildren ? (isExpanded ? ' is-expanded' : ' is-collapsed') : ' is-leaf'
-            }`}
-            aria-hidden="true"
-            {...(hasChildren ? { 'data-outline-toggle': String(node.id) } : {})}
-          >
-            {hasChildren ? <span class="outline-caret" /> : null}
-          </span>
-          <span id={labelId} class="outline-qname">
-            {node.qname}
-          </span>
-        </div>
-        {hasChildren && isExpanded ? (
-          <ul class="outline-group" role="group">
-            {meta.childIds.map((childId) => renderTreeNode(childId))}
-          </ul>
-        ) : null}
-      </li>
-    );
-  };
-
-  const rootIds = nodes.filter((node) => node.parentId === null).map((node) => node.id);
-
   return (
     <div class="outline-container">
       {state.kind === 'truncated' ? (
@@ -234,7 +182,50 @@ export function OutlinePanel({ store, catalogs, onSelectOffset }: OutlinePanelPr
         </div>
       ) : null}
       <ul ref={treeRef} class="outline-tree" role="tree" aria-label={t('outline.treeLabel')}>
-        {rootIds.map((rootId) => renderTreeNode(rootId))}
+        {visibleRows.map((row) => {
+          const { node, level, setSize, posInSet, hasChildren, isExpanded } = row;
+          const isSelected = entry.selectedNodeId === node.id;
+          const isFocused = rovingTargetId === node.id;
+          const labelId = `outline-label-${node.id}`;
+
+          return (
+            <li
+              key={node.id}
+              id={`outline-node-${node.id}`}
+              class={`outline-item ${getOutlineDepthClass(level)}`}
+              role="treeitem"
+              data-node-id={String(node.id)}
+              data-start-offset={String(node.startOffset)}
+              aria-labelledby={labelId}
+              aria-level={level}
+              aria-setsize={setSize}
+              aria-posinset={posInSet}
+              aria-selected={isSelected ? 'true' : 'false'}
+              tabIndex={isFocused ? 0 : -1}
+              {...(hasChildren ? { 'aria-expanded': isExpanded ? 'true' : 'false' } : {})}
+              onKeyDown={handleItemKeyDown}
+              onClick={(event) => handleItemClick(event, node.id)}
+            >
+              <div
+                class={`outline-row${isSelected ? ' is-selected' : ''}`}
+                {...(node.namespaceURI ? { title: node.namespaceURI } : {})}
+              >
+                <span
+                  class={`outline-toggle${
+                    hasChildren ? (isExpanded ? ' is-expanded' : ' is-collapsed') : ' is-leaf'
+                  }`}
+                  aria-hidden="true"
+                  {...(hasChildren ? { 'data-outline-toggle': String(node.id) } : {})}
+                >
+                  {hasChildren ? <span class="outline-caret" /> : null}
+                </span>
+                <span id={labelId} class="outline-qname">
+                  {node.qname}
+                </span>
+              </div>
+            </li>
+          );
+        })}
       </ul>
     </div>
   );

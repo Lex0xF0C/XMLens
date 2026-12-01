@@ -57,9 +57,10 @@ for (const locale of LOCALES) {
       const tree = outlinePanel.getByRole('tree', { name: t(locale, 'outline.treeLabel') });
       await expect(tree).toBeVisible();
 
-      // Root <akomaNtoso> expanded, <act> collapsed initially
-      const treeItems = tree.getByRole('treeitem');
+      // Root <akomaNtoso> expanded, <act> collapsed initially (flat WAI-ARIA tree)
+      const treeItems = tree.locator(':scope > [role="treeitem"]');
       await expect(treeItems).toHaveCount(2);
+      await expect(tree.locator('[role="group"]')).toHaveCount(0);
 
       const rootItem = tree.locator('[data-node-id="0"]');
       const actItem = tree.locator('[data-node-id="1"]');
@@ -81,6 +82,11 @@ for (const locale of LOCALES) {
       await page.keyboard.press('ArrowRight');
       await expect(actItem).toHaveAttribute('aria-expanded', 'true');
       await expect(treeItems).toHaveCount(4);
+      await expect(tree.locator('[role="group"]')).toHaveCount(0);
+
+      if (browserName !== 'firefox') {
+        await expectNoAxeViolations(page, `${locale}:outline-expanded`);
+      }
 
       await page.keyboard.press('ArrowRight');
       const metaItem = tree.locator('[data-node-id="2"]');

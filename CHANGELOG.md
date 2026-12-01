@@ -7,6 +7,21 @@ This changelog separates **development changelog versions** (`DEV-NNNN`, monoton
 
 (none)
 
+## [DEV-0031] - 2026-12-01
+
+- **Sync:** direct
+- **Refs:** package-lock.json, packages/app/src/outline/OutlinePanel.tsx, packages/app/src/styles.css, tests/e2e/app.spec.ts, tests/e2e/outline.spec.ts, docs/adr/0015-ui-framework.md, docs/feature-matrix.md, CHANGELOG.md
+
+### Fixed
+
+- **CI `audit` job (`cross-spawn` `GHSA-ghv9-86vm-4v8m`):** `npm ls cross-spawn` confirmed the vulnerable `cross-spawn@7.0.6` entry came solely through devDependency `eslint@10.15.0`. Ran `npm audit fix`, updating only `package-lock.json` (`cross-spawn` `7.0.6` -> `7.1.2`, `MIT`), leaving `package.json` and `packages/*/package.json` untouched; `npm audit --audit-level=high` now reports `0` vulnerabilities and `npm run license:check` / `npm run notices:check` / `npm run plugins:guard` pass.
+- **Tab focus-exit assertion (`tests/e2e/app.spec.ts:277`):** `DEV-0030` inserted `#side-tablist` (`#side-tab-diagnostics` with `tabindex="0"`, `#side-tab-outline` with `tabindex="-1"`) before `#diagnostics-tabpanel`, so the first `Tab` out of `#cm-host .cm-content` focuses `#side-tab-diagnostics` and the second `Tab` focuses `.diag-list .diag-item-btn` (verified `Shift+Tab` still focuses `#new-tab-button`, and no other E2E test was affected). Updated the test to assert both `Tab` stops cleanly without weakening assertions or modifying the `DEV-0026` Firefox × `axe` skips (`unverified` pending CI `e2e` re-run).
+- **Outline ARIA tree `axe` `wcag22aa` `label-content-name-mismatch` (`packages/app/src/outline/OutlinePanel.tsx`, `packages/app/src/styles.css`, `tests/e2e/outline.spec.ts`):** Nested `<ul role="group">` inside expanded `<li role="treeitem" aria-labelledby="outline-label-...">` caused `axe-core`'s `label-content-name-mismatch` check to include descendant `treeitem` text in the parent `<li>`'s visible text while its accessible name contained only the parent QName (`tests/e2e/outline.spec.ts:72` across Chromium/WebKit `en`/`ja`). Refactored `OutlinePanel.tsx` to render `store.activeVisibleRows.value` as a flat WAI-ARIA `role="tree"` of direct `role="treeitem"` siblings (`aria-level`, `aria-setsize`, `aria-posinset`, `aria-expanded`, `aria-selected`, roving `tabindex`) with pure external CSS `.outline-depth-1`..`.outline-depth-12` and `.outline-depth-deep` indentation classes (zero inline `style` attributes or CSS custom properties under strict `style-src 'self'` CSP, zero `axe` rule exclusions), removed unused `.outline-group` styles, and strengthened `outline.spec.ts` to assert direct `> [role="treeitem"]` children, zero `[role="group"]`, and an expanded-node `axe` check (`unverified` pending CI `e2e` re-run).
+
+### Changed
+
+- Updated `docs/adr/0015-ui-framework.md` (measured `DEV-0031` build: `194,160` B code/markup gzip vs. `179,780` B `DEV-0027` baseline = `+14,380` B; flat ARIA tree note and `DEV-0030`/`DEV-0031` CI `e2e` `unverified` status) and `docs/feature-matrix.md` §5 (`Synchronized tree view + XPath breadcrumb`).
+
 ## [DEV-0030] - 2026-12-01
 
 - **Sync:** direct

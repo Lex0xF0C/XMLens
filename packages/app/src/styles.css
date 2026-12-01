@@ -391,15 +391,10 @@ select {
   color: var(--warning-text);
 }
 
-.outline-tree,
-.outline-group {
+.outline-tree {
   list-style: none;
   margin: 0;
   padding: 0;
-}
-
-.outline-group {
-  padding-left: 14px;
 }
 
 .outline-item {
@@ -424,6 +419,58 @@ select {
   border: 1px solid transparent;
   border-radius: 2px;
   cursor: pointer;
+}
+
+.outline-depth-1 > .outline-row {
+  padding-left: 2px;
+}
+
+.outline-depth-2 > .outline-row {
+  padding-left: 16px;
+}
+
+.outline-depth-3 > .outline-row {
+  padding-left: 30px;
+}
+
+.outline-depth-4 > .outline-row {
+  padding-left: 44px;
+}
+
+.outline-depth-5 > .outline-row {
+  padding-left: 58px;
+}
+
+.outline-depth-6 > .outline-row {
+  padding-left: 72px;
+}
+
+.outline-depth-7 > .outline-row {
+  padding-left: 86px;
+}
+
+.outline-depth-8 > .outline-row {
+  padding-left: 100px;
+}
+
+.outline-depth-9 > .outline-row {
+  padding-left: 114px;
+}
+
+.outline-depth-10 > .outline-row {
+  padding-left: 128px;
+}
+
+.outline-depth-11 > .outline-row {
+  padding-left: 142px;
+}
+
+.outline-depth-12 > .outline-row {
+  padding-left: 156px;
+}
+
+.outline-depth-deep > .outline-row {
+  padding-left: 170px;
 }
 
 .outline-row:hover {
