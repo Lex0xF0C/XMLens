@@ -5,6 +5,15 @@ This changelog separates **development changelog versions** (`DEV-NNNN`, monoton
 
 ## [Pending]
 
+### Fixed
+
+- Fixed the ADR-0015 spike harness so its shared stylesheet is loaded inside each ShadowRoot without inline styles, and aligned both harnesses under the production CSP.
+
+### Added
+
+- Added isolated Chromium, Firefox, and WebKit compatibility checks for ShadowRoot styling, tree keyboard interaction, live status, and CSP violations; CI now archives machine-readable gzip measurements and browser-test evidence.
+
+
 ### Added
 
 - Added an isolated ADR-0015 bundle spike under `spikes/adr-0015-preact/` comparing equivalent Plain DOM and Preact + Signals ARIA-tree harnesses in production Vite builds, including ShadowRoot interaction checks and raw/gzip size reporting; no application dependencies or UI were changed.
