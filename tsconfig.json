@@ -11,10 +11,13 @@
     "resolveJsonModule": true,
     "isolatedModules": true,
     "skipLibCheck": true,
-    "lib": ["ES2022", "DOM", "DOM.Iterable"]
+    "lib": ["ES2022", "DOM", "DOM.Iterable"],
+    "jsx": "react-jsx",
+    "jsxImportSource": "preact"
   },
   "include": [
     "packages/**/*.ts",
+    "packages/**/*.tsx",
     "spikes/**/*.ts",
     "tests/e2e/**/*.ts",
     "vite.config.ts",

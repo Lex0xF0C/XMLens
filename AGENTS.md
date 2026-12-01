@@ -151,6 +151,7 @@ Keep `packages/core` and planned `packages/project` free of DOM and browser glob
 - Bundle-size discipline: lazy-load large modules (validation WASM, graph layout, optional engines). Check the size impact of every dependency.
 - Store project file contents as raw bytes (`Uint8Array`) in `ProjectFileSystem`, decoding at the editor/engine boundary so declared XML encodings remain intact (`ADR-0008`).
 - Keep `ResourceResolver.locate()` synchronous and pure (against preloaded catalogs, returning canonical URIs and trace) and `load()` / `ResourceBundle` building asynchronous (`ADR-0009`). Workers receive immutable `ResourceBundle` snapshots over RPC and never touch storage.
+- Keep `packages/project` (`ES2022`), `packages/core`, `packages/workers`, `packages/viz` layout/SVG math, `packages/app/src/tabsModel.ts`, and `packages/app/src/editor/` (`ShadowRoot` CodeMirror wrapper) framework-agnostic; `preact` + `@preact/signals` (`ADR-0015`) is restricted to M2+ panels inside `packages/app`.
 - Planned `packages/project` must compile DOM-free (`lib: ["ES2022"]` + ESLint `no-restricted-globals`, including `indexedDB`) and use a self-written RFC 3986 §5 URI resolver.
 
 ## 6. Testing requirements

@@ -154,5 +154,17 @@
   "cm.unfold": "unfold",
   "cm.foldLine": "Fold line",
   "cm.unfoldLine": "Unfold line",
-  "cm.selectionDeleted": "Selection deleted"
+  "cm.selectionDeleted": "Selection deleted",
+  "sideTabs.label": "Inspector views",
+  "sideTabs.diagnostics": "Diagnostics",
+  "sideTabs.outline": "Outline",
+  "outline.treeLabel": "Document outline",
+  "outline.empty": "No XML elements to display. Open a file or enter XML to see the outline.",
+  "outline.notWellFormed": "Outline is unavailable while the XML is not well-formed. Check Diagnostics for details.",
+  "outline.tooLarge": "Outline is unavailable because input exceeds the {limitMb} MB size limit.",
+  "outline.timeout": "Outline generation timed out in the worker.",
+  "outline.error": "Could not generate outline: {detail}",
+  "outline.errorGeneric": "Could not generate outline for this document.",
+  "outline.truncated": "Partially shown: displaying the first {shown} elements (node limit reached).",
+  "outline.loading": "Building outline..."
 }

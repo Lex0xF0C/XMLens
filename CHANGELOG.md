@@ -7,6 +7,40 @@ This changelog separates **development changelog versions** (`DEV-NNNN`, monoton
 
 (none)
 
+## [DEV-0030] - 2026-12-01
+
+- **Sync:** direct
+- **Refs:** ADR-0015, package.json, package-lock.json, packages/app/package.json, tsconfig.json, THIRD_PARTY_NOTICES.md, packages/app/public/THIRD_PARTY_NOTICES.md, locales/en.json, locales/ja.json, packages/app/src/outline/outlineTreeModel.ts, packages/app/src/outline/outlineStore.ts, packages/app/src/outline/OutlinePanel.tsx, packages/app/src/outline/outlineTreeModel.test.ts, packages/app/src/styles.css, packages/app/src/main.ts, tests/e2e/outline.spec.ts, docs/adr/0015-ui-framework.md, docs/feature-matrix.md, AGENTS.md, CHANGELOG.md
+
+### Added
+
+- **Preact + `@preact/signals` adoption (`ADR-0015` Accepted):** Added exact pinned `preact@11.2.0`, `@preact/signals@2.11.4`, and `@preact/signals-core@1.14.5` (all `MIT`, verified via `npm view`, `npm run license:check`, and `npm run notices:check`) to `packages/app/package.json` and configured root `tsconfig.json` (`"jsx": "react-jsx"`, `"jsxImportSource": "preact"`) using Vite 7 native TSX compilation with zero new Vite plugins, keeping `packages/core`, `packages/workers`, `packages/app/src/tabsModel.ts`, and `packages/app/src/editor/` (`ShadowRoot` CodeMirror wrapper) framework-agnostic.
+- **M2 Synchronized Outline / Tree View (`packages/app/src/outline/`):**
+  - Added DOM-free `outlineTreeModel.ts` and `@preact/signals` store `outlineStore.ts` managing per-tab outline states (`empty`, `not-well-formed`, `ok`, `truncated`, `too-large`, `timeout`, `error`), `OUTLINE_DEBOUNCE_MS = 100`, epoch + sent-text stale-response discard, O(N) iterative tree metadata, stack-safe `5,000+`-depth flattening, caret synchronization (`findOutlineNodeAtOffset`, preserving `lastActivatedJump` and never stealing focus/expansion while `treeHasFocus`), and WAI-ARIA tree keyboard navigation.
+  - Added Preact TSX component `OutlinePanel.tsx` implementing WAI-ARIA `role="tree"` / `role="treeitem"` / `role="group"` (`aria-labelledby`, `aria-level`, `aria-setsize`, `aria-posinset`, `aria-expanded`, `aria-selected`, roving `tabindex`), keyboard navigation (`ArrowDown`/`ArrowUp`/`ArrowRight`/`ArrowLeft`/`Home`/`End`/`Enter`), click-to-jump (`editor.setSelection`), explicit `truncated` banner, namespace tooltip (`title`), and flat Light/Dark/High-contrast CSS styling (`packages/app/src/styles.css`) with zero inline `style` attributes or `dangerouslySetInnerHTML`.
+  - Wired side-panel `role="tablist"` (`#side-tab-diagnostics` active by default to preserve existing diagnostics pane behavior, plus `#side-tab-outline`) and `@xmlens/workers` `createAnalysisWorkerClient().buildOutline()` (invoked only when well-formed, honoring `isComposing` and tab-switch lifecycle) into `packages/app/src/main.ts`.
+  - Added 12 localized keys (`sideTabs.*`, `outline.*`) in `locales/en.json` and `locales/ja.json` (`needs-ja-review` noted for new Japanese translations).
+  - Added unit tests (`packages/app/src/outline/outlineTreeModel.test.ts`, 7 tests covering model + `@preact/signals` reactivity) and Playwright E2E spec `tests/e2e/outline.spec.ts` (`en`/`ja`, Chromium/Firefox/WebKit, with `expectNoAxeViolations` gated on `browserName !== 'firefox'` per `DEV-0026`; **`unverified`** pending CI `e2e` run).
+
+### Changed
+
+- Updated `docs/adr/0015-ui-framework.md` to `Accepted (2026-12-01)` with verified `npm run build` gzip measurements (`194,078` B code/markup total gzip vs. `179,780` B `DEV-0027` baseline = `+14,298` B / `+14,012` B main JS gzip; `experiment/adr-0015-gzip-measurement` remains `unverified`), adoption scope, alternatives, and consequences.
+- Updated `docs/feature-matrix.md` §5 (`Synchronized tree view + XPath breadcrumb` and `Outline & structure statistics`) and `AGENTS.md` §5 (UI framework boundary), explicitly keeping `tests/e2e/outline.spec.ts`, Chromium/WebKit `wcag22aa` `axe` on the Outline panel, screen-reader ARIA tree readout, real-IME composition behavior, and large-document performance without virtual scroll marked `unverified`.
+- Regenerated `THIRD_PARTY_NOTICES.md` and `packages/app/public/THIRD_PARTY_NOTICES.md` (`22` runtime packages).
+
+### Security
+
+- Verified production build (`dist/index.html` strict CSP with zero `<style>`, `unsafe-inline`, `unsafe-eval`, `nonce-`, or `ws:` directives via `scripts/csp-build.test.mjs` and `npm run build` artifact check) and third-party notices/license checks (`npm run license:check`, `npm run plugins:guard`, `npm run aistudio:check`).
+
+## [DEV-0029] - 2026-11-30
+
+- **Sync:** direct
+- **Refs:** docs/feature-matrix.md, docs/adr/0005-codemirror-and-csp.md, CHANGELOG.md
+
+### Changed
+
+- Updated `docs/feature-matrix.md` (§1 and §2) and `docs/adr/0005-codemirror-and-csp.md` (header `Status`/`Date` and §3) to record the post-`DEV-0028` GitHub Actions `npm run test:e2e` run (`81 tests / 77 passed / 4 skipped / 0 failed`, `workers: 1`): Chromium and WebKit passed `app.spec.ts` Test 1 (`en`/`ja`, including `about-dialog`, `save-dialog`, and `malformed-search` `wcag22aa` `axe` checks with `0` violations) and Tests 2–10 (`Firefox` passed Tests 3–10) plus `tests/e2e/replace-selection.spec.ts` `S1`–`S7` across all 3 engines, while the `4` skipped tests remain the maintainer-approved `DEV-0026` Firefox × `axe` skips (`root cause unverified`) and manual-only checks (real IME, screen reader, macOS/Safari hardware) remain `unverified`.
+
 ## [DEV-0028] - 2026-11-30
 
 - **Sync:** direct
