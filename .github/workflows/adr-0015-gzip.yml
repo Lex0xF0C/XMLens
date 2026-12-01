@@ -24,18 +24,34 @@ jobs:
         with:
           node-version: '22'
 
-      - name: Install isolated spike dependencies
+      - name: Resolve isolated spike dependencies
         working-directory: spikes/adr-0015-preact
-        run: npm install --package-lock=false --ignore-scripts --no-audit --no-fund
+        run: npm install --ignore-scripts --no-audit --no-fund
 
-      - name: Build equivalent Plain DOM harness
+      - name: Install browser binaries
         working-directory: spikes/adr-0015-preact
-        run: npm run build:plain
+        run: npx playwright install --with-deps chromium firefox webkit
 
-      - name: Build Preact + Signals harness
+      - name: Build and measure both harnesses
         working-directory: spikes/adr-0015-preact
-        run: npm run build:preact
+        run: |
+          npm run build:plain
+          npm run build:preact
+          npm run measure | tee measurement.json
 
-      - name: Report raw and gzip sizes
+      - name: Run browser compatibility and CSP tests
         working-directory: spikes/adr-0015-preact
-        run: npm run measure
+        run: npm run test:e2e
+
+      - name: Upload measurement and test evidence
+        if: always()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: adr-0015-measurement-${{ github.run_id }}
+          path: |
+            spikes/adr-0015-preact/measurement.json
+            spikes/adr-0015-preact/package-lock.json
+            spikes/adr-0015-preact/playwright-report/
+            spikes/adr-0015-preact/test-results/
+          if-no-files-found: warn
+          retention-days: 30
