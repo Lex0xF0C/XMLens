@@ -2,20 +2,19 @@ import { expect, test } from '@playwright/test';
 
 for (const variant of ['plain', 'preact']) {
   test(`${variant}: ShadowRoot styles, keyboard, state, and CSP`, async ({ page }) => {
-    const violations: string[] = [];
+    const consoleErrors: string[] = [];
     page.on('console', (message) => {
-      if (message.type() === 'error') violations.push(message.text());
+      if (message.type() === 'error') consoleErrors.push(message.text());
     });
     await page.addInitScript(() => {
       window.addEventListener('securitypolicyviolation', (event) => {
-        (window as Window & { __cspViolations?: string[] }).__cspViolations ??= [];
-        (window as Window & { __cspViolations?: string[] }).__cspViolations?.push(
-          `${event.violatedDirective}: ${event.blockedURI}`,
-        );
+        const target = window as Window & { __cspViolations?: string[] };
+        target.__cspViolations ??= [];
+        target.__cspViolations.push(`${event.violatedDirective}: ${event.blockedURI}`);
       });
     });
 
-    await page.goto(`/${variant}/`);
+    await page.goto(`/${variant}/index.${variant}.html`);
     const host = page.locator('#app');
     const tree = host.locator('[role="tree"]');
     const items = tree.locator('[role="treeitem"]');
@@ -37,6 +36,6 @@ for (const variant of ['plain', 'preact']) {
       () => (window as Window & { __cspViolations?: string[] }).__cspViolations ?? [],
     );
     expect(cspViolations).toEqual([]);
-    expect(violations).toEqual([]);
+    expect(consoleErrors).toEqual([]);
   });
 }
