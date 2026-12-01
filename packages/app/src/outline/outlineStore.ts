@@ -20,7 +20,7 @@ import {
   type VisibleOutlineRow,
 } from './outlineTreeModel';
 
-export type SideInspectorTab = 'diagnostics' | 'outline';
+export type SideInspectorTab = 'diagnostics' | 'outline' | 'stats';
 
 export interface OutlineStoreOptions {
   readonly initialTabId?: string;

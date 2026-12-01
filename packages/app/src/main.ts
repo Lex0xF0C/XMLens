@@ -47,6 +47,9 @@ import {
   triggerBlobDownload,
 } from './saveXml';
 import { BASIC_XML_SNIPPETS, findSnippetById, type BasicSnippetId } from './snippets';
+import { shouldDiscardAsyncStatsResult, STATS_DEBOUNCE_MS } from './stats/statsModel';
+import { StatsPanel } from './stats/StatsPanel';
+import { createStatsStore } from './stats/statsStore';
 import './styles.css';
 import {
   activateTab,
@@ -168,9 +171,12 @@ function mountApp(): void {
   let tabsManager: TabsManagerState<XmlEditorState> = createInitialTabsManager<XmlEditorState>();
   const pendingRecheckTabIds = new Set<string>();
   const pendingOutlineTabIds = new Set<string>();
+  const pendingStatsTabIds = new Set<string>();
+  const staleStatsTabIds = new Set<string>();
   let debounceTimer: ReturnType<typeof setTimeout> | null = null;
   let xpathDebounceTimer: ReturnType<typeof setTimeout> | null = null;
   let outlineDebounceTimer: ReturnType<typeof setTimeout> | null = null;
+  let statsDebounceTimer: ReturnType<typeof setTimeout> | null = null;
 
   let activeSaveLegacyEncoding: string | undefined;
   let activeSaveDeclCheck: XmlDeclarationSaveCheck | null = null;
@@ -187,7 +193,12 @@ function mountApp(): void {
   const workerClient = createWellFormednessWorkerClient(spawnXmlWorker);
   const xpathWorkerClient = createXPathWorkerClient(spawnXmlWorker);
   const analysisWorkerClient = createAnalysisWorkerClient(spawnXmlWorker);
+  const statsWorkerClient = createAnalysisWorkerClient(spawnXmlWorker);
   const outlineStore = createOutlineStore({
+    initialTabId: tabsManager.activeTabId,
+    initialLocale: locale,
+  });
+  const statsStore = createStatsStore({
     initialTabId: tabsManager.activeTabId,
     initialLocale: locale,
   });
@@ -480,7 +491,18 @@ function mountApp(): void {
       'aria-controls': 'outline-tabpanel',
     },
   });
-  sideTabList.append(diagSideTabBtn, outlineSideTabBtn);
+  const statsSideTabBtn = createEl('button', {
+    className: 'tab-btn',
+    attrs: {
+      id: 'side-tab-stats',
+      type: 'button',
+      role: 'tab',
+      'aria-selected': 'false',
+      tabindex: '-1',
+      'aria-controls': 'stats-tabpanel',
+    },
+  });
+  sideTabList.append(diagSideTabBtn, outlineSideTabBtn, statsSideTabBtn);
   sideTabBar.appendChild(sideTabList);
   diagnosticsPane.appendChild(sideTabBar);
 
@@ -509,7 +531,17 @@ function mountApp(): void {
   });
   outlineBody.hidden = true;
 
-  diagnosticsPane.append(diagnosticsBody, outlineBody);
+  const statsBody = createEl('div', {
+    className: 'stats-body',
+    attrs: {
+      id: 'stats-tabpanel',
+      role: 'tabpanel',
+      'aria-labelledby': 'side-tab-stats',
+    },
+  });
+  statsBody.hidden = true;
+
+  diagnosticsPane.append(diagnosticsBody, outlineBody, statsBody);
 
   workspace.append(editorPane, diagnosticsPane);
   workbench.appendChild(workspace);
@@ -758,6 +790,13 @@ function mountApp(): void {
     if (outlineDebounceTimer !== null) {
       clearTimeout(outlineDebounceTimer);
       outlineDebounceTimer = null;
+    }
+  };
+
+  const clearStatsDebounce = (): void => {
+    if (statsDebounceTimer !== null) {
+      clearTimeout(statsDebounceTimer);
+      statsDebounceTimer = null;
     }
   };
 
@@ -1069,7 +1108,9 @@ function mountApp(): void {
     sideTabList.setAttribute('aria-label', t('sideTabs.label'));
     diagSideTabBtn.textContent = t('sideTabs.diagnostics');
     outlineSideTabBtn.textContent = t('sideTabs.outline');
+    statsSideTabBtn.textContent = t('sideTabs.stats');
     outlineStore.setLocale(locale);
+    statsStore.setLocale(locale);
 
     statusBar.setAttribute('aria-label', t('statusBar.label'));
     statusLangField.textContent = t('statusBar.language');
@@ -1272,6 +1313,98 @@ function mountApp(): void {
     }, delayMs);
   }
 
+  const runStatsBuildForTab = async (tabId: string, xmlText: string): Promise<void> => {
+    const targetTab = findTabById(tabsManager, tabId);
+    if (!targetTab || tabId !== tabsManager.activeTabId) {
+      return;
+    }
+    if (outlineStore.activeSideTab.value !== 'stats') {
+      staleStatsTabIds.add(tabId);
+      return;
+    }
+    if (editor?.isComposing()) {
+      pendingStatsTabIds.add(tabId);
+      return;
+    }
+    if (
+      targetTab.validationStatus.kind !== 'checked' ||
+      !targetTab.validationStatus.result.wellFormed
+    ) {
+      staleStatsTabIds.delete(tabId);
+      statsStore.applyValidationStatus(tabId, targetTab.validationStatus);
+      return;
+    }
+
+    const requestEpoch = statsStore.beginRequest(tabId);
+    const outcome = await statsWorkerClient.computeStats(xmlText);
+    const latestTab = findTabById(tabsManager, tabId);
+    if (
+      !latestTab ||
+      latestTab.id !== tabsManager.activeTabId ||
+      outcome.status === 'cancelled' ||
+      shouldDiscardAsyncStatsResult({
+        requestEpoch,
+        currentEpoch: statsStore.getEntry(tabId).statsEpoch,
+        sentText: xmlText,
+        currentText: editor?.getText() ?? '',
+        isComposing: editor?.isComposing() ?? false,
+      }) ||
+      latestTab.validationStatus.kind !== 'checked' ||
+      !latestTab.validationStatus.result.wellFormed
+    ) {
+      statsStore.finishCancelledOrDiscarded(tabId);
+      if (editor?.isComposing()) {
+        pendingStatsTabIds.add(tabId);
+      }
+      return;
+    }
+
+    staleStatsTabIds.delete(tabId);
+    statsStore.applyWorkerOutcome(tabId, outcome);
+  };
+
+  function scheduleStatsBuildForTab(
+    tabId: string,
+    xmlText: string,
+    delayMs: number = STATS_DEBOUNCE_MS,
+  ): void {
+    clearStatsDebounce();
+    statsWorkerClient.cancel();
+    if (tabId !== tabsManager.activeTabId || outlineStore.activeSideTab.value !== 'stats') {
+      staleStatsTabIds.add(tabId);
+      return;
+    }
+    if (editor?.isComposing()) {
+      pendingStatsTabIds.add(tabId);
+      return;
+    }
+    const targetTab = findTabById(tabsManager, tabId);
+    if (
+      !targetTab ||
+      targetTab.validationStatus.kind !== 'checked' ||
+      !targetTab.validationStatus.result.wellFormed
+    ) {
+      return;
+    }
+    pendingStatsTabIds.delete(tabId);
+    if (delayMs <= 0) {
+      void runStatsBuildForTab(tabId, xmlText);
+      return;
+    }
+    statsDebounceTimer = setTimeout(() => {
+      statsDebounceTimer = null;
+      if (tabId !== tabsManager.activeTabId || outlineStore.activeSideTab.value !== 'stats') {
+        staleStatsTabIds.add(tabId);
+        return;
+      }
+      if (editor?.isComposing()) {
+        pendingStatsTabIds.add(tabId);
+        return;
+      }
+      void runStatsBuildForTab(tabId, editor?.getText() ?? '');
+    }, delayMs);
+  }
+
   const runWorkerCheckForTab = async (
     tabId: string,
     xmlText: string,
@@ -1290,14 +1423,19 @@ function mountApp(): void {
     if (!trimmed) {
       workerClient.cancel();
       clearOutlineDebounce();
+      clearStatsDebounce();
       analysisWorkerClient.cancel();
+      statsWorkerClient.cancel();
       pendingOutlineTabIds.delete(tabId);
+      pendingStatsTabIds.delete(tabId);
+      staleStatsTabIds.delete(tabId);
       tabsManager = updateTab(tabsManager, tabId, (tab) => ({
         ...tab,
         isProcessing: false,
         validationStatus: { kind: 'empty' },
       }));
       outlineStore.applyValidationStatus(tabId, { kind: 'empty' });
+      statsStore.applyValidationStatus(tabId, { kind: 'empty' });
       if (tabId === tabsManager.activeTabId) {
         updateStatusViews();
       }
@@ -1307,14 +1445,19 @@ function mountApp(): void {
     if (utf8ByteLength(xmlText) > MAX_PREVIEW_BYTES) {
       workerClient.cancel();
       clearOutlineDebounce();
+      clearStatsDebounce();
       analysisWorkerClient.cancel();
+      statsWorkerClient.cancel();
       pendingOutlineTabIds.delete(tabId);
+      pendingStatsTabIds.delete(tabId);
+      staleStatsTabIds.delete(tabId);
       tabsManager = updateTab(tabsManager, tabId, (tab) => ({
         ...tab,
         isProcessing: false,
         validationStatus: { kind: 'too-large', limitMb: 1 },
       }));
       outlineStore.applyValidationStatus(tabId, { kind: 'too-large', limitMb: 1 });
+      statsStore.applyValidationStatus(tabId, { kind: 'too-large', limitMb: 1 });
       if (tabId === tabsManager.activeTabId) {
         updateStatusViews();
       }
@@ -1361,11 +1504,23 @@ function mountApp(): void {
 
     if (nextValidationStatus.kind === 'checked' && nextValidationStatus.result.wellFormed) {
       scheduleOutlineBuildForTab(tabId, xmlText, OUTLINE_DEBOUNCE_MS);
+      if (outlineStore.activeSideTab.value === 'stats' && tabId === tabsManager.activeTabId) {
+        scheduleStatsBuildForTab(tabId, xmlText, STATS_DEBOUNCE_MS);
+      } else {
+        clearStatsDebounce();
+        statsWorkerClient.cancel();
+        staleStatsTabIds.add(tabId);
+      }
     } else {
       clearOutlineDebounce();
+      clearStatsDebounce();
       analysisWorkerClient.cancel();
+      statsWorkerClient.cancel();
       pendingOutlineTabIds.delete(tabId);
+      pendingStatsTabIds.delete(tabId);
+      staleStatsTabIds.delete(tabId);
       outlineStore.applyValidationStatus(tabId, nextValidationStatus);
+      statsStore.applyValidationStatus(tabId, nextValidationStatus);
     }
   };
 
@@ -1380,8 +1535,12 @@ function mountApp(): void {
     if (!decoded.ok) {
       workerClient.cancel();
       clearOutlineDebounce();
+      clearStatsDebounce();
       analysisWorkerClient.cancel();
+      statsWorkerClient.cancel();
       pendingOutlineTabIds.delete(tabId);
+      pendingStatsTabIds.delete(tabId);
+      staleStatsTabIds.delete(tabId);
       const emptyState = editor?.createEmptyState('') ?? null;
       const decodeErrorStatus: ValidationStatus = {
         kind: 'decode-error',
@@ -1402,6 +1561,7 @@ function mountApp(): void {
         validationStatus: decodeErrorStatus,
       }));
       outlineStore.applyValidationStatus(tabId, decodeErrorStatus);
+      statsStore.applyValidationStatus(tabId, decodeErrorStatus);
       if (tabId === tabsManager.activeTabId && emptyState) {
         editor?.setState(emptyState);
       }
@@ -1419,8 +1579,12 @@ function mountApp(): void {
     if (utf8ByteLength(normalizedEditor.text) > MAX_PREVIEW_BYTES) {
       workerClient.cancel();
       clearOutlineDebounce();
+      clearStatsDebounce();
       analysisWorkerClient.cancel();
+      statsWorkerClient.cancel();
       pendingOutlineTabIds.delete(tabId);
+      pendingStatsTabIds.delete(tabId);
+      staleStatsTabIds.delete(tabId);
       const emptyState = editor?.createEmptyState('') ?? null;
       tabsManager = updateTab(tabsManager, tabId, (tab) => ({
         ...tab,
@@ -1435,6 +1599,7 @@ function mountApp(): void {
         validationStatus: { kind: 'too-large', limitMb: 1 },
       }));
       outlineStore.applyValidationStatus(tabId, { kind: 'too-large', limitMb: 1 });
+      statsStore.applyValidationStatus(tabId, { kind: 'too-large', limitMb: 1 });
       if (tabId === tabsManager.activeTabId && emptyState) {
         editor?.setState(emptyState);
       }
@@ -1463,8 +1628,13 @@ function mountApp(): void {
     }
     clearXPathStatusForTab(tabId);
     clearOutlineDebounce();
+    clearStatsDebounce();
     analysisWorkerClient.cancel();
+    statsWorkerClient.cancel();
+    pendingStatsTabIds.delete(tabId);
+    staleStatsTabIds.add(tabId);
     outlineStore.applyValidationStatus(tabId, { kind: 'empty' }, { resetExpanded: true });
+    statsStore.applyValidationStatus(tabId, { kind: 'empty' });
     if (tabId === tabsManager.activeTabId) {
       renderTabBar();
     }
@@ -1495,15 +1665,24 @@ function mountApp(): void {
       clearOutlineDebounce();
       pendingOutlineTabIds.add(tabId);
     }
+    if (statsDebounceTimer !== null) {
+      clearStatsDebounce();
+      staleStatsTabIds.add(tabId);
+    }
     clearXPathDebounce();
     workerClient.cancel();
     xpathWorkerClient.cancel();
     analysisWorkerClient.cancel();
+    statsWorkerClient.cancel();
 
     if (outlineStore.getEntry(tabId).isLoading) {
       pendingOutlineTabIds.add(tabId);
     }
+    if (statsStore.getEntry(tabId).isLoading) {
+      staleStatsTabIds.add(tabId);
+    }
     outlineStore.invalidateTab(tabId);
+    statsStore.invalidateTab(tabId);
 
     const tab = findTabById(tabsManager, tabId);
     if (tab && tab.isProcessing) {
@@ -1532,6 +1711,7 @@ function mountApp(): void {
 
     tabsManager = activateTab(tabsManager, targetTabId);
     outlineStore.setActiveDocTab(targetTabId);
+    statsStore.setActiveDocTab(targetTabId);
     let nextTab = getActiveTab(tabsManager);
     if (nextTab.editorState === null && editor) {
       const emptyState = editor.createEmptyState('');
@@ -1550,6 +1730,7 @@ function mountApp(): void {
 
     if (pendingRecheckTabIds.delete(nextTab.id)) {
       pendingOutlineTabIds.delete(nextTab.id);
+      pendingStatsTabIds.delete(nextTab.id);
       const text = editor?.getText() ?? '';
       if (nextTab.loadedFileBytes !== null && !nextTab.documentEditState.isModifiedSinceLoad) {
         void runWorkerCheckForTab(nextTab.id, text, {
@@ -1575,6 +1756,16 @@ function mountApp(): void {
       } else {
         outlineStore.syncFromCaretOffset(nextTab.id, editor?.headOffset() ?? 0);
       }
+      if (outlineStore.activeSideTab.value === 'stats') {
+        const statsKind = statsStore.getEntry(nextTab.id).statsState.kind;
+        if (
+          pendingStatsTabIds.delete(nextTab.id) ||
+          staleStatsTabIds.has(nextTab.id) ||
+          (statsKind !== 'ok' && statsKind !== 'truncated')
+        ) {
+          scheduleStatsBuildForTab(nextTab.id, editor?.getText() ?? '', 0);
+        }
+      }
     }
   }
 
@@ -1585,6 +1776,7 @@ function mountApp(): void {
     const created = createNewTab(tabsManager);
     tabsManager = created.manager;
     outlineStore.setActiveDocTab(created.tab.id);
+    statsStore.setActiveDocTab(created.tab.id);
     if (editor) {
       const emptyState = editor.createEmptyState('');
       tabsManager = updateTab(tabsManager, created.tab.id, (tab) => ({
@@ -1607,17 +1799,23 @@ function mountApp(): void {
       clearDebounce();
       clearXPathDebounce();
       clearOutlineDebounce();
+      clearStatsDebounce();
       workerClient.cancel();
       xpathWorkerClient.cancel();
       analysisWorkerClient.cancel();
+      statsWorkerClient.cancel();
     }
     pendingRecheckTabIds.delete(targetTabId);
     pendingOutlineTabIds.delete(targetTabId);
+    pendingStatsTabIds.delete(targetTabId);
+    staleStatsTabIds.delete(targetTabId);
 
     tabsManager = closeTab(tabsManager, targetTabId);
     outlineStore.removeTab(targetTabId);
+    statsStore.removeTab(targetTabId);
     let nextActive = getActiveTab(tabsManager);
     outlineStore.setActiveDocTab(nextActive.id);
+    statsStore.setActiveDocTab(nextActive.id);
     if (wasActive) {
       if (nextActive.editorState === null && editor) {
         const emptyState = editor.createEmptyState('');
@@ -1637,6 +1835,7 @@ function mountApp(): void {
 
     if (wasActive && pendingRecheckTabIds.delete(nextActive.id)) {
       pendingOutlineTabIds.delete(nextActive.id);
+      pendingStatsTabIds.delete(nextActive.id);
       void runWorkerCheckForTab(nextActive.id, editor?.getText() ?? '');
     } else if (
       wasActive &&
@@ -1651,6 +1850,16 @@ function mountApp(): void {
         scheduleOutlineBuildForTab(nextActive.id, editor?.getText() ?? '', 0);
       } else {
         outlineStore.syncFromCaretOffset(nextActive.id, editor?.headOffset() ?? 0);
+      }
+      if (outlineStore.activeSideTab.value === 'stats') {
+        const statsKind = statsStore.getEntry(nextActive.id).statsState.kind;
+        if (
+          pendingStatsTabIds.delete(nextActive.id) ||
+          staleStatsTabIds.has(nextActive.id) ||
+          (statsKind !== 'ok' && statsKind !== 'truncated')
+        ) {
+          scheduleStatsBuildForTab(nextActive.id, editor?.getText() ?? '', 0);
+        }
       }
     }
   };
@@ -1691,6 +1900,7 @@ function mountApp(): void {
     if (targetTabId !== prevActiveId) {
       suspendPendingTimersForTab(prevActiveId);
       outlineStore.setActiveDocTab(targetTabId);
+      statsStore.setActiveDocTab(targetTabId);
       if (editor) {
         const emptyState = editor.createEmptyState('');
         tabsManager = updateTab(tabsManager, targetTabId, (tab) => ({
@@ -1702,7 +1912,9 @@ function mountApp(): void {
     } else {
       clearDebounce();
       clearOutlineDebounce();
+      clearStatsDebounce();
       analysisWorkerClient.cancel();
+      statsWorkerClient.cancel();
     }
 
     let fileEpoch = 0;
@@ -1723,9 +1935,13 @@ function mountApp(): void {
       if (targetTabId === tabsManager.activeTabId) {
         workerClient.cancel();
         clearOutlineDebounce();
+        clearStatsDebounce();
         analysisWorkerClient.cancel();
+        statsWorkerClient.cancel();
       }
       pendingOutlineTabIds.delete(targetTabId);
+      pendingStatsTabIds.delete(targetTabId);
+      staleStatsTabIds.delete(targetTabId);
       const emptyState = editor?.createEmptyState('') ?? null;
       tabsManager = updateTab(tabsManager, targetTabId, (tab) => ({
         ...tab,
@@ -1740,6 +1956,7 @@ function mountApp(): void {
         validationStatus: { kind: 'too-large', limitMb: 1 },
       }));
       outlineStore.applyValidationStatus(targetTabId, { kind: 'too-large', limitMb: 1 });
+      statsStore.applyValidationStatus(targetTabId, { kind: 'too-large', limitMb: 1 });
       if (targetTabId === tabsManager.activeTabId && emptyState) {
         editor?.setState(emptyState);
       }
@@ -1755,9 +1972,13 @@ function mountApp(): void {
       if (targetTabId === tabsManager.activeTabId) {
         workerClient.cancel();
         clearOutlineDebounce();
+        clearStatsDebounce();
         analysisWorkerClient.cancel();
+        statsWorkerClient.cancel();
       }
       pendingOutlineTabIds.delete(targetTabId);
+      pendingStatsTabIds.delete(targetTabId);
+      staleStatsTabIds.delete(targetTabId);
       const emptyState = editor?.createEmptyState('') ?? null;
       tabsManager = updateTab(tabsManager, targetTabId, (tab) => ({
         ...tab,
@@ -1772,6 +1993,10 @@ function mountApp(): void {
         validationStatus: { kind: 'read-error', detail: outcome.detail },
       }));
       outlineStore.applyValidationStatus(targetTabId, {
+        kind: 'read-error',
+        detail: outcome.detail,
+      });
+      statsStore.applyValidationStatus(targetTabId, {
         kind: 'read-error',
         detail: outcome.detail,
       });
@@ -1812,8 +2037,12 @@ function mountApp(): void {
         const beforeModified = getCurrentTab().documentEditState.isModifiedSinceLoad;
 
         clearOutlineDebounce();
+        clearStatsDebounce();
         analysisWorkerClient.cancel();
+        statsWorkerClient.cancel();
         outlineStore.invalidateTab(activeId);
+        statsStore.invalidateTab(activeId);
+        staleStatsTabIds.add(activeId);
 
         tabsManager = updateTab(tabsManager, activeId, (tab) => ({
           ...tab,
@@ -1872,6 +2101,14 @@ function mountApp(): void {
       } else {
         outlineStore.syncFromCaretOffset(activeId, editor?.headOffset() ?? 0);
       }
+      if (
+        outlineStore.activeSideTab.value === 'stats' &&
+        activeTab.validationStatus.kind === 'checked' &&
+        activeTab.validationStatus.result.wellFormed &&
+        pendingStatsTabIds.delete(activeId)
+      ) {
+        scheduleStatsBuildForTab(activeId, editor?.getText() ?? '', 0);
+      }
     },
     onFileDrop(droppedFile) {
       if (droppedFile) {
@@ -1883,21 +2120,36 @@ function mountApp(): void {
   // Snapshot initial blank EditorState onto untitled:1 so every tab owns a state object.
   saveActiveEditorSnapshot();
 
+  const sideTabsOrder: readonly SideInspectorTab[] = ['diagnostics', 'outline', 'stats'];
+  const sideTabButtons: Readonly<Record<SideInspectorTab, HTMLButtonElement>> = {
+    diagnostics: diagSideTabBtn,
+    outline: outlineSideTabBtn,
+    stats: statsSideTabBtn,
+  };
+
   const switchSideTab = (nextTab: SideInspectorTab): void => {
     outlineStore.setActiveSideTab(nextTab);
     const isDiag = nextTab === 'diagnostics';
+    const isOutline = nextTab === 'outline';
+    const isStats = nextTab === 'stats';
+
     diagSideTabBtn.classList.toggle('is-active', isDiag);
     diagSideTabBtn.setAttribute('aria-selected', isDiag ? 'true' : 'false');
     diagSideTabBtn.tabIndex = isDiag ? 0 : -1;
 
-    outlineSideTabBtn.classList.toggle('is-active', !isDiag);
-    outlineSideTabBtn.setAttribute('aria-selected', isDiag ? 'false' : 'true');
-    outlineSideTabBtn.tabIndex = isDiag ? -1 : 0;
+    outlineSideTabBtn.classList.toggle('is-active', isOutline);
+    outlineSideTabBtn.setAttribute('aria-selected', isOutline ? 'true' : 'false');
+    outlineSideTabBtn.tabIndex = isOutline ? 0 : -1;
+
+    statsSideTabBtn.classList.toggle('is-active', isStats);
+    statsSideTabBtn.setAttribute('aria-selected', isStats ? 'true' : 'false');
+    statsSideTabBtn.tabIndex = isStats ? 0 : -1;
 
     diagnosticsBody.hidden = !isDiag;
-    outlineBody.hidden = isDiag;
+    outlineBody.hidden = !isOutline;
+    statsBody.hidden = !isStats;
 
-    if (!isDiag) {
+    if (isOutline) {
       const activeTab = getCurrentTab();
       if (
         activeTab.validationStatus.kind === 'checked' &&
@@ -1911,6 +2163,27 @@ function mountApp(): void {
           outlineStore.syncFromCaretOffset(activeTab.id, editor?.headOffset() ?? 0);
         }
       }
+    } else if (isStats) {
+      const activeTab = getCurrentTab();
+      if (
+        activeTab.validationStatus.kind === 'checked' &&
+        activeTab.validationStatus.result.wellFormed &&
+        !statsStore.getEntry(activeTab.id).isLoading
+      ) {
+        const statsKind = statsStore.getEntry(activeTab.id).statsState.kind;
+        if (
+          pendingStatsTabIds.delete(activeTab.id) ||
+          staleStatsTabIds.has(activeTab.id) ||
+          (statsKind !== 'ok' && statsKind !== 'truncated')
+        ) {
+          scheduleStatsBuildForTab(activeTab.id, editor?.getText() ?? '', 0);
+        }
+      } else if (
+        activeTab.validationStatus.kind !== 'checked' ||
+        !activeTab.validationStatus.result.wellFormed
+      ) {
+        statsStore.applyValidationStatus(activeTab.id, activeTab.validationStatus);
+      }
     }
   };
 
@@ -1922,6 +2195,10 @@ function mountApp(): void {
     switchSideTab('outline');
   });
 
+  statsSideTabBtn.addEventListener('click', () => {
+    switchSideTab('stats');
+  });
+
   sideTabList.addEventListener('keydown', (event) => {
     if (
       event.key === 'ArrowLeft' ||
@@ -1930,16 +2207,19 @@ function mountApp(): void {
       event.key === 'End'
     ) {
       event.preventDefault();
+      const currentIndex = sideTabsOrder.indexOf(outlineStore.activeSideTab.value);
+      const safeIndex = currentIndex >= 0 ? currentIndex : 0;
       const nextTab: SideInspectorTab =
         event.key === 'Home'
           ? 'diagnostics'
           : event.key === 'End'
-            ? 'outline'
-            : outlineStore.activeSideTab.value === 'diagnostics'
-              ? 'outline'
-              : 'diagnostics';
+            ? 'stats'
+            : event.key === 'ArrowRight'
+              ? (sideTabsOrder[(safeIndex + 1) % sideTabsOrder.length] ?? 'diagnostics')
+              : (sideTabsOrder[(safeIndex - 1 + sideTabsOrder.length) % sideTabsOrder.length] ??
+                'diagnostics');
       switchSideTab(nextTab);
-      (nextTab === 'diagnostics' ? diagSideTabBtn : outlineSideTabBtn).focus();
+      sideTabButtons[nextTab].focus();
     }
   });
 
@@ -1958,15 +2238,33 @@ function mountApp(): void {
     outlineBody,
   );
 
+  render(
+    h(StatsPanel, {
+      store: statsStore,
+      catalogs: CATALOGS,
+      onSelectOffset: (offset: number) => {
+        editor?.setSelection(offset, {
+          focus: true,
+          scrollIntoView: true,
+        });
+        scheduleXPathLookupForTab(tabsManager.activeTabId, 0);
+      },
+    }),
+    statsBody,
+  );
+
   window.addEventListener('pagehide', () => {
     clearDebounce();
     clearXPathDebounce();
     clearOutlineDebounce();
+    clearStatsDebounce();
     editor?.dispose();
     workerClient.dispose();
     xpathWorkerClient.dispose();
     analysisWorkerClient.dispose();
+    statsWorkerClient.dispose();
     render(null, outlineBody);
+    render(null, statsBody);
   });
 
   tabList.addEventListener('keydown', (event) => {
@@ -2118,8 +2416,12 @@ function mountApp(): void {
     }
     clearDebounce();
     clearOutlineDebounce();
+    clearStatsDebounce();
     analysisWorkerClient.cancel();
+    statsWorkerClient.cancel();
+    pendingStatsTabIds.delete(tabsManager.activeTabId);
     const activeId = tabsManager.activeTabId;
+    staleStatsTabIds.add(activeId);
     const sampleXml = t('preview.sampleXml');
     const freshState = editor?.createEmptyState(sampleXml) ?? null;
 
@@ -2135,6 +2437,7 @@ function mountApp(): void {
       }),
     }));
     outlineStore.applyValidationStatus(activeId, { kind: 'empty' }, { resetExpanded: true });
+    statsStore.applyValidationStatus(activeId, { kind: 'empty' });
     if (freshState) {
       editor?.setState(freshState);
     }
@@ -2160,7 +2463,11 @@ function mountApp(): void {
     if (utf8ByteLength(sentText) > MAX_PREVIEW_BYTES) {
       workerClient.cancel();
       clearOutlineDebounce();
+      clearStatsDebounce();
       analysisWorkerClient.cancel();
+      statsWorkerClient.cancel();
+      pendingStatsTabIds.delete(targetTabId);
+      staleStatsTabIds.delete(targetTabId);
       tabsManager = updateTab(tabsManager, targetTabId, (tab) => ({
         ...tab,
         checkEpoch: tab.checkEpoch + 1,
@@ -2168,6 +2475,7 @@ function mountApp(): void {
         validationStatus: { kind: 'too-large', limitMb: 1 },
       }));
       outlineStore.applyValidationStatus(targetTabId, { kind: 'too-large', limitMb: 1 });
+      statsStore.applyValidationStatus(targetTabId, { kind: 'too-large', limitMb: 1 });
       clearXPathStatusForTab(targetTabId);
       updateStatusViews();
       return;
@@ -2228,6 +2536,8 @@ function mountApp(): void {
         validationStatus: errStatus,
       }));
       outlineStore.applyValidationStatus(targetTabId, errStatus);
+      statsStore.applyValidationStatus(targetTabId, errStatus);
+      staleStatsTabIds.delete(targetTabId);
       updateStatusViews();
       return;
     }
@@ -2249,6 +2559,8 @@ function mountApp(): void {
         validationStatus: timeoutStatus,
       }));
       outlineStore.applyValidationStatus(targetTabId, timeoutStatus);
+      statsStore.applyValidationStatus(targetTabId, timeoutStatus);
+      staleStatsTabIds.delete(targetTabId);
       updateStatusViews();
       return;
     }
@@ -2266,6 +2578,8 @@ function mountApp(): void {
         validationStatus: errorStatus,
       }));
       outlineStore.applyValidationStatus(targetTabId, errorStatus);
+      statsStore.applyValidationStatus(targetTabId, errorStatus);
+      staleStatsTabIds.delete(targetTabId);
       updateStatusViews();
       return;
     }
@@ -2305,6 +2619,8 @@ function mountApp(): void {
         validationStatus: nextStatus,
       }));
       outlineStore.applyValidationStatus(targetTabId, nextStatus);
+      statsStore.applyValidationStatus(targetTabId, nextStatus);
+      staleStatsTabIds.delete(targetTabId);
       updateStatusViews();
       return;
     }

@@ -7,6 +7,24 @@ This changelog separates **development changelog versions** (`DEV-NNNN`, monoton
 
 (none)
 
+## [DEV-0032] - 2026-12-01
+
+- **Sync:** direct
+- **Refs:** packages/app/src/outline/outlineStore.ts, packages/app/src/stats/statsModel.ts, packages/app/src/stats/statsStore.ts, packages/app/src/stats/StatsPanel.tsx, packages/app/src/stats/statsModel.test.ts, packages/app/src/main.ts, packages/app/src/styles.css, locales/en.json, locales/ja.json, tests/e2e/stats.spec.ts, docs/feature-matrix.md, docs/adr/0015-ui-framework.md, CHANGELOG.md
+
+### Added
+
+- **M2 Structural Statistics Panel (`packages/app/src/stats/`):**
+  - Added DOM-free `statsModel.ts` and `@preact/signals` store `statsStore.ts` managing per-tab statistics state (`empty`, `not-well-formed`, `ok`, `truncated`, `too-large`, `timeout`, `error`), `STATS_DEBOUNCE_MS = 100`, `STATS_TABLE_DEFAULT_LIMIT = 20`, epoch + sent-text stale-response discard, worker/validation outcome mapping, and top-20 row slicing without touching `packages/core` or `packages/workers` public APIs.
+  - Added Preact TSX component `StatsPanel.tsx` behind the 3rd side-inspector tab (`#side-tab-stats` / `#stats-tabpanel`): 8-metric `<dl>` document summary (`elementCount`, `attributeCount`, `maxDepth`, text/non-whitespace/CDATA/comment/PI counts), 5 accessible `<table>` views with `<caption>`, `<thead>`, and `<th scope="col">` (element frequency, attribute frequency, depth histogram, namespace inventory, UTF-16 byte size hot-spots), `Intl.NumberFormat` formatting, per-table top-20 cap with expand/collapse toggle (`aria-expanded` / `aria-controls`), explicit `truncated` banner (`role="status"`), hotspot button + row click jumping the editor caret to `startOffset`, and flat Light/Dark/High-contrast CSS styling (`packages/app/src/styles.css`) with zero inline `style` attributes or CSS custom properties.
+  - Wired a dedicated lazy second `createAnalysisWorkerClient(spawnXmlWorker)` instance (`statsWorkerClient`) in `packages/app/src/main.ts` alongside 3-tab roving keyboard navigation (`#side-tab-diagnostics` default, `#side-tab-outline`, `#side-tab-stats`; `ArrowLeft`/`ArrowRight`/`Home`/`End`), computing statistics only when `#side-tab-stats` is active or opened with stale state while preventing mutual worker termination with Outline (`isComposing`, tab-switch, close, and `pagehide` lifecycle wired).
+  - Added `sideTabs.stats` and 38 `stats.*` localization keys in `locales/en.json` and `locales/ja.json` (`needs-ja-review` noted for newly added Japanese statistics terminology).
+  - Added unit tests (`packages/app/src/stats/statsModel.test.ts`, `5` tests) and Playwright E2E spec `tests/e2e/stats.spec.ts` (`en`/`ja`, Chromium/Firefox/WebKit, with `expectNoAxeViolations` gated on `browserName !== 'firefox'` per `DEV-0026`; **`unverified`** pending CI `e2e`).
+
+### Changed
+
+- Updated `docs/feature-matrix.md` (§1, §2, §5) and `docs/adr/0015-ui-framework.md` to record all green jobs in `DEV-0031` CI run `46617363490` (Outline flat WAI-ARIA tree + Chromium/WebKit `wcag22aa` `axe`, `app.spec.ts` `#side-tab-diagnostics` -> `.diag-item-btn` Tab order, and `audit` job `cross-spawn@7.1.2`), record the M2 Structural Statistics Panel implementation and `DEV-0032` bundle impact (`199,017` B code/markup gzip9 = `+19,237` B over `DEV-0027` / `+4,857` B over `DEV-0031`, `~12.7%` of §7's `1.5 MB` budget), and explicitly keep `tests/e2e/stats.spec.ts` (incl. Chromium/WebKit `axe`), Firefox × `axe` (`DEV-0026` skip), screen-reader readout, real-device IME, and `5 MB`-document outline rendering performance without virtual scroll marked `unverified`.
+
 ## [DEV-0031] - 2026-12-01
 
 - **Sync:** direct

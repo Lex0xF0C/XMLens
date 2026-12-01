@@ -31,20 +31,20 @@ Adopt **Option 1 — Preact (`11.2.0`) + `@preact/signals` (`2.11.4`)** (`@preac
 | `svelte` (not selected)        | `5.59.2` | `MIT`   | `3,116,202` B       | `2026-11-25`               | `15` (transitive chain `unverified`)                         |
 | `@sveltejs/vite-plugin-svelte` | `7.3.2`  | `MIT`   | `144,379` B         | `2026-11-23`               | `3` (`obug`, `vitefu`, `deepmerge`; `unverified`)            |
 
-### Production Build Comparison (`DEV-0027` Baseline vs. Preact + Outline on `main`)
+### Production Build Comparison (`DEV-0027` Baseline vs. Preact + Outline + Stats on `main`)
 
-Measured via `npm run build` (`vite v7.3.8`) and Node `zlib.gzipSync(..., { level: 9 })` after `DEV-0031`:
+Measured via `npm run build` (`vite v7.3.8`) and Node `zlib.gzipSync(..., { level: 9 })` after `DEV-0032` (preceded by `DEV-0031` at `615,706` B raw / `194,160` B gzip9):
 
-| Artifact                              | `DEV-0027` Baseline Raw / Gzip9 | Accepted Preact + Outline Raw / Gzip9 | Vite Reported Size (`main`)         | Gzip9 Delta     |
-| ------------------------------------- | ------------------------------- | ------------------------------------- | ----------------------------------- | --------------- |
-| `dist/index.html`                     | `900` B / `441` B               | `900` B / `441` B                     | `0.90 kB` (`0.44 kB` gzip)          | `0` B           |
-| `dist/assets/index-*.css`             | `9,541` B / `2,492` B           | `11,880` B / `2,868` B                | `11.88 kB` (`2.87 kB` gzip)         | `+376` B        |
-| `dist/assets/index-*.js`              | `505,072` B / `161,230` B       | `547,716` B / `175,234` B             | `547.72 kB` (`175.63 kB` Vite gzip) | `+14,004` B     |
-| `dist/assets/xmlWorker-*.js`          | `55,210` B / `15,617` B         | `55,210` B / `15,617` B               | `55.21 kB`                          | `0` B           |
-| **Code/markup total (excl. notices)** | **`570,723` B / `179,780` B**   | **`615,706` B / `194,160` B**         | —                                   | **`+14,380` B** |
-| `dist/THIRD_PARTY_NOTICES.md`         | `26,831` B / `2,034` B          | `30,870` B / `2,226` B                | —                                   | `+192` B        |
+| Artifact                              | `DEV-0027` Baseline Raw / Gzip9 | Accepted Preact + Outline + Stats Raw / Gzip9 | Vite Reported Size (`main`)         | Gzip9 Delta vs. `DEV-0027` |
+| ------------------------------------- | ------------------------------- | --------------------------------------------- | ----------------------------------- | -------------------------- |
+| `dist/index.html`                     | `900` B / `441` B               | `900` B / `438` B                             | `0.90 kB` (`0.44 kB` gzip)          | `-3` B                     |
+| `dist/assets/index-*.css`             | `9,541` B / `2,492` B           | `14,302` B / `3,271` B                        | `14.30 kB` (`3.27 kB` gzip)         | `+779` B                   |
+| `dist/assets/index-*.js`              | `505,072` B / `161,230` B       | `580,577` B / `179,691` B                     | `580.58 kB` (`180.15 kB` Vite gzip) | `+18,461` B                |
+| `dist/assets/xmlWorker-*.js`          | `55,210` B / `15,617` B         | `55,210` B / `15,617` B                       | `55.21 kB`                          | `0` B                      |
+| **Code/markup total (excl. notices)** | **`570,723` B / `179,780` B**   | **`650,989` B / `199,017` B**                 | —                                   | **`+19,237` B**            |
+| `dist/THIRD_PARTY_NOTICES.md`         | `26,831` B / `2,034` B          | `30,870` B / `2,226` B                        | —                                   | `+192` B                   |
 
-- Total code/markup gzipped size (`194,160` B) represents **`~12.3%`** of §7's `1.5 MB` (`1,572,864` B) budget, leaving `~1.31 MB` (`~1.38 MB` excl. notices) headroom for M2+ views and WASM validators.
+- Total code/markup gzipped size (`199,017` B; `+4,857` B gzip9 over `DEV-0031`'s `194,160` B) represents **`~12.7%`** of §7's `1.5 MB` (`1,572,864` B) budget, leaving `~1.31 MB` (`~1.37 MB` excl. notices) headroom for remaining M2+ views and WASM validators.
 - `npm run license:check` (`204` installed packages, `MIT`, `4` pre-existing approved exceptions unchanged), `npm run notices:check` (`22` runtime packages), `scripts/csp-build.test.mjs`, and direct inspection of `dist/index.html` (no `<style>`, `unsafe-inline`, `unsafe-eval`, `nonce-`, or `ws:`) all pass.
 - Measurements from `experiment/adr-0015-gzip-measurement` remain **`unverified`**.
 
@@ -55,7 +55,8 @@ Measured via `npm run build` (`vite v7.3.8`) and Node `zlib.gzipSync(..., { leve
 
 ## Consequences
 
-- **Positive:** Declarative TSX + fine-grained `@preact/signals` reactivity in `packages/app/src/outline/` with small bundle impact (`+14,380` B code/markup gzip including the full Outline panel), zero extra build plugins, strict CSP preservation (`styles.css` classes only), and untouched framework-free `packages/core` / `packages/workers` / `xmlEditor.ts`.
+- **Positive:** Declarative TSX + fine-grained `@preact/signals` reactivity across `packages/app/src/outline/` and `packages/app/src/stats/` with small cumulative bundle impact (`+19,237` B code/markup gzip9 over `DEV-0027` baseline for both Preact + Outline + Statistics panels), zero extra build plugins, strict CSP preservation (`styles.css` classes only), and untouched framework-free `packages/core` / `packages/workers` / `xmlEditor.ts`.
 - **Limitations / Unverified Items:**
   - The initial M2 Outline panel renders all visible expanded tree rows (`activeVisibleRows` as a flat WAI-ARIA `role="tree"` of direct `role="treeitem"` siblings without nested `role="group"`, `.outline-depth-1`..`12` / `.outline-depth-deep` capped CSS classes) without virtual scrolling; performance on very large documents (`5 MB` / `> 2,000` expanded nodes) requires virtualized rendering later in M2 (`IMPLEMENTATION_PLAN.md` §3.4 & §7).
-  - Following `DEV-0030`, CI `e2e` failed on `tests/e2e/outline.spec.ts:72` (`axe` `wcag22aa` serious `label-content-name-mismatch` caused by nested `role="group"` text inside expanded `<li role="treeitem">` elements) and `tests/e2e/app.spec.ts:277` (Tab focus order expecting `.diag-item-btn` directly instead of stepping through `#side-tab-diagnostics` first). Both were addressed in `DEV-0031`; CI `test:e2e` and Chromium/WebKit `wcag22aa` `axe` re-run results, screen-reader ARIA tree readout, and manual real-IME composition verification remain **`unverified`** until CI `e2e` and manual accessibility testing run.
+  - `DEV-0031` resolved the `DEV-0030` `outline.spec.ts:72` (`label-content-name-mismatch`) and `app.spec.ts:277` (Tab focus order) CI failures, and all CI jobs (`check`, `audit` with `cross-spawn@7.1.2`, and `test:e2e` incl. `tests/e2e/outline.spec.ts` and Chromium/WebKit `wcag22aa` `axe`) passed in GitHub Actions run `46617363490`.
+  - Following `DEV-0032` (M2 Structural Statistics Panel in `packages/app/src/stats/`), `tests/e2e/stats.spec.ts` and Stats panel `wcag22aa` `axe` checks remain **`unverified`** until CI `e2e` runs; Firefox × `axe` (`DEV-0026` approved skip), screen-reader readout, real-device IME composition behavior, and `5 MB`-document outline rendering performance without virtual scroll also remain **`unverified`**.
