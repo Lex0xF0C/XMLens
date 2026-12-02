@@ -7,6 +7,22 @@ This changelog separates **development changelog versions** (`DEV-NNNN`, monoton
 
 (none)
 
+## [DEV-0034] - 2026-12-02
+
+- **Sync:** direct
+- **Refs:** packages/app/src/treemap/TreemapPanel.tsx, packages/app/src/treemap/treemapModel.test.ts, docs/feature-matrix.md, docs/adr/0015-ui-framework.md, CHANGELOG.md
+
+### Fixed
+
+- **Treemap SVG tile focusability (`tests/e2e/treemap.spec.ts:89-90` CI failure across Chromium/Firefox/WebKit × `en`/`ja`):**
+  - Verified root cause in Preact `11.2.0` (`node_modules/preact/src/diff/props.js`): when `namespace == SVG_NAMESPACE`, Preact skips HTML property normalization (`name in dom`) and applies attributes literally via `dom.setAttribute(name, value)`, so `tabIndex={isFocused ? 0 : -1}` on `<g>` emitted camelCase `tabIndex="0"` instead of lowercase `tabindex="0"`. Because SVG DOM attributes are case-sensitive, browsers did not treat `<g>` as focusable, causing both Playwright's `firstTile.focus()` (`tests/e2e/treemap.spec.ts:89-90`) and `TreemapPanel.tsx`'s `useEffect` `el.focus({ preventScroll: true })` to leave focus inactive.
+  - Extracted hook-free `TreemapSvgCanvas` in `packages/app/src/treemap/TreemapPanel.tsx` and changed `<g>` from `tabIndex` to lowercase `tabindex={isFocused ? 0 : -1}` (declared on `SVGAttributes` in `preact/src/dom.d.ts`); audited all remaining SVG attributes in `TreemapPanel.tsx` and `packages/viz/src/treemapExport.ts` (`viewBox`, `<clipPath>`, `clip-path`, geometric/ARIA/`data-*` attributes, and lowercase-normalized Preact event props) with zero other casing issues found.
+  - Added regression unit tests in `packages/app/src/treemap/treemapModel.test.ts` inspecting real `TreemapSvgCanvas` TSX VNode props (`'tabindex' in g.props === true`, `'tabIndex' in g.props === false`, zero `'style'`/`'tabIndex'` props anywhere in the SVG tree) and verifying `locales/en.json` / `locales/ja.json` `preview.sampleXml` tile ordering (`layout.terminalRects[0]` is `nodeId=8` `<num>`, depth `5`, matching `focusedNodeId` and SVG/table DOM order; `ArrowRight` shifts roving `tabindex=0` to `layout.terminalRects[1]`), confirming `tests/e2e/treemap.spec.ts` expectations match implementation order without modification.
+
+### Changed
+
+- Updated `docs/feature-matrix.md` (§5) and `docs/adr/0015-ui-framework.md` to record `DEV-0033` CI `e2e` facts (`89 passed / 4 approved skips / 6 failed` solely at `treemap.spec.ts:89-90`, confirming `DEV-0033`'s updated 4-tab `tests/e2e/stats.spec.ts` passed), `DEV-0034` bundle measurements (`688,208` B raw / `208,029` B code/markup gzip9 = `+28,249` B over `DEV-0027`, `~13.2%` of §7's `1.5 MB` budget), and explicit **`unverified`** status for `tests/e2e/treemap.spec.ts` re-verification (steps past line 90, keyboard nav, caret sync, SVG export, invalid XML, and Chromium/WebKit `axe`), cross-browser PNG export behavior, Firefox × `axe` (`DEV-0026`), real-device IME, screen reader, `5 MB` rendering performance, and `stats.*`/`treemap.*` `ja` translations (`needs-ja-review`).
+
 ## [DEV-0033] - 2026-12-02
 
 - **Sync:** direct

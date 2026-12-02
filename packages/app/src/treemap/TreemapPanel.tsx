@@ -6,7 +6,7 @@ import {
   type TreemapLayoutResult,
   type TreemapRect,
 } from '@xmlens/viz';
-import type { JSX } from 'preact';
+import type { JSX, TargetedFocusEvent, TargetedKeyboardEvent } from 'preact';
 import { useEffect, useMemo, useRef, useState } from 'preact/hooks';
 import { sanitizeDownloadFilename, triggerBlobDownload } from '../saveXml';
 import type { ValidationMessageKey } from '../validationView';
@@ -115,6 +115,133 @@ function buildAncestorNodeIdSet(
     }
   }
   return matching;
+}
+
+export interface TreemapSvgCanvasProps {
+  readonly layout: TreemapLayoutResult;
+  readonly canvasLabel: string;
+  readonly focusTargetId: number | null;
+  readonly selectedNodeId: number | null;
+  readonly ancestorMatchedIds: ReadonlySet<number>;
+  readonly svgRef?: { current: SVGSVGElement | null } | undefined;
+  readonly formatTileLabel: (tile: TreemapRect) => string;
+  readonly onFocusIn?: (() => void) | undefined;
+  readonly onFocusOut?: ((event: TargetedFocusEvent<SVGSVGElement>) => void) | undefined;
+  readonly onKeyDown?: ((event: TargetedKeyboardEvent<SVGSVGElement>) => void) | undefined;
+  readonly onActivateNode?: ((nodeId: number) => void) | undefined;
+}
+
+/**
+ * Pure (hook-free) SVG canvas renderer for treemap tiles and group frames.
+ * Uses lowercase `tabindex` on SVG `<g>` elements because Preact sets SVG attributes
+ * via `setAttribute()` verbatim without HTML property normalization, and SVG attributes
+ * are case-sensitive.
+ */
+export function TreemapSvgCanvas({
+  layout,
+  canvasLabel,
+  focusTargetId,
+  selectedNodeId,
+  ancestorMatchedIds,
+  svgRef,
+  formatTileLabel,
+  onFocusIn,
+  onFocusOut,
+  onKeyDown,
+  onActivateNode,
+}: TreemapSvgCanvasProps): JSX.Element {
+  return (
+    <svg
+      ref={svgRef ?? null}
+      class="treemap-svg"
+      viewBox={`0 0 ${layout.width} ${layout.height}`}
+      role="group"
+      aria-label={canvasLabel}
+      onFocusIn={onFocusIn}
+      onFocusOut={onFocusOut}
+      onKeyDown={onKeyDown}
+    >
+      <defs>
+        {layout.terminalRects.map((tile) => {
+          const clipW = Math.max(0, tile.width - 4);
+          const clipH = Math.max(0, tile.height - 4);
+          if (tile.width < 56 || tile.height < 22 || clipW <= 0 || clipH <= 0) {
+            return null;
+          }
+          return (
+            <clipPath key={`clip-${tile.rectId}`} id={`treemap-clip-${tile.rectId}`}>
+              <rect x={tile.x + 2} y={tile.y + 2} width={clipW} height={clipH} />
+            </clipPath>
+          );
+        })}
+      </defs>
+
+      {layout.terminalRects.map((tile) => {
+        const depthBucket = Math.max(0, tile.depth - 1) % 6;
+        const isSelected = selectedNodeId === tile.nodeId;
+        const isAncestorSelected = ancestorMatchedIds.has(tile.nodeId);
+        const isFocused = focusTargetId === tile.nodeId;
+        const showLabel = tile.width >= 56 && tile.height >= 22;
+        const tileClasses = [
+          'treemap-tile',
+          `treemap-depth-${depthBucket}`,
+          isSelected ? 'is-selected' : '',
+          isAncestorSelected ? 'is-ancestor-selected' : '',
+          isFocused ? 'is-focused' : '',
+        ]
+          .filter(Boolean)
+          .join(' ');
+
+        return (
+          <g
+            key={tile.rectId}
+            class={tileClasses}
+            role="button"
+            tabindex={isFocused ? 0 : -1}
+            data-node-id={String(tile.nodeId)}
+            data-start-offset={String(tile.startOffset)}
+            aria-label={formatTileLabel(tile)}
+            onClick={() => onActivateNode?.(tile.nodeId)}
+          >
+            <rect
+              class="treemap-tile-rect"
+              x={tile.x}
+              y={tile.y}
+              width={tile.width}
+              height={tile.height}
+            />
+            {showLabel ? (
+              <text
+                class="treemap-tile-text"
+                x={tile.x + 6}
+                y={tile.y + 16}
+                clip-path={`url(#treemap-clip-${tile.rectId})`}
+              >
+                {tile.qname}
+              </text>
+            ) : null}
+          </g>
+        );
+      })}
+
+      {layout.rects.map((rect) => {
+        if (rect.isTerminal || rect.width < 6 || rect.height < 6) {
+          return null;
+        }
+        const isGroupSelected = selectedNodeId === rect.nodeId;
+        return (
+          <rect
+            key={`frame-${rect.rectId}`}
+            class={`treemap-group-frame${isGroupSelected ? ' is-selected' : ''}`}
+            x={rect.x}
+            y={rect.y}
+            width={rect.width}
+            height={rect.height}
+          />
+        );
+      })}
+    </svg>
+  );
 }
 
 export function TreemapPanel({
@@ -300,12 +427,21 @@ export function TreemapPanel({
       ) : null}
 
       <div class="treemap-canvas-wrap">
-        <svg
-          ref={svgRef}
-          class="treemap-svg"
-          viewBox={`0 0 ${layout.width} ${layout.height}`}
-          role="group"
-          aria-label={t('treemap.canvasLabel')}
+        <TreemapSvgCanvas
+          layout={layout}
+          canvasLabel={t('treemap.canvasLabel')}
+          focusTargetId={focusTargetId}
+          selectedNodeId={entry.selectedNodeId}
+          ancestorMatchedIds={ancestorMatchedIds}
+          svgRef={svgRef}
+          formatTileLabel={(tile) =>
+            t('treemap.tileLabel', {
+              qname: tile.qname,
+              depth: tile.depth,
+              span: formatNum(tile.spanLength),
+              share: formatShareNum(tile.share),
+            })
+          }
           onFocusIn={() => store.setTreemapHasFocus(true)}
           onFocusOut={(event) => {
             const nextFocused = event.relatedTarget;
@@ -329,92 +465,8 @@ export function TreemapPanel({
               onSelectOffset(res.activateOffset);
             }
           }}
-        >
-          <defs>
-            {layout.terminalRects.map((tile) => {
-              const clipW = Math.max(0, tile.width - 4);
-              const clipH = Math.max(0, tile.height - 4);
-              if (tile.width < 56 || tile.height < 22 || clipW <= 0 || clipH <= 0) {
-                return null;
-              }
-              return (
-                <clipPath key={`clip-${tile.rectId}`} id={`treemap-clip-${tile.rectId}`}>
-                  <rect x={tile.x + 2} y={tile.y + 2} width={clipW} height={clipH} />
-                </clipPath>
-              );
-            })}
-          </defs>
-
-          {layout.terminalRects.map((tile) => {
-            const depthBucket = Math.max(0, tile.depth - 1) % 6;
-            const isSelected = entry.selectedNodeId === tile.nodeId;
-            const isAncestorSelected = ancestorMatchedIds.has(tile.nodeId);
-            const isFocused = focusTargetId === tile.nodeId;
-            const showLabel = tile.width >= 56 && tile.height >= 22;
-            const tileClasses = [
-              'treemap-tile',
-              `treemap-depth-${depthBucket}`,
-              isSelected ? 'is-selected' : '',
-              isAncestorSelected ? 'is-ancestor-selected' : '',
-              isFocused ? 'is-focused' : '',
-            ]
-              .filter(Boolean)
-              .join(' ');
-
-            return (
-              <g
-                key={tile.rectId}
-                class={tileClasses}
-                role="button"
-                tabIndex={isFocused ? 0 : -1}
-                data-node-id={String(tile.nodeId)}
-                data-start-offset={String(tile.startOffset)}
-                aria-label={t('treemap.tileLabel', {
-                  qname: tile.qname,
-                  depth: tile.depth,
-                  span: formatNum(tile.spanLength),
-                  share: formatShareNum(tile.share),
-                })}
-                onClick={() => handleActivateNode(tile.nodeId)}
-              >
-                <rect
-                  class="treemap-tile-rect"
-                  x={tile.x}
-                  y={tile.y}
-                  width={tile.width}
-                  height={tile.height}
-                />
-                {showLabel ? (
-                  <text
-                    class="treemap-tile-text"
-                    x={tile.x + 6}
-                    y={tile.y + 16}
-                    clip-path={`url(#treemap-clip-${tile.rectId})`}
-                  >
-                    {tile.qname}
-                  </text>
-                ) : null}
-              </g>
-            );
-          })}
-
-          {layout.rects.map((rect) => {
-            if (rect.isTerminal || rect.width < 6 || rect.height < 6) {
-              return null;
-            }
-            const isGroupSelected = entry.selectedNodeId === rect.nodeId;
-            return (
-              <rect
-                key={`frame-${rect.rectId}`}
-                class={`treemap-group-frame${isGroupSelected ? ' is-selected' : ''}`}
-                x={rect.x}
-                y={rect.y}
-                width={rect.width}
-                height={rect.height}
-              />
-            );
-          })}
-        </svg>
+          onActivateNode={handleActivateNode}
+        />
       </div>
 
       <div class="treemap-table-section">
