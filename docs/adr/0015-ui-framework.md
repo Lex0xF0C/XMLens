@@ -31,20 +31,20 @@ Adopt **Option 1 — Preact (`11.2.0`) + `@preact/signals` (`2.11.4`)** (`@preac
 | `svelte` (not selected)        | `5.59.2` | `MIT`   | `3,116,202` B       | `2026-11-25`               | `15` (transitive chain `unverified`)                         |
 | `@sveltejs/vite-plugin-svelte` | `7.3.2`  | `MIT`   | `144,379` B         | `2026-11-23`               | `3` (`obug`, `vitefu`, `deepmerge`; `unverified`)            |
 
-### Production Build Comparison (`DEV-0027` Baseline vs. Preact + Outline + Stats on `main`)
+### Production Build Comparison (`DEV-0027` Baseline vs. Preact + Outline + Stats + Treemap on `main`)
 
-Measured via `npm run build` (`vite v7.3.8`) and Node `zlib.gzipSync(..., { level: 9 })` after `DEV-0032` (preceded by `DEV-0031` at `615,706` B raw / `194,160` B gzip9):
+Measured via `npm run build` (`vite v7.3.8`) and Node `zlib.gzipSync(..., { level: 9 })` after `DEV-0033` (preceded by `DEV-0031` at `615,706` B raw / `194,160` B gzip9 and `DEV-0032` at `650,989` B raw / `199,017` B gzip9):
 
-| Artifact                              | `DEV-0027` Baseline Raw / Gzip9 | Accepted Preact + Outline + Stats Raw / Gzip9 | Vite Reported Size (`main`)         | Gzip9 Delta vs. `DEV-0027` |
-| ------------------------------------- | ------------------------------- | --------------------------------------------- | ----------------------------------- | -------------------------- |
-| `dist/index.html`                     | `900` B / `441` B               | `900` B / `438` B                             | `0.90 kB` (`0.44 kB` gzip)          | `-3` B                     |
-| `dist/assets/index-*.css`             | `9,541` B / `2,492` B           | `14,302` B / `3,271` B                        | `14.30 kB` (`3.27 kB` gzip)         | `+779` B                   |
-| `dist/assets/index-*.js`              | `505,072` B / `161,230` B       | `580,577` B / `179,691` B                     | `580.58 kB` (`180.15 kB` Vite gzip) | `+18,461` B                |
-| `dist/assets/xmlWorker-*.js`          | `55,210` B / `15,617` B         | `55,210` B / `15,617` B                       | `55.21 kB`                          | `0` B                      |
-| **Code/markup total (excl. notices)** | **`570,723` B / `179,780` B**   | **`650,989` B / `199,017` B**                 | —                                   | **`+19,237` B**            |
-| `dist/THIRD_PARTY_NOTICES.md`         | `26,831` B / `2,034` B          | `30,870` B / `2,226` B                        | —                                   | `+192` B                   |
+| Artifact                              | `DEV-0027` Baseline Raw / Gzip9 | `DEV-0033` (+ `@xmlens/viz` Treemap) Raw / Gzip9 | Vite Reported Size (`main`)         | Gzip9 Delta vs. `DEV-0027` |
+| ------------------------------------- | ------------------------------- | ------------------------------------------------ | ----------------------------------- | -------------------------- |
+| `dist/index.html`                     | `900` B / `441` B               | `900` B / `440` B                                | `0.90 kB` (`0.44 kB` gzip)          | `-1` B                     |
+| `dist/assets/index-*.css`             | `9,541` B / `2,492` B           | `16,873` B / `3,749` B                           | `16.87 kB` (`3.75 kB` gzip)         | `+1,257` B                 |
+| `dist/assets/index-*.js`              | `505,072` B / `161,230` B       | `614,769` B / `188,052` B                        | `614.77 kB` (`188.55 kB` Vite gzip) | `+26,822` B                |
+| `dist/assets/xmlWorker-*.js`          | `55,210` B / `15,617` B         | `55,210` B / `15,617` B                          | `55.21 kB`                          | `0` B                      |
+| **Code/markup total (excl. notices)** | **`570,723` B / `179,780` B**   | **`687,752` B / `207,858` B**                    | —                                   | **`+28,078` B**            |
+| `dist/THIRD_PARTY_NOTICES.md`         | `26,831` B / `2,034` B          | `30,870` B / `2,226` B                           | —                                   | `+192` B                   |
 
-- Total code/markup gzipped size (`199,017` B; `+4,857` B gzip9 over `DEV-0031`'s `194,160` B) represents **`~12.7%`** of §7's `1.5 MB` (`1,572,864` B) budget, leaving `~1.31 MB` (`~1.37 MB` excl. notices) headroom for remaining M2+ views and WASM validators.
+- Total code/markup gzipped size (`207,858` B; `+8,841` B gzip9 over `DEV-0032`'s `199,017` B) represents **`~13.2%`** of §7's `1.5 MB` (`1,572,864` B) budget, leaving `~1.30 MiB` (`~1.36 MB` excl. notices) headroom for remaining M2+ views and WASM validators.
 - `npm run license:check` (`204` installed packages, `MIT`, `4` pre-existing approved exceptions unchanged), `npm run notices:check` (`22` runtime packages), `scripts/csp-build.test.mjs`, and direct inspection of `dist/index.html` (no `<style>`, `unsafe-inline`, `unsafe-eval`, `nonce-`, or `ws:`) all pass.
 - Measurements from `experiment/adr-0015-gzip-measurement` remain **`unverified`**.
 
@@ -55,8 +55,9 @@ Measured via `npm run build` (`vite v7.3.8`) and Node `zlib.gzipSync(..., { leve
 
 ## Consequences
 
-- **Positive:** Declarative TSX + fine-grained `@preact/signals` reactivity across `packages/app/src/outline/` and `packages/app/src/stats/` with small cumulative bundle impact (`+19,237` B code/markup gzip9 over `DEV-0027` baseline for both Preact + Outline + Statistics panels), zero extra build plugins, strict CSP preservation (`styles.css` classes only), and untouched framework-free `packages/core` / `packages/workers` / `xmlEditor.ts`.
+- **Positive:** Declarative TSX + fine-grained `@preact/signals` reactivity across `packages/app/src/outline/`, `packages/app/src/stats/`, and `packages/app/src/treemap/` (backed by framework-agnostic DOM-free `@xmlens/viz`) with small cumulative bundle impact (`+28,078` B code/markup gzip9 over `DEV-0027` baseline across Preact + Outline + Statistics + Treemap), zero extra build plugins, strict CSP preservation (`styles.css` classes only), and untouched framework-free `packages/core` / `packages/workers` / `xmlEditor.ts`.
 - **Limitations / Unverified Items:**
   - The initial M2 Outline panel renders all visible expanded tree rows (`activeVisibleRows` as a flat WAI-ARIA `role="tree"` of direct `role="treeitem"` siblings without nested `role="group"`, `.outline-depth-1`..`12` / `.outline-depth-deep` capped CSS classes) without virtual scrolling; performance on very large documents (`5 MB` / `> 2,000` expanded nodes) requires virtualized rendering later in M2 (`IMPLEMENTATION_PLAN.md` §3.4 & §7).
   - `DEV-0031` resolved the `DEV-0030` `outline.spec.ts:72` (`label-content-name-mismatch`) and `app.spec.ts:277` (Tab focus order) CI failures, and all CI jobs (`check`, `audit` with `cross-spawn@7.1.2`, and `test:e2e` incl. `tests/e2e/outline.spec.ts` and Chromium/WebKit `wcag22aa` `axe`) passed in GitHub Actions run `46617363490`.
-  - Following `DEV-0032` (M2 Structural Statistics Panel in `packages/app/src/stats/`), `tests/e2e/stats.spec.ts` and Stats panel `wcag22aa` `axe` checks remain **`unverified`** until CI `e2e` runs; Firefox × `axe` (`DEV-0026` approved skip), screen-reader readout, real-device IME composition behavior, and `5 MB`-document outline rendering performance without virtual scroll also remain **`unverified`**.
+  - `DEV-0032`'s `tests/e2e/stats.spec.ts` (Chromium, Firefox, WebKit + Chromium/WebKit `wcag22aa` `axe`) passed all CI jobs in GitHub Actions run `46757077897` (commit `81403be`); `DEV-0033` updated `stats.spec.ts` keyboard navigation for the 4th `#side-tab-treemap` tab, so that updated E2E run is pending re-verification.
+  - Following `DEV-0033` (DOM-free `@xmlens/viz` + `packages/app/src/treemap/`), `tests/e2e/treemap.spec.ts` (incl. Chromium/WebKit `wcag22aa` `axe`), the updated `tests/e2e/stats.spec.ts`, cross-browser PNG export via `data:image/svg+xml` `<canvas>`, Firefox × `axe` (`DEV-0026` approved skip), screen-reader readout, real-device IME composition behavior, `5 MB`-document rendering performance, and `stats.*`/`treemap.*` Japanese translations (`needs-ja-review`) remain **`unverified`**.

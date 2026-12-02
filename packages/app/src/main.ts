@@ -68,6 +68,9 @@ import {
   type DocumentTabState,
   type TabsManagerState,
 } from './tabsModel';
+import { shouldDiscardAsyncTreemapResult, TREEMAP_DEBOUNCE_MS } from './treemap/treemapModel';
+import { TreemapPanel } from './treemap/TreemapPanel';
+import { createTreemapStore } from './treemap/treemapStore';
 import {
   buildValidationViewModel,
   resolveEffectiveXPathStatus,
@@ -173,10 +176,13 @@ function mountApp(): void {
   const pendingOutlineTabIds = new Set<string>();
   const pendingStatsTabIds = new Set<string>();
   const staleStatsTabIds = new Set<string>();
+  const pendingTreemapTabIds = new Set<string>();
+  const staleTreemapTabIds = new Set<string>();
   let debounceTimer: ReturnType<typeof setTimeout> | null = null;
   let xpathDebounceTimer: ReturnType<typeof setTimeout> | null = null;
   let outlineDebounceTimer: ReturnType<typeof setTimeout> | null = null;
   let statsDebounceTimer: ReturnType<typeof setTimeout> | null = null;
+  let treemapDebounceTimer: ReturnType<typeof setTimeout> | null = null;
 
   let activeSaveLegacyEncoding: string | undefined;
   let activeSaveDeclCheck: XmlDeclarationSaveCheck | null = null;
@@ -194,11 +200,16 @@ function mountApp(): void {
   const xpathWorkerClient = createXPathWorkerClient(spawnXmlWorker);
   const analysisWorkerClient = createAnalysisWorkerClient(spawnXmlWorker);
   const statsWorkerClient = createAnalysisWorkerClient(spawnXmlWorker);
+  const treemapWorkerClient = createAnalysisWorkerClient(spawnXmlWorker);
   const outlineStore = createOutlineStore({
     initialTabId: tabsManager.activeTabId,
     initialLocale: locale,
   });
   const statsStore = createStatsStore({
+    initialTabId: tabsManager.activeTabId,
+    initialLocale: locale,
+  });
+  const treemapStore = createTreemapStore({
     initialTabId: tabsManager.activeTabId,
     initialLocale: locale,
   });
@@ -502,7 +513,18 @@ function mountApp(): void {
       'aria-controls': 'stats-tabpanel',
     },
   });
-  sideTabList.append(diagSideTabBtn, outlineSideTabBtn, statsSideTabBtn);
+  const treemapSideTabBtn = createEl('button', {
+    className: 'tab-btn',
+    attrs: {
+      id: 'side-tab-treemap',
+      type: 'button',
+      role: 'tab',
+      'aria-selected': 'false',
+      tabindex: '-1',
+      'aria-controls': 'treemap-tabpanel',
+    },
+  });
+  sideTabList.append(diagSideTabBtn, outlineSideTabBtn, statsSideTabBtn, treemapSideTabBtn);
   sideTabBar.appendChild(sideTabList);
   diagnosticsPane.appendChild(sideTabBar);
 
@@ -541,7 +563,17 @@ function mountApp(): void {
   });
   statsBody.hidden = true;
 
-  diagnosticsPane.append(diagnosticsBody, outlineBody, statsBody);
+  const treemapBody = createEl('div', {
+    className: 'treemap-body',
+    attrs: {
+      id: 'treemap-tabpanel',
+      role: 'tabpanel',
+      'aria-labelledby': 'side-tab-treemap',
+    },
+  });
+  treemapBody.hidden = true;
+
+  diagnosticsPane.append(diagnosticsBody, outlineBody, statsBody, treemapBody);
 
   workspace.append(editorPane, diagnosticsPane);
   workbench.appendChild(workspace);
@@ -797,6 +829,13 @@ function mountApp(): void {
     if (statsDebounceTimer !== null) {
       clearTimeout(statsDebounceTimer);
       statsDebounceTimer = null;
+    }
+  };
+
+  const clearTreemapDebounce = (): void => {
+    if (treemapDebounceTimer !== null) {
+      clearTimeout(treemapDebounceTimer);
+      treemapDebounceTimer = null;
     }
   };
 
@@ -1109,8 +1148,10 @@ function mountApp(): void {
     diagSideTabBtn.textContent = t('sideTabs.diagnostics');
     outlineSideTabBtn.textContent = t('sideTabs.outline');
     statsSideTabBtn.textContent = t('sideTabs.stats');
+    treemapSideTabBtn.textContent = t('sideTabs.treemap');
     outlineStore.setLocale(locale);
     statsStore.setLocale(locale);
+    treemapStore.setLocale(locale);
 
     statusBar.setAttribute('aria-label', t('statusBar.label'));
     statusLangField.textContent = t('statusBar.language');
@@ -1405,6 +1446,99 @@ function mountApp(): void {
     }, delayMs);
   }
 
+  const runTreemapBuildForTab = async (tabId: string, xmlText: string): Promise<void> => {
+    const targetTab = findTabById(tabsManager, tabId);
+    if (!targetTab || tabId !== tabsManager.activeTabId) {
+      return;
+    }
+    if (outlineStore.activeSideTab.value !== 'treemap') {
+      staleTreemapTabIds.add(tabId);
+      return;
+    }
+    if (editor?.isComposing()) {
+      pendingTreemapTabIds.add(tabId);
+      return;
+    }
+    if (
+      targetTab.validationStatus.kind !== 'checked' ||
+      !targetTab.validationStatus.result.wellFormed
+    ) {
+      staleTreemapTabIds.delete(tabId);
+      treemapStore.applyValidationStatus(tabId, targetTab.validationStatus);
+      return;
+    }
+
+    const requestEpoch = treemapStore.beginRequest(tabId);
+    const outcome = await treemapWorkerClient.buildOutline(xmlText);
+    const latestTab = findTabById(tabsManager, tabId);
+    if (
+      !latestTab ||
+      latestTab.id !== tabsManager.activeTabId ||
+      outcome.status === 'cancelled' ||
+      shouldDiscardAsyncTreemapResult({
+        requestEpoch,
+        currentEpoch: treemapStore.getEntry(tabId).treemapEpoch,
+        sentText: xmlText,
+        currentText: editor?.getText() ?? '',
+        isComposing: editor?.isComposing() ?? false,
+      }) ||
+      latestTab.validationStatus.kind !== 'checked' ||
+      !latestTab.validationStatus.result.wellFormed
+    ) {
+      treemapStore.finishCancelledOrDiscarded(tabId);
+      if (editor?.isComposing()) {
+        pendingTreemapTabIds.add(tabId);
+      }
+      return;
+    }
+
+    staleTreemapTabIds.delete(tabId);
+    treemapStore.applyWorkerOutcome(tabId, outcome);
+    treemapStore.syncFromCaretOffset(tabId, editor?.headOffset() ?? 0);
+  };
+
+  function scheduleTreemapBuildForTab(
+    tabId: string,
+    xmlText: string,
+    delayMs: number = TREEMAP_DEBOUNCE_MS,
+  ): void {
+    clearTreemapDebounce();
+    treemapWorkerClient.cancel();
+    if (tabId !== tabsManager.activeTabId || outlineStore.activeSideTab.value !== 'treemap') {
+      staleTreemapTabIds.add(tabId);
+      return;
+    }
+    if (editor?.isComposing()) {
+      pendingTreemapTabIds.add(tabId);
+      return;
+    }
+    const targetTab = findTabById(tabsManager, tabId);
+    if (
+      !targetTab ||
+      targetTab.validationStatus.kind !== 'checked' ||
+      !targetTab.validationStatus.result.wellFormed
+    ) {
+      return;
+    }
+    pendingTreemapTabIds.delete(tabId);
+    if (delayMs <= 0) {
+      void runTreemapBuildForTab(tabId, xmlText);
+      return;
+    }
+    treemapDebounceTimer = setTimeout(() => {
+      treemapDebounceTimer = null;
+      if (tabId !== tabsManager.activeTabId || outlineStore.activeSideTab.value !== 'treemap') {
+        staleTreemapTabIds.add(tabId);
+        return;
+      }
+      if (editor?.isComposing()) {
+        pendingTreemapTabIds.add(tabId);
+        return;
+      }
+      void runTreemapBuildForTab(tabId, editor?.getText() ?? '');
+    }, delayMs);
+  }
+
   const runWorkerCheckForTab = async (
     tabId: string,
     xmlText: string,
@@ -1424,11 +1558,15 @@ function mountApp(): void {
       workerClient.cancel();
       clearOutlineDebounce();
       clearStatsDebounce();
+      clearTreemapDebounce();
       analysisWorkerClient.cancel();
       statsWorkerClient.cancel();
+      treemapWorkerClient.cancel();
       pendingOutlineTabIds.delete(tabId);
       pendingStatsTabIds.delete(tabId);
       staleStatsTabIds.delete(tabId);
+      pendingTreemapTabIds.delete(tabId);
+      staleTreemapTabIds.delete(tabId);
       tabsManager = updateTab(tabsManager, tabId, (tab) => ({
         ...tab,
         isProcessing: false,
@@ -1436,6 +1574,7 @@ function mountApp(): void {
       }));
       outlineStore.applyValidationStatus(tabId, { kind: 'empty' });
       statsStore.applyValidationStatus(tabId, { kind: 'empty' });
+      treemapStore.applyValidationStatus(tabId, { kind: 'empty' });
       if (tabId === tabsManager.activeTabId) {
         updateStatusViews();
       }
@@ -1446,11 +1585,15 @@ function mountApp(): void {
       workerClient.cancel();
       clearOutlineDebounce();
       clearStatsDebounce();
+      clearTreemapDebounce();
       analysisWorkerClient.cancel();
       statsWorkerClient.cancel();
+      treemapWorkerClient.cancel();
       pendingOutlineTabIds.delete(tabId);
       pendingStatsTabIds.delete(tabId);
       staleStatsTabIds.delete(tabId);
+      pendingTreemapTabIds.delete(tabId);
+      staleTreemapTabIds.delete(tabId);
       tabsManager = updateTab(tabsManager, tabId, (tab) => ({
         ...tab,
         isProcessing: false,
@@ -1458,6 +1601,7 @@ function mountApp(): void {
       }));
       outlineStore.applyValidationStatus(tabId, { kind: 'too-large', limitMb: 1 });
       statsStore.applyValidationStatus(tabId, { kind: 'too-large', limitMb: 1 });
+      treemapStore.applyValidationStatus(tabId, { kind: 'too-large', limitMb: 1 });
       if (tabId === tabsManager.activeTabId) {
         updateStatusViews();
       }
@@ -1511,16 +1655,28 @@ function mountApp(): void {
         statsWorkerClient.cancel();
         staleStatsTabIds.add(tabId);
       }
+      if (outlineStore.activeSideTab.value === 'treemap' && tabId === tabsManager.activeTabId) {
+        scheduleTreemapBuildForTab(tabId, xmlText, TREEMAP_DEBOUNCE_MS);
+      } else {
+        clearTreemapDebounce();
+        treemapWorkerClient.cancel();
+        staleTreemapTabIds.add(tabId);
+      }
     } else {
       clearOutlineDebounce();
       clearStatsDebounce();
+      clearTreemapDebounce();
       analysisWorkerClient.cancel();
       statsWorkerClient.cancel();
+      treemapWorkerClient.cancel();
       pendingOutlineTabIds.delete(tabId);
       pendingStatsTabIds.delete(tabId);
       staleStatsTabIds.delete(tabId);
+      pendingTreemapTabIds.delete(tabId);
+      staleTreemapTabIds.delete(tabId);
       outlineStore.applyValidationStatus(tabId, nextValidationStatus);
       statsStore.applyValidationStatus(tabId, nextValidationStatus);
+      treemapStore.applyValidationStatus(tabId, nextValidationStatus);
     }
   };
 
@@ -1536,11 +1692,15 @@ function mountApp(): void {
       workerClient.cancel();
       clearOutlineDebounce();
       clearStatsDebounce();
+      clearTreemapDebounce();
       analysisWorkerClient.cancel();
       statsWorkerClient.cancel();
+      treemapWorkerClient.cancel();
       pendingOutlineTabIds.delete(tabId);
       pendingStatsTabIds.delete(tabId);
       staleStatsTabIds.delete(tabId);
+      pendingTreemapTabIds.delete(tabId);
+      staleTreemapTabIds.delete(tabId);
       const emptyState = editor?.createEmptyState('') ?? null;
       const decodeErrorStatus: ValidationStatus = {
         kind: 'decode-error',
@@ -1562,6 +1722,7 @@ function mountApp(): void {
       }));
       outlineStore.applyValidationStatus(tabId, decodeErrorStatus);
       statsStore.applyValidationStatus(tabId, decodeErrorStatus);
+      treemapStore.applyValidationStatus(tabId, decodeErrorStatus);
       if (tabId === tabsManager.activeTabId && emptyState) {
         editor?.setState(emptyState);
       }
@@ -1580,11 +1741,15 @@ function mountApp(): void {
       workerClient.cancel();
       clearOutlineDebounce();
       clearStatsDebounce();
+      clearTreemapDebounce();
       analysisWorkerClient.cancel();
       statsWorkerClient.cancel();
+      treemapWorkerClient.cancel();
       pendingOutlineTabIds.delete(tabId);
       pendingStatsTabIds.delete(tabId);
       staleStatsTabIds.delete(tabId);
+      pendingTreemapTabIds.delete(tabId);
+      staleTreemapTabIds.delete(tabId);
       const emptyState = editor?.createEmptyState('') ?? null;
       tabsManager = updateTab(tabsManager, tabId, (tab) => ({
         ...tab,
@@ -1600,6 +1765,7 @@ function mountApp(): void {
       }));
       outlineStore.applyValidationStatus(tabId, { kind: 'too-large', limitMb: 1 });
       statsStore.applyValidationStatus(tabId, { kind: 'too-large', limitMb: 1 });
+      treemapStore.applyValidationStatus(tabId, { kind: 'too-large', limitMb: 1 });
       if (tabId === tabsManager.activeTabId && emptyState) {
         editor?.setState(emptyState);
       }
@@ -1629,12 +1795,17 @@ function mountApp(): void {
     clearXPathStatusForTab(tabId);
     clearOutlineDebounce();
     clearStatsDebounce();
+    clearTreemapDebounce();
     analysisWorkerClient.cancel();
     statsWorkerClient.cancel();
+    treemapWorkerClient.cancel();
     pendingStatsTabIds.delete(tabId);
     staleStatsTabIds.add(tabId);
+    pendingTreemapTabIds.delete(tabId);
+    staleTreemapTabIds.add(tabId);
     outlineStore.applyValidationStatus(tabId, { kind: 'empty' }, { resetExpanded: true });
     statsStore.applyValidationStatus(tabId, { kind: 'empty' });
+    treemapStore.applyValidationStatus(tabId, { kind: 'empty' });
     if (tabId === tabsManager.activeTabId) {
       renderTabBar();
     }
@@ -1669,11 +1840,16 @@ function mountApp(): void {
       clearStatsDebounce();
       staleStatsTabIds.add(tabId);
     }
+    if (treemapDebounceTimer !== null) {
+      clearTreemapDebounce();
+      staleTreemapTabIds.add(tabId);
+    }
     clearXPathDebounce();
     workerClient.cancel();
     xpathWorkerClient.cancel();
     analysisWorkerClient.cancel();
     statsWorkerClient.cancel();
+    treemapWorkerClient.cancel();
 
     if (outlineStore.getEntry(tabId).isLoading) {
       pendingOutlineTabIds.add(tabId);
@@ -1681,8 +1857,12 @@ function mountApp(): void {
     if (statsStore.getEntry(tabId).isLoading) {
       staleStatsTabIds.add(tabId);
     }
+    if (treemapStore.getEntry(tabId).isLoading) {
+      staleTreemapTabIds.add(tabId);
+    }
     outlineStore.invalidateTab(tabId);
     statsStore.invalidateTab(tabId);
+    treemapStore.invalidateTab(tabId);
 
     const tab = findTabById(tabsManager, tabId);
     if (tab && tab.isProcessing) {
@@ -1712,6 +1892,7 @@ function mountApp(): void {
     tabsManager = activateTab(tabsManager, targetTabId);
     outlineStore.setActiveDocTab(targetTabId);
     statsStore.setActiveDocTab(targetTabId);
+    treemapStore.setActiveDocTab(targetTabId);
     let nextTab = getActiveTab(tabsManager);
     if (nextTab.editorState === null && editor) {
       const emptyState = editor.createEmptyState('');
@@ -1731,6 +1912,7 @@ function mountApp(): void {
     if (pendingRecheckTabIds.delete(nextTab.id)) {
       pendingOutlineTabIds.delete(nextTab.id);
       pendingStatsTabIds.delete(nextTab.id);
+      pendingTreemapTabIds.delete(nextTab.id);
       const text = editor?.getText() ?? '';
       if (nextTab.loadedFileBytes !== null && !nextTab.documentEditState.isModifiedSinceLoad) {
         void runWorkerCheckForTab(nextTab.id, text, {
@@ -1766,6 +1948,20 @@ function mountApp(): void {
           scheduleStatsBuildForTab(nextTab.id, editor?.getText() ?? '', 0);
         }
       }
+      const treemapKind = treemapStore.getEntry(nextTab.id).treemapState.kind;
+      if (outlineStore.activeSideTab.value === 'treemap') {
+        if (
+          pendingTreemapTabIds.delete(nextTab.id) ||
+          staleTreemapTabIds.has(nextTab.id) ||
+          treemapKind !== 'ok'
+        ) {
+          scheduleTreemapBuildForTab(nextTab.id, editor?.getText() ?? '', 0);
+        } else {
+          treemapStore.syncFromCaretOffset(nextTab.id, editor?.headOffset() ?? 0);
+        }
+      } else if (treemapKind === 'ok') {
+        treemapStore.syncFromCaretOffset(nextTab.id, editor?.headOffset() ?? 0);
+      }
     }
   }
 
@@ -1777,6 +1973,7 @@ function mountApp(): void {
     tabsManager = created.manager;
     outlineStore.setActiveDocTab(created.tab.id);
     statsStore.setActiveDocTab(created.tab.id);
+    treemapStore.setActiveDocTab(created.tab.id);
     if (editor) {
       const emptyState = editor.createEmptyState('');
       tabsManager = updateTab(tabsManager, created.tab.id, (tab) => ({
@@ -1800,22 +1997,28 @@ function mountApp(): void {
       clearXPathDebounce();
       clearOutlineDebounce();
       clearStatsDebounce();
+      clearTreemapDebounce();
       workerClient.cancel();
       xpathWorkerClient.cancel();
       analysisWorkerClient.cancel();
       statsWorkerClient.cancel();
+      treemapWorkerClient.cancel();
     }
     pendingRecheckTabIds.delete(targetTabId);
     pendingOutlineTabIds.delete(targetTabId);
     pendingStatsTabIds.delete(targetTabId);
     staleStatsTabIds.delete(targetTabId);
+    pendingTreemapTabIds.delete(targetTabId);
+    staleTreemapTabIds.delete(targetTabId);
 
     tabsManager = closeTab(tabsManager, targetTabId);
     outlineStore.removeTab(targetTabId);
     statsStore.removeTab(targetTabId);
+    treemapStore.removeTab(targetTabId);
     let nextActive = getActiveTab(tabsManager);
     outlineStore.setActiveDocTab(nextActive.id);
     statsStore.setActiveDocTab(nextActive.id);
+    treemapStore.setActiveDocTab(nextActive.id);
     if (wasActive) {
       if (nextActive.editorState === null && editor) {
         const emptyState = editor.createEmptyState('');
@@ -1836,6 +2039,7 @@ function mountApp(): void {
     if (wasActive && pendingRecheckTabIds.delete(nextActive.id)) {
       pendingOutlineTabIds.delete(nextActive.id);
       pendingStatsTabIds.delete(nextActive.id);
+      pendingTreemapTabIds.delete(nextActive.id);
       void runWorkerCheckForTab(nextActive.id, editor?.getText() ?? '');
     } else if (
       wasActive &&
@@ -1860,6 +2064,20 @@ function mountApp(): void {
         ) {
           scheduleStatsBuildForTab(nextActive.id, editor?.getText() ?? '', 0);
         }
+      }
+      const treemapKind = treemapStore.getEntry(nextActive.id).treemapState.kind;
+      if (outlineStore.activeSideTab.value === 'treemap') {
+        if (
+          pendingTreemapTabIds.delete(nextActive.id) ||
+          staleTreemapTabIds.has(nextActive.id) ||
+          treemapKind !== 'ok'
+        ) {
+          scheduleTreemapBuildForTab(nextActive.id, editor?.getText() ?? '', 0);
+        } else {
+          treemapStore.syncFromCaretOffset(nextActive.id, editor?.headOffset() ?? 0);
+        }
+      } else if (treemapKind === 'ok') {
+        treemapStore.syncFromCaretOffset(nextActive.id, editor?.headOffset() ?? 0);
       }
     }
   };
@@ -1901,6 +2119,7 @@ function mountApp(): void {
       suspendPendingTimersForTab(prevActiveId);
       outlineStore.setActiveDocTab(targetTabId);
       statsStore.setActiveDocTab(targetTabId);
+      treemapStore.setActiveDocTab(targetTabId);
       if (editor) {
         const emptyState = editor.createEmptyState('');
         tabsManager = updateTab(tabsManager, targetTabId, (tab) => ({
@@ -1913,8 +2132,10 @@ function mountApp(): void {
       clearDebounce();
       clearOutlineDebounce();
       clearStatsDebounce();
+      clearTreemapDebounce();
       analysisWorkerClient.cancel();
       statsWorkerClient.cancel();
+      treemapWorkerClient.cancel();
     }
 
     let fileEpoch = 0;
@@ -1936,12 +2157,16 @@ function mountApp(): void {
         workerClient.cancel();
         clearOutlineDebounce();
         clearStatsDebounce();
+        clearTreemapDebounce();
         analysisWorkerClient.cancel();
         statsWorkerClient.cancel();
+        treemapWorkerClient.cancel();
       }
       pendingOutlineTabIds.delete(targetTabId);
       pendingStatsTabIds.delete(targetTabId);
       staleStatsTabIds.delete(targetTabId);
+      pendingTreemapTabIds.delete(targetTabId);
+      staleTreemapTabIds.delete(targetTabId);
       const emptyState = editor?.createEmptyState('') ?? null;
       tabsManager = updateTab(tabsManager, targetTabId, (tab) => ({
         ...tab,
@@ -1957,6 +2182,7 @@ function mountApp(): void {
       }));
       outlineStore.applyValidationStatus(targetTabId, { kind: 'too-large', limitMb: 1 });
       statsStore.applyValidationStatus(targetTabId, { kind: 'too-large', limitMb: 1 });
+      treemapStore.applyValidationStatus(targetTabId, { kind: 'too-large', limitMb: 1 });
       if (targetTabId === tabsManager.activeTabId && emptyState) {
         editor?.setState(emptyState);
       }
@@ -1973,12 +2199,16 @@ function mountApp(): void {
         workerClient.cancel();
         clearOutlineDebounce();
         clearStatsDebounce();
+        clearTreemapDebounce();
         analysisWorkerClient.cancel();
         statsWorkerClient.cancel();
+        treemapWorkerClient.cancel();
       }
       pendingOutlineTabIds.delete(targetTabId);
       pendingStatsTabIds.delete(targetTabId);
       staleStatsTabIds.delete(targetTabId);
+      pendingTreemapTabIds.delete(targetTabId);
+      staleTreemapTabIds.delete(targetTabId);
       const emptyState = editor?.createEmptyState('') ?? null;
       tabsManager = updateTab(tabsManager, targetTabId, (tab) => ({
         ...tab,
@@ -1997,6 +2227,10 @@ function mountApp(): void {
         detail: outcome.detail,
       });
       statsStore.applyValidationStatus(targetTabId, {
+        kind: 'read-error',
+        detail: outcome.detail,
+      });
+      treemapStore.applyValidationStatus(targetTabId, {
         kind: 'read-error',
         detail: outcome.detail,
       });
@@ -2038,11 +2272,15 @@ function mountApp(): void {
 
         clearOutlineDebounce();
         clearStatsDebounce();
+        clearTreemapDebounce();
         analysisWorkerClient.cancel();
         statsWorkerClient.cancel();
+        treemapWorkerClient.cancel();
         outlineStore.invalidateTab(activeId);
         statsStore.invalidateTab(activeId);
+        treemapStore.invalidateTab(activeId);
         staleStatsTabIds.add(activeId);
+        staleTreemapTabIds.add(activeId);
 
         tabsManager = updateTab(tabsManager, activeId, (tab) => ({
           ...tab,
@@ -2084,6 +2322,7 @@ function mountApp(): void {
         }));
         if (!editor?.isComposing()) {
           outlineStore.syncFromCaretOffset(activeId, currentState.selection.main.head);
+          treemapStore.syncFromCaretOffset(activeId, currentState.selection.main.head);
         }
         scheduleXPathLookupForTab(activeId);
       }
@@ -2109,6 +2348,16 @@ function mountApp(): void {
       ) {
         scheduleStatsBuildForTab(activeId, editor?.getText() ?? '', 0);
       }
+      if (
+        outlineStore.activeSideTab.value === 'treemap' &&
+        activeTab.validationStatus.kind === 'checked' &&
+        activeTab.validationStatus.result.wellFormed &&
+        pendingTreemapTabIds.delete(activeId)
+      ) {
+        scheduleTreemapBuildForTab(activeId, editor?.getText() ?? '', 0);
+      } else {
+        treemapStore.syncFromCaretOffset(activeId, editor?.headOffset() ?? 0);
+      }
     },
     onFileDrop(droppedFile) {
       if (droppedFile) {
@@ -2120,11 +2369,12 @@ function mountApp(): void {
   // Snapshot initial blank EditorState onto untitled:1 so every tab owns a state object.
   saveActiveEditorSnapshot();
 
-  const sideTabsOrder: readonly SideInspectorTab[] = ['diagnostics', 'outline', 'stats'];
+  const sideTabsOrder: readonly SideInspectorTab[] = ['diagnostics', 'outline', 'stats', 'treemap'];
   const sideTabButtons: Readonly<Record<SideInspectorTab, HTMLButtonElement>> = {
     diagnostics: diagSideTabBtn,
     outline: outlineSideTabBtn,
     stats: statsSideTabBtn,
+    treemap: treemapSideTabBtn,
   };
 
   const switchSideTab = (nextTab: SideInspectorTab): void => {
@@ -2132,6 +2382,7 @@ function mountApp(): void {
     const isDiag = nextTab === 'diagnostics';
     const isOutline = nextTab === 'outline';
     const isStats = nextTab === 'stats';
+    const isTreemap = nextTab === 'treemap';
 
     diagSideTabBtn.classList.toggle('is-active', isDiag);
     diagSideTabBtn.setAttribute('aria-selected', isDiag ? 'true' : 'false');
@@ -2145,9 +2396,14 @@ function mountApp(): void {
     statsSideTabBtn.setAttribute('aria-selected', isStats ? 'true' : 'false');
     statsSideTabBtn.tabIndex = isStats ? 0 : -1;
 
+    treemapSideTabBtn.classList.toggle('is-active', isTreemap);
+    treemapSideTabBtn.setAttribute('aria-selected', isTreemap ? 'true' : 'false');
+    treemapSideTabBtn.tabIndex = isTreemap ? 0 : -1;
+
     diagnosticsBody.hidden = !isDiag;
     outlineBody.hidden = !isOutline;
     statsBody.hidden = !isStats;
+    treemapBody.hidden = !isTreemap;
 
     if (isOutline) {
       const activeTab = getCurrentTab();
@@ -2184,6 +2440,29 @@ function mountApp(): void {
       ) {
         statsStore.applyValidationStatus(activeTab.id, activeTab.validationStatus);
       }
+    } else if (isTreemap) {
+      const activeTab = getCurrentTab();
+      if (
+        activeTab.validationStatus.kind === 'checked' &&
+        activeTab.validationStatus.result.wellFormed &&
+        !treemapStore.getEntry(activeTab.id).isLoading
+      ) {
+        const treemapKind = treemapStore.getEntry(activeTab.id).treemapState.kind;
+        if (
+          pendingTreemapTabIds.delete(activeTab.id) ||
+          staleTreemapTabIds.has(activeTab.id) ||
+          treemapKind !== 'ok'
+        ) {
+          scheduleTreemapBuildForTab(activeTab.id, editor?.getText() ?? '', 0);
+        } else {
+          treemapStore.syncFromCaretOffset(activeTab.id, editor?.headOffset() ?? 0);
+        }
+      } else if (
+        activeTab.validationStatus.kind !== 'checked' ||
+        !activeTab.validationStatus.result.wellFormed
+      ) {
+        treemapStore.applyValidationStatus(activeTab.id, activeTab.validationStatus);
+      }
     }
   };
 
@@ -2197,6 +2476,10 @@ function mountApp(): void {
 
   statsSideTabBtn.addEventListener('click', () => {
     switchSideTab('stats');
+  });
+
+  treemapSideTabBtn.addEventListener('click', () => {
+    switchSideTab('treemap');
   });
 
   sideTabList.addEventListener('keydown', (event) => {
@@ -2213,7 +2496,7 @@ function mountApp(): void {
         event.key === 'Home'
           ? 'diagnostics'
           : event.key === 'End'
-            ? 'stats'
+            ? 'treemap'
             : event.key === 'ArrowRight'
               ? (sideTabsOrder[(safeIndex + 1) % sideTabsOrder.length] ?? 'diagnostics')
               : (sideTabsOrder[(safeIndex - 1 + sideTabsOrder.length) % sideTabsOrder.length] ??
@@ -2253,18 +2536,37 @@ function mountApp(): void {
     statsBody,
   );
 
+  render(
+    h(TreemapPanel, {
+      store: treemapStore,
+      catalogs: CATALOGS,
+      getDocumentFilename: () => getCurrentTab().filename ?? 'untitled.xml',
+      onSelectOffset: (offset: number) => {
+        editor?.setSelection(offset, {
+          focus: true,
+          scrollIntoView: true,
+        });
+        scheduleXPathLookupForTab(tabsManager.activeTabId, 0);
+      },
+    }),
+    treemapBody,
+  );
+
   window.addEventListener('pagehide', () => {
     clearDebounce();
     clearXPathDebounce();
     clearOutlineDebounce();
     clearStatsDebounce();
+    clearTreemapDebounce();
     editor?.dispose();
     workerClient.dispose();
     xpathWorkerClient.dispose();
     analysisWorkerClient.dispose();
     statsWorkerClient.dispose();
+    treemapWorkerClient.dispose();
     render(null, outlineBody);
     render(null, statsBody);
+    render(null, treemapBody);
   });
 
   tabList.addEventListener('keydown', (event) => {
@@ -2417,11 +2719,15 @@ function mountApp(): void {
     clearDebounce();
     clearOutlineDebounce();
     clearStatsDebounce();
+    clearTreemapDebounce();
     analysisWorkerClient.cancel();
     statsWorkerClient.cancel();
+    treemapWorkerClient.cancel();
     pendingStatsTabIds.delete(tabsManager.activeTabId);
+    pendingTreemapTabIds.delete(tabsManager.activeTabId);
     const activeId = tabsManager.activeTabId;
     staleStatsTabIds.add(activeId);
+    staleTreemapTabIds.add(activeId);
     const sampleXml = t('preview.sampleXml');
     const freshState = editor?.createEmptyState(sampleXml) ?? null;
 
@@ -2438,6 +2744,7 @@ function mountApp(): void {
     }));
     outlineStore.applyValidationStatus(activeId, { kind: 'empty' }, { resetExpanded: true });
     statsStore.applyValidationStatus(activeId, { kind: 'empty' });
+    treemapStore.applyValidationStatus(activeId, { kind: 'empty' });
     if (freshState) {
       editor?.setState(freshState);
     }
@@ -2464,10 +2771,14 @@ function mountApp(): void {
       workerClient.cancel();
       clearOutlineDebounce();
       clearStatsDebounce();
+      clearTreemapDebounce();
       analysisWorkerClient.cancel();
       statsWorkerClient.cancel();
+      treemapWorkerClient.cancel();
       pendingStatsTabIds.delete(targetTabId);
       staleStatsTabIds.delete(targetTabId);
+      pendingTreemapTabIds.delete(targetTabId);
+      staleTreemapTabIds.delete(targetTabId);
       tabsManager = updateTab(tabsManager, targetTabId, (tab) => ({
         ...tab,
         checkEpoch: tab.checkEpoch + 1,
@@ -2476,6 +2787,7 @@ function mountApp(): void {
       }));
       outlineStore.applyValidationStatus(targetTabId, { kind: 'too-large', limitMb: 1 });
       statsStore.applyValidationStatus(targetTabId, { kind: 'too-large', limitMb: 1 });
+      treemapStore.applyValidationStatus(targetTabId, { kind: 'too-large', limitMb: 1 });
       clearXPathStatusForTab(targetTabId);
       updateStatusViews();
       return;
@@ -2537,7 +2849,9 @@ function mountApp(): void {
       }));
       outlineStore.applyValidationStatus(targetTabId, errStatus);
       statsStore.applyValidationStatus(targetTabId, errStatus);
+      treemapStore.applyValidationStatus(targetTabId, errStatus);
       staleStatsTabIds.delete(targetTabId);
+      staleTreemapTabIds.delete(targetTabId);
       updateStatusViews();
       return;
     }
@@ -2560,7 +2874,9 @@ function mountApp(): void {
       }));
       outlineStore.applyValidationStatus(targetTabId, timeoutStatus);
       statsStore.applyValidationStatus(targetTabId, timeoutStatus);
+      treemapStore.applyValidationStatus(targetTabId, timeoutStatus);
       staleStatsTabIds.delete(targetTabId);
+      staleTreemapTabIds.delete(targetTabId);
       updateStatusViews();
       return;
     }
@@ -2579,7 +2895,9 @@ function mountApp(): void {
       }));
       outlineStore.applyValidationStatus(targetTabId, errorStatus);
       statsStore.applyValidationStatus(targetTabId, errorStatus);
+      treemapStore.applyValidationStatus(targetTabId, errorStatus);
       staleStatsTabIds.delete(targetTabId);
+      staleTreemapTabIds.delete(targetTabId);
       updateStatusViews();
       return;
     }
@@ -2620,7 +2938,9 @@ function mountApp(): void {
       }));
       outlineStore.applyValidationStatus(targetTabId, nextStatus);
       statsStore.applyValidationStatus(targetTabId, nextStatus);
+      treemapStore.applyValidationStatus(targetTabId, nextStatus);
       staleStatsTabIds.delete(targetTabId);
+      staleTreemapTabIds.delete(targetTabId);
       updateStatusViews();
       return;
     }

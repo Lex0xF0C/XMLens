@@ -27,6 +27,15 @@
   --cm-string: #166534;
   --cm-comment: #4b5563;
   --cm-keyword: #6d28d9;
+  --treemap-fill-0: #ffffff;
+  --treemap-fill-1: #f3f4f6;
+  --treemap-fill-2: #e5e7eb;
+  --treemap-fill-3: #f9fafb;
+  --treemap-fill-4: #eceef1;
+  --treemap-fill-5: #dfe3e8;
+  --treemap-tile-stroke: #6b7280;
+  --treemap-group-stroke: #374151;
+  --treemap-ancestor-fill: #dbeafe;
 }
 
 :root[data-theme='dark'] {
@@ -56,6 +65,15 @@
   --cm-string: #86efac;
   --cm-comment: #9ca3af;
   --cm-keyword: #c4b5fd;
+  --treemap-fill-0: #0f172a;
+  --treemap-fill-1: #1e293b;
+  --treemap-fill-2: #172033;
+  --treemap-fill-3: #263244;
+  --treemap-fill-4: #131c2e;
+  --treemap-fill-5: #202b3d;
+  --treemap-tile-stroke: #64748b;
+  --treemap-group-stroke: #94a3b8;
+  --treemap-ancestor-fill: #1e3a8a;
 }
 
 :root[data-theme='high-contrast'] {
@@ -85,6 +103,15 @@
   --cm-string: #80ff80;
   --cm-comment: #d4d4d8;
   --cm-keyword: #f0abfc;
+  --treemap-fill-0: #000000;
+  --treemap-fill-1: #121212;
+  --treemap-fill-2: #0a0a0a;
+  --treemap-fill-3: #1a1a1a;
+  --treemap-fill-4: #050505;
+  --treemap-fill-5: #161616;
+  --treemap-tile-stroke: #ffffff;
+  --treemap-group-stroke: #fde047;
+  --treemap-ancestor-fill: #004466;
 }
 
 *,
@@ -351,7 +378,8 @@ select {
 
 .diagnostics-body,
 .outline-body,
-.stats-body {
+.stats-body,
+.treemap-body {
   flex: 1;
   min-height: 0;
   overflow: auto;
@@ -364,14 +392,16 @@ select {
 }
 
 .outline-container,
-.stats-container {
+.stats-container,
+.treemap-container {
   display: flex;
   flex-direction: column;
   gap: 8px;
 }
 
 .outline-status,
-.stats-status {
+.stats-status,
+.treemap-status {
   margin: 0;
   padding: 6px 8px;
   border: 1px solid var(--border-subtle);
@@ -381,19 +411,137 @@ select {
 }
 
 .outline-status.is-invalid,
-.stats-status.is-invalid {
+.stats-status.is-invalid,
+.treemap-status.is-invalid {
   color: var(--error-text);
   border-color: var(--error-border);
 }
 
 .outline-truncated-banner,
-.stats-truncated-banner {
+.stats-truncated-banner,
+.treemap-truncated-banner {
   margin: 0;
   padding: 5px 8px;
   border: 1px solid var(--warning-border);
   border-radius: 2px;
   background: var(--bg-pane-header);
   color: var(--warning-text);
+}
+
+.treemap-toolbar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+}
+
+.treemap-export-btn {
+  min-height: 24px;
+}
+
+.treemap-canvas-wrap {
+  border: 1px solid var(--border-subtle);
+  border-radius: 2px;
+  background: var(--bg-surface);
+  padding: 4px;
+}
+
+.treemap-svg {
+  display: block;
+  width: 100%;
+  height: auto;
+}
+
+.treemap-tile {
+  cursor: pointer;
+}
+
+.treemap-tile:focus {
+  outline: none;
+}
+
+.treemap-tile-rect {
+  stroke: var(--treemap-tile-stroke);
+  stroke-width: 1px;
+}
+
+.treemap-depth-0 .treemap-tile-rect {
+  fill: var(--treemap-fill-0);
+}
+
+.treemap-depth-1 .treemap-tile-rect {
+  fill: var(--treemap-fill-1);
+}
+
+.treemap-depth-2 .treemap-tile-rect {
+  fill: var(--treemap-fill-2);
+}
+
+.treemap-depth-3 .treemap-tile-rect {
+  fill: var(--treemap-fill-3);
+}
+
+.treemap-depth-4 .treemap-tile-rect {
+  fill: var(--treemap-fill-4);
+}
+
+.treemap-depth-5 .treemap-tile-rect {
+  fill: var(--treemap-fill-5);
+}
+
+.treemap-tile:hover .treemap-tile-rect {
+  fill: var(--bg-control-hover);
+}
+
+.treemap-tile.is-ancestor-selected .treemap-tile-rect {
+  fill: var(--treemap-ancestor-fill);
+  stroke: var(--focus-ring);
+  stroke-width: 2px;
+}
+
+.treemap-tile.is-selected .treemap-tile-rect {
+  fill: var(--selection-bg);
+  stroke: var(--focus-ring);
+  stroke-width: 2.5px;
+}
+
+.treemap-tile:focus-visible .treemap-tile-rect {
+  stroke: var(--focus-ring);
+  stroke-width: 3px;
+}
+
+.treemap-tile-text {
+  fill: var(--text-primary);
+  font-family: var(--font-mono);
+  font-size: 11px;
+  pointer-events: none;
+  user-select: none;
+}
+
+.treemap-group-frame {
+  fill: none;
+  stroke: var(--treemap-group-stroke);
+  stroke-width: 1.5px;
+  pointer-events: none;
+}
+
+.treemap-group-frame.is-selected {
+  stroke: var(--focus-ring);
+  stroke-width: 2.5px;
+}
+
+.treemap-table-section {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.treemap-table-row.is-selected {
+  background: var(--selection-bg);
+}
+
+.treemap-table-row.is-selected .treemap-table-btn {
+  font-weight: 600;
 }
 
 .stats-summary-section {

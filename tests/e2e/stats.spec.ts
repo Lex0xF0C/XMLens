@@ -33,9 +33,11 @@ for (const locale of LOCALES) {
       await expect(diagPanel).toBeVisible();
       await expect(statsPanel).toBeHidden();
 
-      // Switch to Statistics via keyboard (End -> #side-tab-stats) while empty
+      // Switch to Statistics via keyboard (ArrowRight x2 -> #side-tab-stats) while empty
       await diagTab.focus();
-      await page.keyboard.press('End');
+      await page.keyboard.press('ArrowRight');
+      await expect(outlineTab).toBeFocused();
+      await page.keyboard.press('ArrowRight');
       await expect(statsTab).toBeFocused();
       await expect(statsTab).toHaveAttribute('aria-selected', 'true');
       await expect(statsPanel).toBeVisible();
@@ -47,7 +49,7 @@ for (const locale of LOCALES) {
         await expectNoAxeViolations(page, `${locale}:stats-empty`);
       }
 
-      // Keyboard navigation across 3 side tabs (ArrowLeft -> Outline, ArrowLeft -> Diagnostics, Home -> Diagnostics)
+      // Keyboard navigation across side tabs (ArrowLeft -> Outline, Home -> Diagnostics)
       await statsTab.focus();
       await page.keyboard.press('ArrowLeft');
       await expect(outlineTab).toBeFocused();

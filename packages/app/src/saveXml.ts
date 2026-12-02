@@ -171,10 +171,14 @@ export function prepareXmlSaveBytes(
 /**
  * Triggers a client-only `<a download>` + `Blob` download and revokes the object URL afterwards.
  */
-export function triggerBlobDownload(bytes: Uint8Array, filename: string): void {
+export function triggerBlobDownload(
+  bytes: Uint8Array,
+  filename: string,
+  mimeType: string = 'application/xml',
+): void {
   const copy = new Uint8Array(bytes.byteLength);
   copy.set(bytes);
-  const blob = new Blob([copy], { type: 'application/xml' });
+  const blob = new Blob([copy], { type: mimeType });
   const url = URL.createObjectURL(blob);
   const anchor = document.createElement('a');
   anchor.className = 'hidden-download-link';

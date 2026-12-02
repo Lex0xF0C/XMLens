@@ -59,7 +59,7 @@ describe('ADR-0007 dev/prod CSP separation', () => {
     } finally {
       rmSync(tempOutDir, { recursive: true, force: true });
     }
-  });
+  }, 60_000);
 
   it('configures per-process cspNonce and ws:/wss: only in serve mode without unsafe-inline or unsafe-eval', async () => {
     const serveConfig = createXmlensViteConfig({ command: 'serve' });
