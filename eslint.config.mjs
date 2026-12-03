@@ -19,7 +19,7 @@ export default tseslint.config(
     },
   },
   {
-    files: ['scripts/**/*.mjs', 'tests/**/*.test.mjs'],
+    files: ['scripts/**/*.mjs', 'tests/**/*.test.mjs', 'spikes/**/*.mjs'],
     languageOptions: {
       globals: {
         Buffer: 'readonly',
@@ -35,7 +35,7 @@ export default tseslint.config(
     },
   },
   {
-    files: ['packages/core/**/*.ts', 'packages/viz/**/*.ts'],
+    files: ['packages/core/**/*.ts', 'packages/viz/**/*.ts', 'spikes/large-doc/**/*.ts'],
     rules: {
       'no-restricted-globals': [
         'error',

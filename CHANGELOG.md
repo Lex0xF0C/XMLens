@@ -7,6 +7,23 @@ This changelog separates **development changelog versions** (`DEV-NNNN`, monoton
 
 (none)
 
+## [DEV-0035] - 2026-12-03
+
+- **Sync:** direct
+- **Refs:** package.json, eslint.config.mjs, spikes/large-doc/tsconfig.json, spikes/large-doc/generator.ts, spikes/large-doc/benchmark.ts, spikes/large-doc/generator.test.ts, spikes/large-doc/run-benchmark.mjs, docs/feature-matrix.md, docs/adr/0015-ui-framework.md, docs/adr/0017-large-document-tiers.md, CHANGELOG.md
+
+### Added
+
+- **Spike S5 large-document Node-only benchmark harness (`spikes/large-doc/`):**
+  - Added strict DOM-free `ES2022` spike directory (`spikes/large-doc/tsconfig.json` wired into `npm run typecheck`, ESLint Node/DOM-free rules in `eslint.config.mjs`) with zero new npm dependencies and zero `Math.random()`.
+  - Added deterministic synthetic XML generators (`spikes/large-doc/generator.ts`: `flat`, `medium-depth` cycling depth `50..200`, and `realistic-akn-cjk` Akoma Ntoso mixed content with Japanese text at `1 / 2 / 5 / 10 MiB`), Vitest smoke tests (`spikes/large-doc/generator.test.ts`), benchmark runner (`spikes/large-doc/benchmark.ts` measuring `@xmlens/core` `checkWellFormedness`, `buildOutline`, `computeXmlStats`, `getXPathAtOffset`, `formatXml` + `@xmlens/viz` `buildTreemapLayout`, `1` warmup + `5` measured runs reporting medians), and CLI script (`spikes/large-doc/run-benchmark.mjs`, supporting `--json`, `--sizes=...`, `--shapes=...`, and immediate per-row streaming).
+- **`docs/adr/0017-large-document-tiers.md` (`Status: Proposed`):**
+  - Recorded `DEV-0035` Spike S5 benchmark measurements (`Node v22.23.5`, `linux 4.19.0-gvisor x64`, `4` vCPUs, `cpuModel: unknown`, `12,288 MiB` RAM), code-backed bottleneck analysis (`getXPathAtOffset` full re-parse approaching `5s` worker timeout at `10 MiB`, `500,000` node/element truncation on `10 MiB flat`/`medium-depth`, `formatXml` `20.7x` character expansion, `3.8x` element-density divergence, non-virtualized `OutlinePanel.tsx`), staged size-tier options (**Option A** conservative `1 / 1–5 / >5 MiB` vs. **Option B** §5.4 hybrid bytes+elements), open maintainer decisions, and explicit **`unverified`** browser scope (CodeMirror rendering, worker `postMessage` clone cost, browser memory/GC, real hardware). Production `MAX_PREVIEW_BYTES` (`1 MiB`) remains unchanged.
+
+### Changed
+
+- Updated `docs/feature-matrix.md` (§5) and `docs/adr/0015-ui-framework.md` to record `DEV-0034` (`commit fb4c250`) GitHub Actions CI run `46875896771` (`Success`, `3m31s`) verifying `tests/e2e/treemap.spec.ts` (keyboard navigation, caret sync, SVG export, invalid XML, and Chromium/WebKit `wcag22aa` `axe`) and to reference `ADR-0017` (`Proposed`) for `Large-document tiered mode`, while keeping cross-browser PNG export behavior, Firefox × `axe` (`DEV-0026`), real-device IME, screen-reader readout, `5 MB`-document rendering performance, and `stats.*`/`treemap.*` `ja` translations (`needs-ja-review`) explicitly marked **`unverified`**.
+
 ## [DEV-0034] - 2026-12-02
 
 - **Sync:** direct
