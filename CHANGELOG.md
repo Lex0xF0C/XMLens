@@ -7,6 +7,24 @@ This changelog separates **development changelog versions** (`DEV-NNNN`, monoton
 
 (none)
 
+## [DEV-0036] - 2026-12-04
+
+- **Sync:** direct
+- **Refs:** packages/core/src/xpathAtOffset.ts, packages/core/src/index.ts, packages/core/src/xpathAtOffset.test.ts, spikes/large-doc/benchmark.ts, spikes/large-doc/run-benchmark.mjs, spikes/large-doc/generator.test.ts, docs/adr/0017-large-document-tiers.md, docs/feature-matrix.md, CHANGELOG.md
+
+### Added
+
+- **DOM-free outline-indexed XPath lookup (`packages/core`):**
+  - Added pure iterative `getXPathFromOutline(nodes: readonly OutlineNode[], offset: number): XPathFromOutlineResult` in `packages/core/src/xpathAtOffset.ts` (exported from `packages/core/src/index.ts`) using `findOutlineNodeAtOffset`, iterative `parentId` ancestor walking, and exponential-galloping subtree skipping (`O(totalSiblingsAlongPath)`) without re-parsing XML or calling `checkWellFormedness`, matching `getXPathAtOffset` tag-boundary (`start < offset < end`), offset-clamping (`NaN` / negative / `Infinity`), and `{ ok: true, segments, xpath, breadcrumb }` shape (`5,000+`-level iterative safe). Left un-wired in `packages/app` and `@xmlens/workers` pending maintainer approval of `ADR-0017` Open Decision #3.
+  - Added `6` unit tests in `packages/core/src/xpathAtOffset.test.ts` verifying full parity with `getXPathAtOffset` across empty inputs, clamping, prologue/epilogue boundaries, namespaces/prefix redeclarations, mixed content/CDATA/comments/PIs/DOCTYPE entities, BOM/CJK/surrogate pairs, and `5,000`-level nesting.
+- **Isolated Spike S5 execution & `getXPathFromOutline` column (`spikes/large-doc/`):**
+  - Added `--isolate` mode to `spikes/large-doc/run-benchmark.mjs` spawning a fresh child `node` process per `(shape, size)` row with incremental per-row output, added `getXPathFromOutline` lookup-only timing (`buildOutline` reported separately) to `spikes/large-doc/benchmark.ts`, and added parity assertions to `spikes/large-doc/generator.test.ts`.
+
+### Changed
+
+- **Spike S5 bundler cleanup (`spikes/large-doc/run-benchmark.mjs`):** Replaced direct import of undeclared transitive dependency `esbuild` with `build` (`build: { ssr }`) from `vite` (declared in root `package.json` `devDependencies`) without adding any dependencies.
+- **CI & benchmark documentation sync (`docs/adr/0017-large-document-tiers.md`, `docs/feature-matrix.md`):** Recorded `DEV-0035` (`commit 9a6aef1`) GitHub Actions CI run `47126744256` (`Success`, `6m25s`), kept `ADR-0017` at `Status: Proposed`, preserved `DEV-0035` non-isolated timings alongside new `DEV-0036` `--isolate` measurements (confirming the `5 MiB` vs. `10 MiB` `checkWellFormedness`/`buildOutline` inversion resolved monotonically across all sizes and `getXPathFromOutline` reduced `1–10 MiB` lookup to `0.669–7.336 ms` vs. `155.1–4,590.7 ms`), kept `MAX_PREVIEW_BYTES` (`1 MiB`) and worker timeouts unchanged, and kept browser-side metrics (`CodeMirror`, `postMessage`, `OutlinePanel` DOM, heap/GC, real hardware) explicitly **`unverified`**.
+
 ## [DEV-0035] - 2026-12-03
 
 - **Sync:** direct

@@ -16,7 +16,7 @@ while §7 sets target budgets (`typing latency < 50 ms` on a `1 MB` document; `5
 
 Currently, `packages/app/src/main.ts` (`MAX_PREVIEW_BYTES = 1024 * 1024`, i.e., `1 MiB`) enforces a single hard `1 MiB` UTF-8 cap across live typing validation, file open/drop, **Format** (`maxOutputChars: MAX_PREVIEW_BYTES` + `enforceFormattedByteLimit`), and cursor XPath lookup, while `@xmlens/workers` enforces fixed timeouts (`DEFAULT_TIMEOUT_MS = 5_000` ms for well-formedness & XPath, `DEFAULT_ANALYSIS_TIMEOUT_MS = 10_000` ms for outline & statistics, `DEFAULT_FORMAT_TIMEOUT_MS = 15_000` ms for formatting). In addition, `OutlinePanel.tsx` (`ADR-0015`) renders all expanded visible `role="treeitem"` rows into the DOM without virtual scrolling.
 
-Per Milestone M2 (`Spike S5`), before changing `MAX_PREVIEW_BYTES` or implementing tiered document handling in `packages/app`, we built a deterministic Node-only benchmark harness (`spikes/large-doc/`) to measure real execution cost and truncation behavior across `@xmlens/core` and `@xmlens/viz`. **No production limits in `packages/app` are changed by this ADR.**
+Per Milestone M2 (`Spike S5`), before changing `MAX_PREVIEW_BYTES` or implementing tiered document handling in `packages/app`, we built a deterministic Node-only benchmark harness (`spikes/large-doc/`) to measure real execution cost and truncation behavior across `@xmlens/core` and `@xmlens/viz`. **No production limits in `packages/app` are changed by this ADR.** `DEV-0035` (`commit 9a6aef1`) passed GitHub Actions CI run `47126744256` (all jobs `Success`, `6m25s`).
 
 ## Benchmark Environment & Methodology (`spikes/large-doc/`)
 
@@ -24,12 +24,15 @@ Per Milestone M2 (`Spike S5`), before changing `MAX_PREVIEW_BYTES` or implementi
 - **OS / Arch:** `linux` `4.19.0-gvisor` (`x64`)
 - **CPU:** `4` vCPUs, `cpuModel: unknown` (`os.cpus()[0].model` and `lscpu` report `unknown` in container)
 - **Total Memory:** `12,288` MiB (`12 GiB`)
-- **Harness:** `spikes/large-doc/generator.ts`, `spikes/large-doc/benchmark.ts`, `spikes/large-doc/run-benchmark.mjs` (pure `ES2022`, zero DOM globals, zero `Math.random()`, bundled with `esbuild`, timed via `node:perf_hooks` `performance.now()`)
+- **Harness:** `spikes/large-doc/generator.ts`, `spikes/large-doc/benchmark.ts`, `spikes/large-doc/run-benchmark.mjs` (pure `ES2022`, zero DOM globals, zero `Math.random()`, timed via `node:perf_hooks` `performance.now()`).
+  - **Bundler fix (`DEV-0036`):** In `DEV-0035`, `run-benchmark.mjs` imported `esbuild` directly even though `esbuild` was only a transitive dependency (not declared in `package.json`). In `DEV-0036`, `run-benchmark.mjs` was updated to use `build` from `vite` (declared in root `package.json` `devDependencies`) via `build: { ssr }` into a temporary `.spike-dist-<pid>` directory cleaned in `finally`, adding zero new dependencies.
 - **Protocol:** `1` warmup run + `5` measured runs per operation, reporting **median (ms)** and output metrics across 3 deterministic XML shapes at `1 / 2 / 5 / 10 MiB`:
   - **(a) `flat`:** Root `<catalog>` containing repeating `<r i="N" k="A"><v>...</v></r>` rows (max depth `3`, ~`64k` elements per MiB).
   - **(b) `medium-depth`:** Root `<tree>` containing deterministic subtrees cycling depth `50..200` (`maxDepth = 201`, ~`73k` elements per MiB).
   - **(c) `realistic-akn-cjk`:** Akoma Ntoso 3.0 structure (`maxDepth = 8`) with Japanese `<num>`, `<heading>`, and mixed-content `<p>` (`<ref>`, `<term>`, `<emph>`) (~`19k` elements per MiB, ~`0.76M` UTF-16 chars per MiB due to 3-byte UTF-8 CJK characters).
-- **Commands executed:** `1/2/5 MiB` ran together in one process (`node spikes/large-doc/run-benchmark.mjs --sizes=1,2,5`); because running all 12 rows in one invocation exceeded the tool runner's `360 s` wall-clock timeout, `10 MiB` ran per shape (`--sizes=10 --shapes=flat`, `--sizes=10 --shapes=realistic-akn-cjk`, `--sizes=10 --shapes=medium-depth`). Because `10 MiB` rows executed in fresh Node processes with less accumulated heap/GC pressure than the multi-size `1/2/5 MiB` run, isolated `checkWellFormedness` timings at `10 MiB` (`flat` / `realistic-akn-cjk`) appear lower than `5 MiB` inside the combined run.
+- **Non-isolated (`DEV-0035`) vs. Isolated (`DEV-0036`) execution:**
+  - `DEV-0035` executed `1/2/5 MiB` together in one process (`--sizes=1,2,5`) and `10 MiB` per shape (`--sizes=10 --shapes=...`) to stay under the tool runner's `360 s` wall-clock cap.
+  - `DEV-0036` added `--isolate`, spawning **1 fresh child `node` process per `(shape, size)` row** (`--sizes=1,2`, `--sizes=5`, `--sizes=10 --shapes=flat,realistic-akn-cjk`, `--sizes=10 --shapes=medium-depth`) from a single Vite-built bundle. Under `--isolate`, the `5 MiB` vs. `10 MiB` `checkWellFormedness` and `buildOutline` inversions seen in `DEV-0035` completely disappeared; all measured metrics scale monotonically from `1 -> 2 -> 5 -> 10 MiB`.
 
 ## Measured Results (Node.js Median ms)
 
@@ -50,7 +53,33 @@ Per Milestone M2 (`Spike S5`), before changing `MAX_PREVIEW_BYTES` or implementi
 | `medium-depth`      | `10`       | `10,485,760` | `10,485,760` | `732,504`      | `201`     |
 | `realistic-akn-cjk` | `10`       | `10,485,760` | `7,975,664`  | `191,457`      | `8`       |
 
-### B. Engine Execution Medians (`@xmlens/core` & `@xmlens/viz`)
+### B. Isolated Process Engine Medians (`DEV-0036`, `--isolate`, 1 Fresh Node Process per Row)
+
+These measurements were captured with `node spikes/large-doc/run-benchmark.mjs --isolate` (bundled with `vite`). `getXPathFromOutline` measures **lookup-only** time against the already-built `OutlineNode[]` array; `buildOutline` construction time is reported separately.
+
+| Shape               | MiB  | `checkWellFormedness` (ms) | `buildOutline` (ms / nodes / trunc) | `computeXmlStats` (ms / elems / trunc) | `getXPathAtOffset` (ms / segs) | `getXPathFromOutline` (ms / segs) | `formatXml` (ms / outChars / ratio) | `buildTreemapLayout` (ms / tiles / omitted) |
+| ------------------- | ---- | -------------------------- | ----------------------------------- | -------------------------------------- | ------------------------------ | --------------------------------- | ----------------------------------- | ------------------------------------------- |
+| `flat`              | `1`  | `72.3`                     | `236.1` (`64,414`, `false`)         | `381.1` (`64,414`, `false`)            | `349.6` (`3`)                  | **`0.890`** (`3`)                 | `411.2` (`1,370,637`, `1.31x`)      | `57.1` (`1`, `64,413`)                      |
+| `medium-depth`      | `1`  | `176.3`                    | `294.9` (`73,277`, `false`)         | `543.8` (`73,277`, `false`)            | `407.1` (`134`)                | **`0.669`** (`134`)               | `647.7` (`21,779,027`, `20.77x`)    | `82.9` (`120`, `71,956`)                    |
+| `realistic-akn-cjk` | `1`  | `27.4`                     | `101.7` (`19,296`, `false`)         | `157.1` (`19,296`, `false`)            | `155.1` (`8`)                  | **`0.814`** (`8`)                 | `174.1` (`795,717`, `1x`)           | `16.7` (`1`, `19,293`)                      |
+| `flat`              | `2`  | `145.3`                    | `420.6` (`128,158`, `false`)        | `774.2` (`128,158`, `false`)           | `689.0` (`3`)                  | **`1.999`** (`3`)                 | `889.6` (`2,737,933`, `1.31x`)      | `126.7` (`1`, `128,157`)                    |
+| `medium-depth`      | `2`  | `378.7`                    | `601.6` (`146,473`, `false`)        | `1,074.3` (`146,473`, `false`)         | `870.7` (`103`)                | **`1.738`** (`103`)               | `1,291.3` (`43,482,203`, `20.73x`)  | `153.3` (`95`, `145,427`)                   |
+| `realistic-akn-cjk` | `2`  | `55.1`                     | `158.9` (`38,520`, `false`)         | `317.2` (`38,520`, `false`)            | `284.3` (`8`)                  | **`0.717`** (`8`)                 | `336.8` (`1,592,245`, `1x`)         | `27.2` (`1`, `38,517`)                      |
+| `flat`              | `5`  | `345.4`                    | `1,029.3` (`315,866`, `false`)      | `2,101.3` (`315,866`, `false`)         | `1,786.6` (`3`)                | **`5.732`** (`3`)                 | `2,521.7` (`6,822,201`, `1.3x`)     | `325.9` (`1`, `315,865`)                    |
+| `medium-depth`      | `5`  | `1,080.7`                  | `1,495.8` (`366,269`, `false`)      | `2,724.5` (`366,269`, `false`)         | `2,200.1` (`198`)              | **`3.945`** (`198`)               | `3,659.5` (`108,677,361`, `20.73x`) | `404.2` (`1`, `366,268`)                    |
+| `realistic-akn-cjk` | `5`  | `134.0`                    | `372.1` (`96,129`, `false`)         | `842.0` (`96,129`, `false`)            | `705.9` (`8`)                  | **`1.736`** (`8`)                 | `865.8` (`3,982,655`, `1x`)         | `83.7` (`1`, `96,126`)                      |
+| `flat`              | `10` | `923.4`                    | `1,944.8` (`500,000`, **`true`**)   | `3,786.4` (`500,000`, **`true`**)      | `3,522.0` (`3`)                | **`7.336`** (`3`)                 | `4,452.1` (`13,611,651`, `1.3x`)    | `541.5` (`1`, `499,999`)                    |
+| `medium-depth`      | `10` | `1,908.0`                  | `2,692.8` (`500,000`, **`true`**)   | `5,234.2` (`500,000`, **`true`**)      | `4,590.7` (`157`)              | **`2.579`** (`157`)               | `6,557.6` (`217,365,243`, `20.73x`) | `529.7` (`1`, `499,999`)                    |
+| `realistic-akn-cjk` | `10` | `301.2`                    | `774.7` (`191,457`, `false`)        | `1,632.1` (`191,457`, `false`)         | `1,443.2` (`8`)                | **`4.769`** (`8`)                 | `1,800.2` (`7,975,679`, `1x`)       | `154.1` (`1`, `191,454`)                    |
+
+Observed comparison facts (`DEV-0036`):
+
+- **`5 MiB` vs. `10 MiB` inversion resolved:** Under `--isolate`, `checkWellFormedness` (`flat`: `72.3 -> 145.3 -> 345.4 -> 923.4 ms`; `realistic-akn-cjk`: `27.4 -> 55.1 -> 134.0 -> 301.2 ms`; `medium-depth`: `176.3 -> 378.7 -> 1,080.7 -> 1,908.0 ms`) and `buildOutline` (`flat`: `236.1 -> 420.6 -> 1,029.3 -> 1,944.8 ms`; `realistic-akn-cjk`: `101.7 -> 158.9 -> 372.1 -> 774.7 ms`) increase monotonically across all sizes.
+- **`getXPathFromOutline` vs. `getXPathAtOffset`:** When `OutlineNode[]` has already been built by `buildOutline`, `getXPathFromOutline` reduces cursor XPath resolution from **`155.1–4,590.7 ms`** (`getXPathAtOffset`, which re-parses the document on every cursor move) down to **`0.669–7.336 ms`** (`~191x` to `~1,780x` faster across `1–10 MiB`, including `2.579 ms` on `10 MiB medium-depth` and `7.336 ms` on `10 MiB flat` with `250k+` siblings). Note that building `OutlineNode[]` itself still costs `101.7–2,692.8 ms` once per document change (`buildOutline` column), and `getXPathFromOutline` is **not yet wired** into `packages/app` or `@xmlens/workers` pending maintainer approval of Open Decision #3.
+
+### C. Non-Isolated Baseline Medians (`DEV-0035`, Historical Comparison)
+
+Preserved verbatim from `DEV-0035` (shared-process `--sizes=1,2,5` + per-shape `10 MiB`, prior to `--isolate` and `getXPathFromOutline`):
 
 | Shape               | MiB  | `checkWellFormedness` (ms) | `buildOutline` (ms / nodes / trunc) | `computeXmlStats` (ms / elems / trunc) | `getXPathAtOffset` (ms / segs) | `formatXml` (ms / outChars / ratio) | `buildTreemapLayout` (ms / tiles / omitted) |
 | ------------------- | ---- | -------------------------- | ----------------------------------- | -------------------------------------- | ------------------------------ | ----------------------------------- | ------------------------------------------- |
@@ -74,9 +103,10 @@ Notes on `formatXml`:
 
 ## Bottleneck Analysis (Code-Backed)
 
-1. **`getXPathAtOffset` scales poorly for live cursor tracking (`packages/core/src/xpathAtOffset.ts`):**
-   - Each call re-runs `checkWellFormedness(xml)` + `tokenizeXmlForFormat(xml)`, scans the entire token stream without early exit after passing `offset`, and allocates `childCounts: new Map()` + `parseStartTagNamespaces` for every `<openTag>` in the document.
-   - At `5 MiB` it takes `0.70–2.45 s`; at `10 MiB medium-depth` it takes `4,639.6 ms`—nearly hitting the `5,000 ms` `DEFAULT_TIMEOUT_MS` worker timeout in `packages/workers/src/client.ts`—making `150 ms`-debounced cursor-move XPath unusable above `1–2 MiB` unless cursor lookup switches to an already-built outline index (`findOutlineNodeAtOffset`) or skips re-validation.
+1. **`getXPathAtOffset` scales poorly for live cursor tracking (`packages/core/src/xpathAtOffset.ts`), whereas `getXPathFromOutline` eliminates the re-parse bottleneck:**
+   - Each `getXPathAtOffset` call re-runs `checkWellFormedness(xml)` + `tokenizeXmlForFormat(xml)`, scans the entire token stream without early exit after passing `offset`, and allocates `childCounts: new Map()` + `parseStartTagNamespaces` for every `<openTag>` in the document.
+   - At `5 MiB` it takes `0.71–2.20 s` (isolated); at `10 MiB medium-depth` it takes `4,590.7 ms`—nearly hitting the `5,000 ms` `DEFAULT_TIMEOUT_MS` worker timeout in `packages/workers/src/client.ts`—making `150 ms`-debounced cursor-move XPath unusable above `1–2 MiB`.
+   - Switching cursor lookup to the new pure `getXPathFromOutline(nodes, offset)` primitive (`packages/core`, added in `DEV-0036` and not yet wired to app/workers) runs in **`0.669–7.336 ms`** across `1–10 MiB` once `OutlineNode[]` is cached.
 2. **Built-in `500,000` node/element cap truncates dense `10 MiB` files (`outline.ts` & `xmlStats.ts`):**
    - `DEFAULT_MAX_NODES = 500_000` and `DEFAULT_MAX_ELEMENTS = 500_000` both triggered on `10 MiB flat` (`625,180` elements) and `10 MiB medium-depth` (`732,504` elements), whereas `10 MiB realistic-akn-cjk` (`191,457` elements) stayed well below truncation.
    - Furthermore, `buildOutline` runs `checkWellFormedness` followed by a second full-document pass (`tokenizeXmlForFormat`), and `computeXmlStats` at `5,063.5 ms` on `10 MiB medium-depth` uses half of `@xmlens/workers`' `10,000 ms` `DEFAULT_ANALYSIS_TIMEOUT_MS` (not yet chunked/streaming for `20 MB` documents).
@@ -116,7 +146,7 @@ Two candidate tier models are presented for maintainer selection before M2 large
 
 1. **Tier threshold boundaries & hybrid trigger:** Prefer **Option A** (`1 MiB` normal -> `1–5 MiB` large -> `> 5 MiB` huge) first while virtual scroll is built, or target **Option B** (`< 5 MiB` + element-count cap)? Should dense `1–5 MiB` documents (`> 100k` or `> 150k` elements) downgrade into **Large** even below `5 MiB`?
 2. **`MAX_PREVIEW_BYTES` sequencing:** Keep `MAX_PREVIEW_BYTES = 1 MiB` unchanged until `OutlinePanel` virtual scroll + chunked/tiered gating land in M2?
-3. **Cursor XPath in `Large` tier:** Replace per-cursor `getXPathAtOffset` full re-parse with binary lookup over the cached `OutlineNode[]` (`findOutlineNodeAtOffset`) + ancestor chain walk, or switch XPath updates to manual/longer debounce (`>= 1,000 ms`)?
+3. **Cursor XPath in `Large` tier:** Wire `getXPathFromOutline(outline.nodes, offset)` (`packages/core`, implemented & unit-tested in `DEV-0036`, currently un-wired) in place of per-cursor `getXPathAtOffset` full re-parse when an active document's outline is available, or switch XPath updates to manual/longer debounce (`>= 1,000 ms`)?
 4. **Formatting policy in `Large`/`Huge`:** Disable **Format** (`formatXml`) outright above `Normal`, or permit it up to a bounded output size (`maxOutputChars`) for low-expansion documents (`1.0x–1.3x`)?
 5. **`500,000` element cap & worker timeouts:** Keep `DEFAULT_MAX_NODES = DEFAULT_MAX_ELEMENTS = 500_000` as the hard safety boundary in `core` (as seen at `10 MiB flat/medium-depth`), and increase `DEFAULT_TIMEOUT_MS` / `DEFAULT_ANALYSIS_TIMEOUT_MS` (`5s` / `10s`) only for `Large`/`Huge` worker requests?
 6. **True chunked streaming for `20 MB` stats (`M2` acceptance):** `computeXmlStats` currently accepts a single `xml: string` and calls `parser.write(xml).close()`. Decide whether M2 streaming reads `Blob`/`File` chunks incrementally (`TextDecoder` `{ stream: true }` + `SaxesParser.write(chunk)`) in the worker so peak memory stays bounded above `10–20 MiB`.

@@ -84,8 +84,10 @@ export {
 
 export {
   getXPathAtOffset,
+  getXPathFromOutline,
   type XPathAtOffsetResult,
   type XPathFailureReason,
+  type XPathFromOutlineResult,
   type XPathSegment,
 } from './xpathAtOffset';
 

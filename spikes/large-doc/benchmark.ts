@@ -4,6 +4,7 @@ import {
   computeXmlStats,
   formatXml,
   getXPathAtOffset,
+  getXPathFromOutline,
   type OutlineNode,
 } from '../../packages/core/src/index';
 import { buildTreemapLayout } from '../../packages/viz/src/index';
@@ -42,6 +43,11 @@ export interface BenchmarkRow {
     readonly hotspotCount: number;
   };
   readonly getXPathAtOffset: TimingMetric & {
+    readonly ok: boolean;
+    readonly segmentCount: number;
+    readonly xpathLength: number;
+  };
+  readonly getXPathFromOutline: TimingMetric & {
     readonly ok: boolean;
     readonly segmentCount: number;
     readonly xpathLength: number;
@@ -139,6 +145,9 @@ export function runLargeDocBenchmarks(options?: BenchmarkOptions): readonly Benc
 
       const outlineNodes: readonly OutlineNode[] =
         outlineRun.lastResult.status === 'ok' ? outlineRun.lastResult.nodes : [];
+      const xpathFromOutlineRun = measureMedian(warmupRuns, measuredRuns, now, () =>
+        getXPathFromOutline(outlineNodes, doc.interiorOffset),
+      );
       const treemapRun = measureMedian(warmupRuns, measuredRuns, now, () =>
         buildTreemapLayout(outlineNodes),
       );
@@ -183,6 +192,12 @@ export function runLargeDocBenchmarks(options?: BenchmarkOptions): readonly Benc
           ok: xpathRun.lastResult.ok,
           segmentCount: xpathRun.lastResult.ok ? xpathRun.lastResult.segments.length : 0,
           xpathLength: xpathRun.lastResult.ok ? xpathRun.lastResult.xpath.length : 0,
+        },
+        getXPathFromOutline: {
+          ...xpathFromOutlineRun.timing,
+          ok: xpathFromOutlineRun.lastResult.ok,
+          segmentCount: xpathFromOutlineRun.lastResult.segments.length,
+          xpathLength: xpathFromOutlineRun.lastResult.xpath.length,
         },
         formatXml: {
           ...formatRun.timing,

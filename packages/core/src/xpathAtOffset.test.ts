@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { getXPathAtOffset } from './index';
+import { buildOutline, getXPathAtOffset, getXPathFromOutline } from './index';
 import { tokenizeXmlForFormat } from './xmlTokenizer';
 
 describe('getXPathAtOffset', () => {
@@ -263,5 +263,127 @@ describe('getXPathAtOffset', () => {
       expect(result.segments.length).toBeGreaterThanOrEqual(1);
     }
     expect(elapsedMs).toBeLessThan(5000);
+  });
+});
+
+describe('getXPathFromOutline', () => {
+  function requireOutlineNodes(xml: string) {
+    const outline = buildOutline(xml);
+    expect(outline.status).toBe('ok');
+    if (outline.status !== 'ok') {
+      throw new Error(`Expected ok outline, got ${outline.status}`);
+    }
+    return outline.nodes;
+  }
+
+  it('returns empty path for empty outline arrays or out-of-range/non-finite offsets', () => {
+    for (const pos of [
+      -10,
+      -0.5,
+      0,
+      5,
+      Number.NaN,
+      Number.POSITIVE_INFINITY,
+      Number.NEGATIVE_INFINITY,
+    ]) {
+      expect(getXPathFromOutline([], pos)).toEqual({
+        ok: true,
+        segments: [],
+        xpath: '',
+        breadcrumb: '',
+      });
+    }
+  });
+
+  it('matches getXPathAtOffset identically across boundaries, clamping, prologue/epilogue, and empty elements', () => {
+    const xml = '<?xml version="1.0"?>\n<!-- pre -->\n<a><b/>text<c>hi</c></a>\n<!-- post -->';
+    const nodes = requireOutlineNodes(xml);
+
+    for (const pos of [
+      -10,
+      -0.5,
+      Number.NaN,
+      Number.POSITIVE_INFINITY,
+      Number.NEGATIVE_INFINITY,
+      999_999,
+    ]) {
+      expect(getXPathFromOutline(nodes, pos)).toEqual(getXPathAtOffset(xml, pos));
+    }
+
+    for (let offset = 0; offset <= xml.length; offset += 1) {
+      expect(getXPathFromOutline(nodes, offset)).toEqual(getXPathAtOffset(xml, offset));
+    }
+
+    const emptyElem = '<a></a>';
+    const emptyNodes = requireOutlineNodes(emptyElem);
+    for (let offset = 0; offset <= emptyElem.length; offset += 1) {
+      expect(getXPathFromOutline(emptyNodes, offset)).toEqual(getXPathAtOffset(emptyElem, offset));
+    }
+  });
+
+  it('matches getXPathAtOffset identically for namespaces, expanded-name sibling counts, redeclarations, and deep subtrees', () => {
+    const xml =
+      '<akomaNtoso xmlns="urn:akn" xmlns:a="urn:ext" title=\'xmlns="urn:fake"\'>' +
+      '<act>' +
+      '<body>' +
+      '<article eId="1"><p>first<span>a</span><b>c</b><d><e>deep</e></d></p></article>' +
+      '<a:article xmlns:b="urn:ext" eId="2"><b:item/><item xmlns=""/></a:article>' +
+      '<alt:article xmlns:alt="urn:akn" eId="3"><num>3</num></alt:article>' +
+      '</body>' +
+      '</act>' +
+      '</akomaNtoso>';
+    const nodes = requireOutlineNodes(xml);
+
+    const probes = [
+      xml.indexOf('first'),
+      xml.indexOf('deep'),
+      xml.indexOf('<b:item/>') + 2,
+      xml.indexOf('<item xmlns=""/>') + 2,
+      xml.indexOf('<num>3</num>') + 5,
+    ];
+    for (const pos of probes) {
+      expect(getXPathFromOutline(nodes, pos)).toEqual(getXPathAtOffset(xml, pos));
+    }
+  });
+
+  it('matches getXPathAtOffset identically across mixed content, CDATA, comments, PIs, and DOCTYPE entities', () => {
+    const xml =
+      '<!DOCTYPE doc [<!ENTITY title "XMLens &amp; Co">]>' +
+      '<doc>' +
+      '<!-- inside comment -->' +
+      '<?pi target?>' +
+      '<p>Hello <b>&title;</b> <![CDATA[<ignored/>]]> world</p>' +
+      '</doc>';
+    const nodes = requireOutlineNodes(xml);
+
+    for (const pos of [
+      xml.indexOf('inside comment'),
+      xml.indexOf('target'),
+      xml.indexOf('&title;') + 2,
+      xml.indexOf('<ignored/>') + 2,
+    ]) {
+      expect(getXPathFromOutline(nodes, pos)).toEqual(getXPathAtOffset(xml, pos));
+    }
+  });
+
+  it('matches getXPathAtOffset identically across BOM, CJK text, and surrogate pairs', () => {
+    const xml = '\uFEFF<root><item>日本語𠮷野家</item><item>次</item></root>';
+    const nodes = requireOutlineNodes(xml);
+
+    for (const pos of [0, 1, xml.indexOf('野'), xml.indexOf('次'), xml.length]) {
+      expect(getXPathFromOutline(nodes, pos)).toEqual(getXPathAtOffset(xml, pos));
+    }
+  });
+
+  it('handles 5,000-level nesting iteratively without RangeError and matches getXPathAtOffset', () => {
+    const depth = 5000;
+    const xml = `${'<a>'.repeat(depth)}leaf${'</a>'.repeat(depth)}`;
+    const nodes = requireOutlineNodes(xml);
+    const leafOffset = xml.indexOf('leaf') + 2;
+
+    const fromOutline = getXPathFromOutline(nodes, leafOffset);
+    const direct = getXPathAtOffset(xml, leafOffset);
+    expect(fromOutline).toEqual(direct);
+    expect(fromOutline.segments).toHaveLength(depth);
   });
 });
