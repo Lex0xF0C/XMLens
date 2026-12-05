@@ -1,9 +1,16 @@
 /** XSLT dialog wiring: stylesheet files or Project choice, parameters, and the run. */
 import type { ProjectContext } from '../project/projectContext';
+import {
+  addTransformationScenario,
+  removeScenario,
+  transformationScenarios,
+} from '../project/scenarios';
+import { baseName } from '../project/projectModel';
 import { normalizeSelection } from '../xsd/xsdBundle';
 import {
   isStylesheetPath,
   listProjectStylesheetPaths,
+  parseXsltParams,
   resolveSelectedPath,
   XSLT_MAX_FILE_BYTES,
 } from '../xslt/xsltSummary';
@@ -78,11 +85,86 @@ export function bindXsltDialog(ctx: AppContext): void {
       x.projectSelect.value = state.xsltProjectPath;
     }
     x.projectSelect.disabled = sheets.length === 0;
+    const scenarios = transformationScenarios(project.manifest);
+    x.scenarioSelect.replaceChildren();
+    for (const scenario of scenarios) {
+      const opt = document.createElement('option');
+      opt.value = scenario.id;
+      opt.textContent = `${scenario.name} (${scenario.input})`;
+      x.scenarioSelect.appendChild(opt);
+    }
+    if (scenarios.length === 0) {
+      const none = document.createElement('option');
+      none.value = '';
+      none.textContent = t('xslt.scenario.none');
+      x.scenarioSelect.appendChild(none);
+    }
+    x.scenarioSelect.disabled = scenarios.length === 0;
+    x.scenarioRunBtn.disabled = scenarios.length === 0;
+    x.scenarioDeleteBtn.disabled = scenarios.length === 0;
   };
 
   const reloadProject = async (): Promise<void> => {
     project = await actions.loadProjectContext();
     renderSource();
+  };
+
+  const runScenario = async (): Promise<void> => {
+    const scenario = project?.manifest.scenarios.find((sc) => sc.id === x.scenarioSelect.value);
+    const stylesheetPath = scenario?.resources[0];
+    if (!project || !scenario || stylesheetPath === undefined) {
+      return;
+    }
+    say(t('xslt.dialog.running'));
+    if (!(await actions.openProjectFile(scenario.input))) {
+      say(t('xslt.scenario.inputMissing', { path: scenario.input }));
+      return;
+    }
+    if (await actions.runXsltTransform({ stylesheetPath, params: scenario.params })) {
+      x.dialog.close();
+    }
+  };
+
+  const saveScenario = async (): Promise<void> => {
+    const tab = actions.getCurrentTab();
+    const binding = state.projectBindings.get(tab.id);
+    if (!project || binding === undefined || binding.projectId !== project.projectId) {
+      say(t('xslt.scenario.needSaved'));
+      return;
+    }
+    const stylesheetPath = state.xsltProjectPath;
+    if (state.xsltSource !== 'project' || stylesheetPath === null) {
+      say(t('xslt.scenario.needStylesheet'));
+      return;
+    }
+    const parsed = parseXsltParams(x.paramsInput.value);
+    if (parsed.invalidLines.length > 0) {
+      say(t('xslt.params.invalid', { lines: parsed.invalidLines.join(', ') }));
+      return;
+    }
+    const name = x.scenarioNameInput.value.trim() || baseName(binding.path);
+    const ok = await actions.updateProjectManifest(
+      (m) =>
+        addTransformationScenario(m, {
+          name,
+          input: binding.path,
+          stylesheetPath,
+          params: parsed.params,
+        }).manifest,
+    );
+    x.scenarioNameInput.value = '';
+    await reloadProject();
+    say(ok ? t('xslt.scenario.saved', { name }) : t('xslt.scenario.saveFailed'));
+  };
+
+  const deleteScenario = async (): Promise<void> => {
+    const id = x.scenarioSelect.value;
+    if (id === '') {
+      return;
+    }
+    const ok = await actions.updateProjectManifest((m) => removeScenario(m, id));
+    await reloadProject();
+    say(ok ? t('xslt.scenario.deleted') : t('xslt.scenario.saveFailed'));
   };
 
   const addFromInput = async (input: HTMLInputElement): Promise<void> => {
@@ -142,6 +224,9 @@ export function bindXsltDialog(ctx: AppContext): void {
     renderFiles();
     say('');
   });
+  x.scenarioRunBtn.addEventListener('click', () => void runScenario());
+  x.scenarioSaveBtn.addEventListener('click', () => void saveScenario());
+  x.scenarioDeleteBtn.addEventListener('click', () => void deleteScenario());
   x.closeBtn.addEventListener('click', () => x.dialog.close());
   x.dialog.addEventListener('close', () => {
     ctx.clients.xsltWorkerClient.cancel();

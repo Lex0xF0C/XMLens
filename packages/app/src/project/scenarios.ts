@@ -21,10 +21,10 @@ export function schematronScenarios(manifest: ProjectManifest): readonly Project
   return manifest.scenarios.filter((s) => s.kind === 'validation' && usesSchematron(s));
 }
 
-function nextId(manifest: ProjectManifest): string {
+function nextId(manifest: ProjectManifest, prefix = 'validation'): string {
   const used = new Set(manifest.scenarios.map((s) => s.id));
   for (let n = 1; ; n += 1) {
-    const id = `validation-${n}`;
+    const id = `${prefix}-${n}`;
     if (!used.has(id)) {
       return id;
     }
@@ -69,6 +69,33 @@ export function addSchematronScenario(
     input: scenario.input,
     resources: [scenario.schemaPath],
     params: scenario.phase === '' ? {} : { phase: scenario.phase },
+  };
+  return { manifest: { ...manifest, scenarios: [...manifest.scenarios, added] }, id };
+}
+
+/** XSLT transformation scenarios: `resources[0]` is the stylesheet, `params` its parameters. */
+export function transformationScenarios(manifest: ProjectManifest): readonly ProjectScenario[] {
+  return manifest.scenarios.filter((s) => s.kind === 'transformation');
+}
+
+/** Adds a transformation scenario: `input` is transformed with the stylesheet at `stylesheetPath`. */
+export function addTransformationScenario(
+  manifest: ProjectManifest,
+  scenario: {
+    readonly name: string;
+    readonly input: string;
+    readonly stylesheetPath: string;
+    readonly params: Readonly<Record<string, string>>;
+  },
+): { readonly manifest: ProjectManifest; readonly id: string } {
+  const id = nextId(manifest, 'transformation');
+  const added: ProjectScenario = {
+    id,
+    kind: 'transformation',
+    name: scenario.name,
+    input: scenario.input,
+    resources: [scenario.stylesheetPath],
+    params: { ...scenario.params },
   };
   return { manifest: { ...manifest, scenarios: [...manifest.scenarios, added] }, id };
 }

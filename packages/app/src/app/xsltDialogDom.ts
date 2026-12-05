@@ -113,7 +113,45 @@ export function buildXsltDom() {
     attrs: { id: 'xslt-project-select' },
   });
   projectField.append(projectLabel, projectSelect);
-  projectSection.append(projectInfo, projectField);
+
+  const scenarioField = createEl('div', { className: 'save-field' });
+  const scenarioLabel = createEl('label', {
+    className: 'save-field-label',
+    attrs: { for: 'xslt-scenario-select' },
+  });
+  const scenarioSelect = createEl('select', {
+    className: 'tb-select',
+    attrs: { id: 'xslt-scenario-select' },
+  });
+  const scenarioRunBtn = createEl('button', {
+    className: 'tb-btn',
+    attrs: { id: 'xslt-scenario-run', type: 'button' },
+  });
+  const scenarioDeleteBtn = createEl('button', {
+    className: 'tb-btn',
+    attrs: { id: 'xslt-scenario-delete', type: 'button' },
+  });
+  const scenarioRow = createEl('div', { className: 'xslt-row' });
+  scenarioRow.append(scenarioSelect, scenarioRunBtn, scenarioDeleteBtn);
+  scenarioField.append(scenarioLabel, scenarioRow);
+
+  const scenarioNameField = createEl('div', { className: 'save-field' });
+  const scenarioNameLabel = createEl('label', {
+    className: 'save-field-label',
+    attrs: { for: 'xslt-scenario-name' },
+  });
+  const scenarioNameInput = createEl('input', {
+    className: 'save-input',
+    attrs: { id: 'xslt-scenario-name', type: 'text' },
+  });
+  const scenarioSaveBtn = createEl('button', {
+    className: 'tb-btn',
+    attrs: { id: 'xslt-scenario-save', type: 'button' },
+  });
+  const scenarioNameRow = createEl('div', { className: 'xslt-row' });
+  scenarioNameRow.append(scenarioNameInput, scenarioSaveBtn);
+  scenarioNameField.append(scenarioNameLabel, scenarioNameRow);
+  projectSection.append(projectInfo, projectField, scenarioField, scenarioNameField);
 
   const paramsField = createEl('div', { className: 'save-field' });
   const paramsLabel = createEl('label', {
@@ -187,6 +225,13 @@ export function buildXsltDom() {
     projectInfo,
     projectLabel,
     projectSelect,
+    scenarioLabel,
+    scenarioSelect,
+    scenarioRunBtn,
+    scenarioDeleteBtn,
+    scenarioNameLabel,
+    scenarioNameInput,
+    scenarioSaveBtn,
     paramsLabel,
     paramsInput,
     statusLine,

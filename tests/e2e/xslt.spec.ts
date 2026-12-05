@@ -154,10 +154,21 @@ for (const locale of LOCALES) {
       await page.locator('#xslt-source-select').selectOption('project');
       await expect(page.locator('#xslt-project-info')).toContainText('Demo');
       await page.locator('#xslt-project-select').selectOption('main.xsl');
+      await page.locator('#xslt-params').fill('title=Saved');
       await expectNoAxeViolations(page, `${locale}:xslt-project-section`);
-      await page.locator('#xslt-run').click();
+
+      // Save the current document, stylesheet, and parameters as a scenario, then run it later.
+      await page.locator('#xslt-scenario-name').fill('Render doc');
+      await page.locator('#xslt-scenario-save').click();
+      await expect(page.locator('#xslt-dialog-status')).toContainText(
+        t(locale, 'xslt.scenario.saved', { name: 'Render doc' }),
+      );
+      await expect(page.locator('#xslt-scenario-select option')).toHaveCount(1);
+      await page.locator('#xslt-scenario-run').click();
       await expect(page.locator('dialog#xslt-dialog')).not.toBeVisible({ timeout: 60_000 });
-      await expect.poll(() => readEditorText(page)).toContain('<i>x</i>');
+      await expect.poll(() => readEditorText(page)).toContain('title="Saved"');
+
+      expect(await readEditorText(page)).toContain('<i>x</i>');
       expect(await readEditorText(page)).toContain('<d>data</d>');
       await assertCleanPage(collectors);
     });

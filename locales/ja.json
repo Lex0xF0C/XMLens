@@ -554,5 +554,17 @@
   "diagnostics.xslt.unsupported": "このブラウザーでは XSLT エンジンを実行できません（WebAssembly JSPI が必要です）。",
   "diagnostics.xslt.unresolvedReference": "{documentUri} 内の参照「{ref}」を解決できませんでした（{reason}）。スタイルシートからは利用できません。",
   "diagnostics.xslt.refusedAccess": "スタイルシートが、選択したファイルやプロジェクトにない {url} を読み込もうとしたため、アクセスを拒否しました。",
-  "diagnostics.xslt.timeout": "変換がタイムアウトしたため停止しました。"
+  "diagnostics.xslt.timeout": "変換がタイムアウトしたため停止しました。",
+  "xslt.scenario.label": "変換シナリオ",
+  "xslt.scenario.none": "保存済みのシナリオはありません",
+  "xslt.scenario.run": "実行",
+  "xslt.scenario.delete": "削除",
+  "xslt.scenario.nameLabel": "現在の文書・スタイルシート・パラメーターをシナリオとして保存",
+  "xslt.scenario.save": "シナリオを保存",
+  "xslt.scenario.saved": "シナリオ「{name}」を保存しました。",
+  "xslt.scenario.deleted": "シナリオを削除しました。",
+  "xslt.scenario.saveFailed": "プロジェクトのマニフェストを更新できませんでした。",
+  "xslt.scenario.needSaved": "先にプロジェクトから文書を開くか、プロジェクトに保存してください。",
+  "xslt.scenario.needStylesheet": "先にプロジェクトからスタイルシートを選択してください。",
+  "xslt.scenario.inputMissing": "シナリオの文書「{path}」をプロジェクトから開けませんでした。"
 }

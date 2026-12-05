@@ -554,5 +554,17 @@
   "diagnostics.xslt.unsupported": "This browser cannot run the XSLT engine (WebAssembly JSPI is required).",
   "diagnostics.xslt.unresolvedReference": "Reference \"{ref}\" in {documentUri} could not be resolved ({reason}); it is not available to the stylesheet.",
   "diagnostics.xslt.refusedAccess": "The stylesheet tried to read {url}, which is not in the selected files or Project. Access was refused.",
-  "diagnostics.xslt.timeout": "The transformation timed out and was stopped."
+  "diagnostics.xslt.timeout": "The transformation timed out and was stopped.",
+  "xslt.scenario.label": "Transformation scenarios",
+  "xslt.scenario.none": "No scenarios saved",
+  "xslt.scenario.run": "Run",
+  "xslt.scenario.delete": "Delete",
+  "xslt.scenario.nameLabel": "Save the current document, stylesheet, and parameters as a scenario",
+  "xslt.scenario.save": "Save scenario",
+  "xslt.scenario.saved": "Saved scenario \"{name}\".",
+  "xslt.scenario.deleted": "Deleted the scenario.",
+  "xslt.scenario.saveFailed": "Could not update the Project manifest.",
+  "xslt.scenario.needSaved": "Open the document from the Project or save it to the Project first.",
+  "xslt.scenario.needStylesheet": "Choose a stylesheet from the Project first.",
+  "xslt.scenario.inputMissing": "The scenario's document \"{path}\" could not be opened from the Project."
 }

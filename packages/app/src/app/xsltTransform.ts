@@ -64,6 +64,11 @@ export function createXsltTransform(
     x.fileList.setAttribute('aria-label', t('xslt.dialog.filesLabel'));
     x.rootLabel.textContent = t('xslt.dialog.rootLabel');
     x.projectLabel.textContent = t('xslt.project.selectLabel');
+    x.scenarioLabel.textContent = t('xslt.scenario.label');
+    x.scenarioRunBtn.textContent = t('xslt.scenario.run');
+    x.scenarioDeleteBtn.textContent = t('xslt.scenario.delete');
+    x.scenarioNameLabel.textContent = t('xslt.scenario.nameLabel');
+    x.scenarioSaveBtn.textContent = t('xslt.scenario.save');
     x.paramsLabel.textContent = t('xslt.params.label');
     x.diagnosticsList.setAttribute('aria-label', t('xslt.dialog.diagnosticsLabel'));
     x.closeBtn.textContent = t('xslt.dialog.close');
@@ -118,7 +123,10 @@ export function createXsltTransform(
   };
 
   /** Transforms the active tab; returns whether a result tab was opened. */
-  const runXsltTransform = async (): Promise<boolean> => {
+  const runXsltTransform = async (run?: {
+    readonly stylesheetPath: string;
+    readonly params: Readonly<Record<string, string>>;
+  }): Promise<boolean> => {
     if (running) {
       return false;
     }
@@ -130,7 +138,10 @@ export function createXsltTransform(
       setStatus(t('xslt.dialog.empty'));
       return false;
     }
-    const parsedParams = parseXsltParams(x.paramsInput.value);
+    const parsedParams =
+      run !== undefined
+        ? { params: run.params, invalidLines: [] }
+        : parseXsltParams(x.paramsInput.value);
     if (parsedParams.invalidLines.length > 0) {
       setStatus(t('xslt.params.invalid', { lines: parsedParams.invalidLines.join(', ') }));
       return false;
@@ -141,13 +152,13 @@ export function createXsltTransform(
     try {
       let build: () => Promise<BuildXsdBundleResult>;
       let sourceUri = 'project:/untitled-source.xml';
-      if (state.xsltSource === 'project') {
+      if (run !== undefined || state.xsltSource === 'project') {
         const project = await actions.loadProjectContext();
         if (!project) {
           setStatus(t('xslt.dialog.noProject'));
           return false;
         }
-        const path = state.xsltProjectPath;
+        const path = run?.stylesheetPath ?? state.xsltProjectPath;
         if (path === null || !project.paths.includes(path)) {
           setStatus(t('xslt.dialog.rootMissing', { path: path ?? '' }));
           return false;

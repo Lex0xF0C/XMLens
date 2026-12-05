@@ -182,7 +182,11 @@ export interface AppActions {
   }): Promise<boolean>;
   // xsltTransform.ts
   applyXsltLocale(): void;
-  runXsltTransform(): Promise<boolean>;
+  /** A `run` argument (used by scenarios) forces the Project source with that stylesheet. */
+  runXsltTransform(run?: {
+    readonly stylesheetPath: string;
+    readonly params: Readonly<Record<string, string>>;
+  }): Promise<boolean>;
   // tabActions.ts
   switchToTab(targetTabId: string): void;
   createAndActivateBlankTab(): void;

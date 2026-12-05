@@ -7,6 +7,16 @@ This changelog separates **development changelog versions** (`DEV-NNNN`, monoton
 
 (none)
 
+## [DEV-0069] - 2026-12-05
+
+- **Sync:** direct
+- **Tool:** Claude Code
+- **Refs:** packages/app/src/project/scenarios.ts, packages/app/src/app/xsltDialogDom.ts, packages/app/src/app/bindXsltDialog.ts, packages/app/src/app/xsltTransform.ts, locales/en.json, locales/ja.json, tests/e2e/xslt.spec.ts
+
+### Added
+
+- **Project transformation scenarios:** the XSLT dialog's Project section can save the open Project document, the chosen stylesheet, and the `name=value` parameters as a `kind: 'transformation'` scenario in `xmlens.project.json` (`resources[0]` is the stylesheet, `params` the parameters; no schema change), list, run (opens the input, transforms, opens the result tab), and delete them (`addTransformationScenario`, `transformationScenarios`). `xslt.scenario.*` strings in en/ja (`needs-ja-review`).
+
 ## [DEV-0068] - 2026-12-05
 
 - **Sync:** direct
