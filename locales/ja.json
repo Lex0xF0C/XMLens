@@ -431,6 +431,7 @@
   "xpath.error.XPATH_UNBOUND_PREFIX": "式にバインドされていない名前空間接頭辞が含まれています。「名前空間バインド」に追加してください。",
   "xpath.error.XPATH_UNKNOWN_FUNCTION": "XPath 1.0 で利用できない関数が使われています。",
   "xpath.error.XPATH_UNDEFINED_VARIABLE": "定義されていない変数が使われています。",
+  "xpath.error.XPATH_UNDEFINED_KEY": "定義されていないキー名が使われています。",
   "xpath.error.XPATH_ARITY": "関数に渡された引数の数が正しくありません。",
   "xpath.error.XPATH_TYPE": "互換性のない型の値が組み合わされています（ノードセットが必要です）。",
   "xpath.error.XPATH_LIMIT": "サイズまたは時間の上限に達したため評価を中止しました。",

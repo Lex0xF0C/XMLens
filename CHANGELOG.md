@@ -7,6 +7,26 @@ This changelog separates **development changelog versions** (`DEV-NNNN`, monoton
 
 (none)
 
+## [DEV-0062] - 2026-12-05
+
+- **Sync:** direct
+- **Tool:** AI Studio
+- **Refs:** packages/core/src/xpath/keyIndex.ts, packages/core/src/xpath/xpath1Parser.ts, packages/core/src/xpath/xpath1Eval.ts, packages/core/src/xpath/evaluateXPath.ts, packages/core/src/xpath/evaluateXPath.keys.test.ts, locales/en.json, locales/ja.json, docs/adr/0020-schematron-approach-spike-s3.md, docs/feature-matrix.md, CHANGELOG.md
+
+### Added
+
+- **XSLT 1.0 `key()` function and lazy/shared hash key index in `@xmlens/core` (`packages/core/src/xpath/keyIndex.ts`, `xpath1Eval.ts`, `evaluateXPath.ts`):**
+  - Added `XPathKeyDefinition` (`name`, `match`, `use`) and optional `keys` option on `XPathEvalOptions` (`evaluateXPath`) plus optional trailing `keys?: readonly XPathKeyDefinition[] | KeyIndex` parameter on `evaluateParsed` (preserving full backward compatibility: omitting `keys` keeps `key()` throwing `'XPATH_UNKNOWN_FUNCTION'`).
+  - Added `createKeyIndex(root, namespaces, keys, limits?)` returning an opaque `KeyIndex` handle (`WeakMap`-backed, `Map`-based buckets safe for `__proto__`, `constructor`, `toString`, `hasOwnProperty`) so indices are built lazily once per key name on first `key()` call and can be shared across multiple `evaluateParsed` evaluations on the same document.
+  - Added XSLT 1.0 §5.2 restricted `match` pattern validation and compilation (`compileKeyMatchPattern`): allows `/`, `//`, `|`, name/wildcard/`node()`/`text()`/`comment()`/`processing-instruction()` node tests, `child::`/`attribute::`/`@` axes, and variable-free predicates; rejects non-child/non-attribute axes (`ancestor::`, `descendant::`, `self::`, `.`, `..`, etc.), top-level function calls (`id()`, `key()`), parenthesized grouping, variable references anywhere in `match`, and prefixed/non-NCName key names with `'XPATH_SYNTAX'`.
+  - Implemented XSLT 1.0 §12.2 multi-definition union semantics, `use` node-set/scalar stringification (skipping empty node-sets), node-set/scalar lookup deduplication in document order, cyclic `key()` detection (`'XPATH_SYNTAX'`), and `maxOps` / `deadline` / `maxNodes` (`'XPATH_LIMIT'`) enforcement during index construction.
+- **Error code and unit tests (`packages/core/src/xpath/xpath1Parser.ts`, `evaluateXPath.keys.test.ts`):** Added `'XPATH_UNDEFINED_KEY'` to `XPathErrorCode` and `33` Vitest unit tests covering lookup types, allowed/disallowed patterns, unions, multi-key definitions, empty/node-set/scalar `use`, error codes, lazy shared `KeyIndex` caching, limits, CJK, prototype-named keys/values, and a 5,000-element uniqueness ops-regression test (`85,025` total ops for full 5,001-element check; `30,410` vs `1,750,750` ops across 50 probes).
+
+### Changed
+
+- **Localization (`locales/en.json`, `locales/ja.json`):** Added `xpath.error.XPATH_UNDEFINED_KEY` (Japanese wording flagged `needs-ja-review`).
+- **Documentation (`docs/adr/0020-schematron-approach-spike-s3.md`, `docs/feature-matrix.md`):** Recorded `DEV-0062` implementation status for `ADR-0020` follow-up `2b` (key index) and updated the XPath 1.0 row in `docs/feature-matrix.md` with supported pattern syntax and unprefixed key-name limitations.
+
 ## [DEV-0061] - 2026-12-05
 
 - **Sync:** direct

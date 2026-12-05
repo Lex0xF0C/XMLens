@@ -2,7 +2,10 @@ import type { Diagnostic } from '../index';
 import { checkWellFormedness } from '../wellFormedness';
 import { buildXmlTree, stringValue, type XNode, type XNodeKind } from './xmlTree';
 import { evaluateParsed, isNodeSet, numberToString, type XValue } from './xpath1Eval';
+import type { XPathKeyDefinition } from './keyIndex';
 import { XPathError, type XPathErrorCode } from './xpath1Parser';
+
+export type { XPathKeyDefinition } from './keyIndex';
 
 export interface XPathEvalOptions {
   /** Prefix → namespace URI bindings. They override prefixes declared on the root element. */
@@ -12,6 +15,11 @@ export interface XPathEvalOptions {
    * Node-set variables are supported only via `evaluateParsed`.
    */
   readonly variables?: Readonly<Record<string, string | number | boolean>>;
+  /**
+   * Optional XSLT 1.0 §12.2 key definitions (`name`, `match`, `use`) enabling `key(name, object)`.
+   * Key names must be unprefixed NCNames; omitting this leaves `key()` unavailable.
+   */
+  readonly keys?: readonly XPathKeyDefinition[];
   /** Maximum number of result nodes returned (default 2,000). `total` still reports the full count. */
   readonly maxResults?: number;
   /** Maximum number of data-model nodes built (default 1,000,000). */
@@ -203,6 +211,7 @@ export function evaluateXPath(
   }
 
   const timeoutMs = options?.timeoutMs ?? DEFAULT_TIMEOUT_MS;
+  const maxNodes = options?.maxNodes ?? DEFAULT_MAX_NODES;
   try {
     const value = evaluateParsed(
       expression,
@@ -212,8 +221,10 @@ export function evaluateXPath(
       {
         maxOps: options?.maxOps ?? DEFAULT_MAX_OPS,
         deadline: Date.now() + timeoutMs,
+        maxNodes,
       },
       variableMap,
+      options?.keys,
     );
     if (isNodeSet(value)) {
       const maxResults = Math.max(1, options?.maxResults ?? DEFAULT_MAX_RESULTS);

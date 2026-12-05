@@ -7,6 +7,19 @@ import {
   type Step,
 } from './xpath1Parser';
 import { namespaceNodesOf, stringValue, type XNode } from './xmlTree';
+import {
+  compileKeyDefinitions,
+  createKeyIndexHandle,
+  DEFAULT_KEY_MAX_NODES,
+  getKeyIndexState,
+  type CompiledKeyDefinition,
+  type KeyIndex,
+  type KeyIndexLimits,
+  type KeyIndexState,
+  type XPathKeyDefinition,
+} from './keyIndex';
+
+export type { KeyIndex, KeyIndexLimits, XPathKeyDefinition } from './keyIndex';
 
 /** XPath 1.0 value: node-set (document order, unique), number, string, or boolean. */
 export type XValue = readonly XNode[] | number | string | boolean;
@@ -16,6 +29,8 @@ export interface EvalLimits {
   readonly maxOps: number;
   /** Optional wall-clock deadline in `Date.now()` milliseconds (checked periodically). */
   readonly deadline?: number;
+  /** Maximum matched nodes / entries while building key indices (default 1,000,000). */
+  readonly maxNodes?: number;
 }
 
 interface Ctx {
@@ -33,7 +48,14 @@ class Evaluator {
     private readonly namespaces: ReadonlyMap<string, string>,
     private readonly limits: EvalLimits,
     private readonly variables: ReadonlyMap<string, XValue> = EMPTY_VARIABLES,
+    private readonly keyIndex?: KeyIndex,
+    private readonly keyIndexState?: KeyIndexState,
+    private readonly onTick?: (n: number) => void,
   ) {}
+
+  getOpsCount(): number {
+    return this.ops;
+  }
 
   private tick(n = 1): void {
     this.ops += n;
@@ -47,6 +69,7 @@ class Evaluator {
     ) {
       throw new XPathError('XPATH_LIMIT', 'Evaluation exceeded the time limit');
     }
+    this.onTick?.(n);
   }
 
   run(expr: Expr, node: XNode): XValue {
@@ -484,6 +507,15 @@ class Evaluator {
         arity(1, 1);
         argVal(0);
         return [];
+      case 'key': {
+        if (!this.keyIndex || !this.keyIndexState) {
+          throw new XPathError('XPATH_UNKNOWN_FUNCTION', `Unknown function ${name}()`, pos);
+        }
+        arity(2, 2);
+        const keyName = strArg(0);
+        const lookupObj = argVal(1);
+        return this.lookupKey(keyName, lookupObj, pos);
+      }
       case 'local-name': {
         arity(0, 1);
         const n = ctxOrFirst();
@@ -629,6 +661,155 @@ class Evaluator {
         throw new XPathError('XPATH_UNKNOWN_FUNCTION', `Unknown function ${name}()`, pos);
     }
   }
+
+  private lookupKey(keyName: string, lookupObj: XValue, pos: number): readonly XNode[] {
+    const state = this.keyIndexState;
+    if (!state) {
+      throw new XPathError('XPATH_UNKNOWN_FUNCTION', 'Unknown function key()', pos);
+    }
+    const defs = state.definitionsByName.get(keyName);
+    if (!defs) {
+      throw new XPathError('XPATH_UNDEFINED_KEY', `Key "${keyName}" is not defined`, pos);
+    }
+    let buckets = state.builtByName.get(keyName);
+    if (!buckets) {
+      buckets = this.buildKeyBuckets(state, keyName, defs, pos);
+    }
+    if (isNodeSet(lookupObj)) {
+      if (lookupObj.length === 0) {
+        return [];
+      }
+      if (lookupObj.length === 1) {
+        const first = lookupObj[0];
+        return first ? (buckets.get(stringValue(first)) ?? []) : [];
+      }
+      const collected: XNode[] = [];
+      const seenKeys = new Set<string>();
+      for (const node of lookupObj) {
+        this.tick();
+        const keyVal = stringValue(node);
+        if (seenKeys.has(keyVal)) {
+          continue;
+        }
+        seenKeys.add(keyVal);
+        const hit = buckets.get(keyVal);
+        if (hit) {
+          for (const match of hit) {
+            collected.push(match);
+          }
+        }
+      }
+      return sortUnique(collected);
+    }
+    return buckets.get(toStringValue(lookupObj)) ?? [];
+  }
+
+  private buildKeyBuckets(
+    state: KeyIndexState,
+    keyName: string,
+    defs: readonly CompiledKeyDefinition[],
+    pos: number,
+  ): ReadonlyMap<string, readonly XNode[]> {
+    if (state.inProgress.has(keyName)) {
+      throw new XPathError(
+        'XPATH_SYNTAX',
+        `Cyclic key() reference while building key "${keyName}"`,
+        pos,
+      );
+    }
+    const now = Date.now();
+    if (
+      (state.limits.deadline !== undefined && now > state.limits.deadline) ||
+      (this.limits.deadline !== undefined && now > this.limits.deadline)
+    ) {
+      throw new XPathError('XPATH_LIMIT', 'Evaluation exceeded the time limit');
+    }
+
+    const maxNodes = Math.min(
+      state.limits.maxNodes ?? DEFAULT_KEY_MAX_NODES,
+      this.limits.maxNodes ?? DEFAULT_KEY_MAX_NODES,
+    );
+    const buildEvaluator = new Evaluator(
+      state.root,
+      state.namespaces,
+      state.limits,
+      EMPTY_VARIABLES,
+      this.keyIndex,
+      state,
+      (n) => {
+        this.tick(n);
+      },
+    );
+
+    const tempBuckets = new Map<string, Set<XNode>>();
+    let entriesAdded = 0;
+
+    const addEntry = (keyValue: string, node: XNode): void => {
+      let bucket = tempBuckets.get(keyValue);
+      if (!bucket) {
+        bucket = new Set();
+        tempBuckets.set(keyValue, bucket);
+      }
+      if (!bucket.has(node)) {
+        entriesAdded += 1;
+        if (state.totalEntries + entriesAdded > maxNodes) {
+          throw new XPathError('XPATH_LIMIT', 'Key index exceeded the node limit');
+        }
+        bucket.add(node);
+      }
+    };
+
+    state.inProgress.add(keyName);
+    try {
+      for (const def of defs) {
+        const matchedSet = new Set<XNode>();
+        for (const branch of def.matchBranches) {
+          const res = buildEvaluator.run(branch, state.root);
+          if (isNodeSet(res)) {
+            for (const n of res) {
+              matchedSet.add(n);
+              if (matchedSet.size > maxNodes) {
+                throw new XPathError('XPATH_LIMIT', 'Key index exceeded the node limit');
+              }
+            }
+          }
+        }
+        const matchedNodes =
+          def.matchBranches.length > 1
+            ? [...matchedSet].sort((a, b) => a.order - b.order)
+            : [...matchedSet];
+
+        for (const node of matchedNodes) {
+          buildEvaluator.tick();
+          const useVal = buildEvaluator.run(def.useExpr, node);
+          if (isNodeSet(useVal)) {
+            for (const uNode of useVal) {
+              buildEvaluator.tick();
+              addEntry(stringValue(uNode), node);
+            }
+          } else {
+            addEntry(toStringValue(useVal), node);
+          }
+        }
+      }
+    } finally {
+      state.inProgress.delete(keyName);
+    }
+
+    const finalBuckets = new Map<string, readonly XNode[]>();
+    for (const [k, nodeSet] of tempBuckets) {
+      const arr = [...nodeSet];
+      if (arr.length > 1) {
+        arr.sort((a, b) => a.order - b.order);
+      }
+      finalBuckets.set(k, arr);
+    }
+
+    state.totalEntries += entriesAdded;
+    state.builtByName.set(keyName, finalBuckets);
+    state.buildCounts.set(keyName, (state.buildCounts.get(keyName) ?? 0) + 1);
+    return finalBuckets;
+  }
 }
 
 function isReverseAxis(axis: Axis): boolean {
@@ -726,9 +907,54 @@ export function toNumber(v: XValue): number {
 }
 
 /**
+ * Creates an opaque, lazily populated key index for `root` and `namespaces`.
+ * Validates key names, `match` patterns, and `use` expressions eagerly, throwing `XPathError` on
+ * invalid definitions; buckets for each key name are built once on first `key()` lookup and can be
+ * shared across multiple `evaluateParsed` calls on the same document.
+ */
+export function createKeyIndex(
+  root: XNode,
+  namespaces: ReadonlyMap<string, string>,
+  keys: readonly XPathKeyDefinition[],
+  limits?: KeyIndexLimits,
+): KeyIndex {
+  const compiled = compileKeyDefinitions(keys);
+  return createKeyIndexHandle(root, namespaces, compiled, limits);
+}
+
+function resolveKeyIndex(
+  root: XNode,
+  namespaces: ReadonlyMap<string, string>,
+  limits: EvalLimits,
+  keysOrIndex?: readonly XPathKeyDefinition[] | KeyIndex,
+): { keyIndex: KeyIndex; state: KeyIndexState } | undefined {
+  if (keysOrIndex === undefined) {
+    return undefined;
+  }
+  if (Array.isArray(keysOrIndex)) {
+    const index = createKeyIndex(root, namespaces, keysOrIndex, limits);
+    const state = getKeyIndexState(index);
+    if (!state) {
+      throw new Error('Internal error: missing KeyIndex state');
+    }
+    return { keyIndex: index, state };
+  }
+  const index = keysOrIndex as KeyIndex;
+  const state = getKeyIndexState(index);
+  if (!state) {
+    throw new XPathError('XPATH_SYNTAX', 'Invalid KeyIndex handle');
+  }
+  if (state.root !== root) {
+    throw new XPathError('XPATH_TYPE', 'KeyIndex was created for a different XML document');
+  }
+  return { keyIndex: index, state };
+}
+
+/**
  * Evaluates an XPath 1.0 expression against `contextNode`. Throws `XPathError`.
  * Callers passing node-set variables in `variables` must ensure each array is already
- * deduplicated and sorted in document order.
+ * deduplicated and sorted in document order. Passing `keys` (definitions array or a shared
+ * `KeyIndex` from `createKeyIndex`) enables XSLT 1.0 `key(name, object)`.
  */
 export function evaluateParsed(
   source: string,
@@ -737,7 +963,43 @@ export function evaluateParsed(
   namespaces: ReadonlyMap<string, string>,
   limits: EvalLimits,
   variables?: ReadonlyMap<string, XValue>,
+  keys?: readonly XPathKeyDefinition[] | KeyIndex,
 ): XValue {
   const ast = parseXPath(source);
-  return new Evaluator(root, namespaces, limits, variables).run(ast, contextNode);
+  const resolved = resolveKeyIndex(root, namespaces, limits, keys);
+  return new Evaluator(
+    root,
+    namespaces,
+    limits,
+    variables,
+    resolved?.keyIndex,
+    resolved?.state,
+  ).run(ast, contextNode);
+}
+
+/**
+ * @internal Evaluates `source` and returns both the value and total evaluator operation count
+ * (including any key index construction performed during evaluation).
+ */
+export function evaluateParsedWithStats(
+  source: string,
+  root: XNode,
+  contextNode: XNode,
+  namespaces: ReadonlyMap<string, string>,
+  limits: EvalLimits,
+  variables?: ReadonlyMap<string, XValue>,
+  keys?: readonly XPathKeyDefinition[] | KeyIndex,
+): { readonly value: XValue; readonly ops: number } {
+  const ast = parseXPath(source);
+  const resolved = resolveKeyIndex(root, namespaces, limits, keys);
+  const evaluator = new Evaluator(
+    root,
+    namespaces,
+    limits,
+    variables,
+    resolved?.keyIndex,
+    resolved?.state,
+  );
+  const value = evaluator.run(ast, contextNode);
+  return { value, ops: evaluator.getOpsCount() };
 }

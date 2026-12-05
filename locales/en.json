@@ -431,6 +431,7 @@
   "xpath.error.XPATH_UNBOUND_PREFIX": "The expression uses a namespace prefix that is not bound. Add it under Namespace bindings.",
   "xpath.error.XPATH_UNKNOWN_FUNCTION": "The expression uses a function that is not available in XPath 1.0.",
   "xpath.error.XPATH_UNDEFINED_VARIABLE": "The expression uses a variable that is not defined.",
+  "xpath.error.XPATH_UNDEFINED_KEY": "The expression uses a key name that is not defined.",
   "xpath.error.XPATH_ARITY": "A function was called with the wrong number of arguments.",
   "xpath.error.XPATH_TYPE": "The expression combines values of incompatible types (a node-set is required).",
   "xpath.error.XPATH_LIMIT": "Evaluation stopped because a size or time limit was reached.",
