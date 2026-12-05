@@ -7,6 +7,22 @@ This changelog separates **development changelog versions** (`DEV-NNNN`, monoton
 
 (none)
 
+## [DEV-0087] - 2026-12-05
+
+- **Sync:** direct
+- **Tool:** Claude Code
+- **Refs:** docs/feature-matrix.md, docs/IMPLEMENTATION_PLAN.md, docs/i18n-guide.md, locales/en.json, locales/ja.json, README.ja.md, SECURITY.ja.md, tests/e2e/a11yThemes.spec.ts, CHANGELOG.md
+
+### Added
+
+- **E2E (`tests/e2e/a11yThemes.spec.ts`):** axe WCAG 2.2 AA audit of the side panes, the Project pane, and all eleven toolbar dialogs (XSD, DTD, Schematron, XSLT, diagrams, compare, Project search, schema explorer, schema reference, About, Save) under the Dark and High contrast themes in `en` and `ja` (previously only the main page and the search panel were audited outside Light). Passes in Chromium; Firefox is skipped for axe as elsewhere (ADR-0006); WebKit runs in CI.
+
+### Changed
+
+- **Deferred scope recorded (maintainer decision, 2026-12-05):** `docs/feature-matrix.md` (new **Deferred / 見送り** status) and `docs/IMPLEMENTATION_PLAN.md` (§8 After v1.0) mark as not planned: SaxonJS plugin (XSLT 2.0/3.0), XSLT trace panel and XQuery, RELAX NG, Grid mode, refactoring actions, LegalRuleML graph, XSD documentation generator, schema-to-prompt helper, and CSV/CSAF items. The "Saved validation scenarios" and "Saved transformation scenarios" rows now say Implemented (they shipped in earlier entries; the rows were stale), with further scenario work deferred.
+- **Japanese review (`locales/ja.json`, `README.ja.md`, `SECURITY.ja.md`, `docs/i18n-guide.md`):** unified style: 「検証」 spaced from Latin names (`XSD 検証`, `DTD 検証`, `Schematron 検証`, `XSLT 変換`), long-vowel katakana (ブラウザー, エディター), 「実体」 for XML entities, 「接頭辞」 for namespace prefixes, 「文字コード」 instead of 「エンコーディング」, full-width 「（）」 and 「？」 in Japanese sentences. The glossary records these conventions; Format = 「フォーマット」 was already applied in `ja.json`, and no 「整形」 remains outside 「整形式」. The `needs-ja-review` note was removed from `SECURITY.ja.md`.
+- **Schematron dialog note (`schematron.dialog.limitNote`, en and ja):** was stale; it said `<sch:include>` is not resolved, but includes are expanded from the selected files or the Project (DEV-0068).
+
 ## [DEV-0086] - 2026-12-05
 
 - **Sync:** direct

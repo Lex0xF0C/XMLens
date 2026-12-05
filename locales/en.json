@@ -326,7 +326,7 @@
   "toolbar.schematron": "Schematron validation…",
   "schematron.dialog.title": "Schematron validation",
   "schematron.dialog.intro": "Validates the active document against a Schematron schema that you select. Files are read locally and never uploaded.",
-  "schematron.dialog.limitNote": "Supports Schematron with XPath 1.0 query bindings. <sch:include> and external documents are not resolved, and no schema is fetched from the network.",
+  "schematron.dialog.limitNote": "Supports Schematron with XPath 1.0 query bindings. <sch:include> is expanded only from the selected files or the Project, and no schema is fetched from the network.",
   "schematron.dialog.chooseFile": "Choose .sch file…",
   "schematron.dialog.clear": "Clear",
   "schematron.dialog.selectedFile": "Selected schema: {name}",

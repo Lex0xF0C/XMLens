@@ -347,6 +347,8 @@ Each milestone ends with a tagged release deployed to GitHub Pages and an update
 ### After v1.0 (P2/P3 candidates)
 Grid mode, refactoring actions, RELAX NG, XSD documentation generator, sample-instance generator, XML↔JSON, CSAF JSON support, schema editing, share links, lightweight XSLT debugger.
 
+**Deferred (見送り), decided 2026-12-05:** the maintainer's current goal is understanding and reviewing XSDs of OASIS-style XML projects, so the following are not planned: SaxonJS plugin (XSLT 2.0/3.0, M4), XSLT trace panel and XQuery, RELAX NG, Grid mode, refactoring actions, LegalRuleML graph, XSD documentation generator, schema-to-prompt helper, CSV import and CSAF/JSON, and further validation-scenario work (XSD, Schematron, and transformation scenarios already exist). Each can return through a new issue; the SaxonJS rules in `AGENTS.md` §4.1.4 stay in force. Bundling third-party schemas (§10 item 6) remains user-supplied only.
+
 ---
 
 ## 9. Contribution and governance
