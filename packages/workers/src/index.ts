@@ -144,3 +144,20 @@ export {
   XSLT_DIAGNOSTIC_KEYS,
   type StderrEntry,
 } from './xsltDiagnostics';
+export {
+  createDiffWorkerClient,
+  DEFAULT_DIFF_TIMEOUT_MS,
+  type DiffCallResult,
+  type DiffWorkerClient,
+  type DiffWorkerClientOptions,
+} from './diffClient';
+export {
+  DIFF_PROTOCOL_VERSION,
+  isDiffRequest,
+  isDiffResponse,
+  type DiffErrorCode,
+  type DiffErrorResponse,
+  type DiffRequest,
+  type DiffResponse,
+  type DiffSuccessResponse,
+} from './diffProtocol';

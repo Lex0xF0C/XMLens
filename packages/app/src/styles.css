@@ -1168,7 +1168,8 @@ select {
 .xsd-dialog,
 .dtd-dialog,
 .schematron-dialog,
-.xslt-dialog {
+.xslt-dialog,
+.diff-dialog {
   max-width: 560px;
 }
 
@@ -1203,6 +1204,43 @@ select {
   box-sizing: border-box;
   font-family: var(--font-mono);
   font-size: 12px;
+}
+
+.diff-check {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin: 4px 0;
+}
+
+.diff-results {
+  list-style: none;
+  margin: 6px 0 0;
+  padding: 0;
+  max-height: 260px;
+  overflow: auto;
+  border: 1px solid var(--border-subtle);
+  font-family: var(--font-mono);
+  font-size: 11px;
+}
+
+.diff-item {
+  display: block;
+  width: 100%;
+  text-align: left;
+  padding: 3px 6px;
+  border: 0;
+  border-bottom: 1px solid var(--border-subtle);
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  cursor: pointer;
+}
+
+.diff-values {
+  display: block;
+  opacity: 0.8;
+  overflow-wrap: anywhere;
 }
 
 /* Project Explorer (left pane, toggled from the toolbar) */

@@ -13,6 +13,7 @@ import {
   createSchematronWorkerClient,
   createWellFormednessWorkerClient,
   createXPathWorkerClient,
+  createDiffWorkerClient,
   createXsdWorkerClient,
   createXsltWorkerClient,
 } from '@xmlens/workers';
@@ -180,6 +181,8 @@ export interface AppActions {
     readonly schemaPath: string;
     readonly phase: string;
   }): Promise<boolean>;
+  // diffDialog.ts
+  applyDiffLocale(): void;
   // xsltTransform.ts
   applyXsltLocale(): void;
   /** A `run` argument (used by scenarios) forces the Project source with that stylesheet. */
@@ -204,6 +207,7 @@ export interface AppClients {
   readonly dtdWorkerClient: ReturnType<typeof createDtdWorkerClient>;
   readonly schematronWorkerClient: ReturnType<typeof createSchematronWorkerClient>;
   readonly xsltWorkerClient: ReturnType<typeof createXsltWorkerClient>;
+  readonly diffWorkerClient: ReturnType<typeof createDiffWorkerClient>;
 }
 
 export interface AppStores {
@@ -300,6 +304,13 @@ export function createAppContext(): AppContext {
     schematronWorkerClient: createSchematronWorkerClient(
       () =>
         new Worker(new URL('../../../workers/src/schematronWorker.ts', import.meta.url), {
+          type: 'module',
+        }),
+    ),
+    // One short-lived worker per comparison (pure TypeScript, from @xmlens/core).
+    diffWorkerClient: createDiffWorkerClient(
+      () =>
+        new Worker(new URL('../../../workers/src/diffWorker.ts', import.meta.url), {
           type: 'module',
         }),
     ),

@@ -7,6 +7,18 @@ This changelog separates **development changelog versions** (`DEV-NNNN`, monoton
 
 (none)
 
+## [DEV-0070] - 2026-12-05
+
+- **Sync:** direct
+- **Tool:** Claude Code
+- **Refs:** packages/core/src/diff/diffXml.ts, packages/workers/src/diffProtocol.ts, packages/workers/src/diffWorker.ts, packages/workers/src/diffClient.ts, packages/app/src/app/diffDialogDom.ts, packages/app/src/app/diffDialog.ts, packages/app/src/diff/diffSummary.ts, tests/e2e/diff.spec.ts, locales/en.json, locales/ja.json, docs/feature-matrix.md
+
+### Added
+
+- **Structural XML diff in `@xmlens/core` (`diffXml`, M5):** tree-aware comparison of two well-formed documents. Children are matched by identical subtree hash first and by element name in order inside the gaps (sibling LCS with common prefix/suffix trimming, 4M-cell cap with a greedy fallback). Reports added, removed, and changed elements, attributes, text, comments, and processing instructions with XPath-like paths, source spans, and an anchor offset in the left document. Options: `ignoreWhitespace` (default on, `xml:space="preserve"` respected), `ignoreComments` (default on), `ignoreProcessingInstructions`, `maxNodes`, `maxDifferences`. 14 Vitest tests including CJK/CDATA/entities and a 5,000-sibling case.
+- **Diff Worker/RPC (`packages/workers/src/diff*.ts`):** versioned protocol, short-lived per-comparison Worker with a 20 s terminate-on-timeout.
+- **Compare dialog (toolbar "Compare…"):** compares the active tab with another open tab, options for whitespace and comments, and a list of differences (localized, with truncated value excerpts) whose items select the location in the active document. `diff.*` strings in en/ja (`needs-ja-review`). Playwright `diff.spec.ts` (en/ja, axe).
+
 ## [DEV-0069] - 2026-12-05
 
 - **Sync:** direct

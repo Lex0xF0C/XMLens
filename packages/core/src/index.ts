@@ -55,6 +55,16 @@ export function formatMessage(
 }
 
 export {
+  diffXml,
+  type XmlDiffKind,
+  type XmlDiffNodeType,
+  type XmlDiffOptions,
+  type XmlDiffResult,
+  type XmlDiffSpan,
+  type XmlDifference,
+} from './diff/diffXml';
+
+export {
   checkWellFormedness,
   type WellFormednessOptions,
   type WellFormednessResult,

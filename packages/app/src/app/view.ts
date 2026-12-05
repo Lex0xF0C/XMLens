@@ -508,6 +508,7 @@ export function createView(
     actions.applyDtdLocale();
     actions.applySchematronLocale();
     actions.applyXsltLocale();
+    actions.applyDiffLocale();
     actions.applySaveProjectLocale();
 
     updateStatusViews();
