@@ -1165,7 +1165,8 @@ select {
   }
 }
 
-.xsd-dialog {
+.xsd-dialog,
+.dtd-dialog {
   max-width: 560px;
 }
 

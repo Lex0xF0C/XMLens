@@ -8,7 +8,7 @@ export function buildDtdDom() {
   });
 
   const dialog = createEl('dialog', {
-    className: 'about-dialog xsd-dialog dtd-dialog',
+    className: 'about-dialog dtd-dialog',
     attrs: {
       'aria-labelledby': 'dtd-dialog-title',
       'aria-describedby': 'dtd-dialog-intro dtd-dialog-limit',

@@ -7,6 +7,17 @@ This changelog separates **development changelog versions** (`DEV-NNNN`, monoton
 
 (none)
 
+## [DEV-0060] - 2026-12-05
+
+- **Sync:** direct
+- **Tool:** Claude Code
+- **Refs:** packages/app/src/app/dtdDialogDom.ts, packages/app/src/styles.css, tests/e2e/dtd.spec.ts
+
+### Fixed
+
+- **DTD dialog class clash:** the DTD dialog reused the `xsd-dialog` class, so `dialog.xsd-dialog` in `tests/e2e/xsd.spec.ts` and `tests/e2e/projectXsd.spec.ts` matched two elements (Playwright strict-mode violation, 4 failing e2e tests). The DTD dialog now uses `about-dialog dtd-dialog`, and the shared width rule in `styles.css` covers both (`.xsd-dialog, .dtd-dialog`). The XSD specs are unchanged.
+- **`tests/e2e/dtd.spec.ts` diagnostic jump:** the test clicked the first diagnostic, which correctly points at `<root>` on line 1 (offset 0), so the caret never moved past 0. It now clicks the "No declaration for element unknown" diagnostic (line 2) and polls the caret offset. The engine output was verified and is unchanged.
+
 ## [DEV-0059] - 2026-12-05
 
 - **Sync:** direct

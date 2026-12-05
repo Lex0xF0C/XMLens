@@ -69,7 +69,10 @@ for (const locale of LOCALES) {
       await expect(dialog).not.toBeVisible();
       await expect(page.locator('#dtd-button')).toBeFocused();
       await expect(page.locator('.diag-message')).toContainText(t(locale, 'dtd.result.invalid'));
-      const firstDiagBtn = page.locator('.diag-list .diag-item-btn').first();
+      // The first diagnostic targets <root> on line 1 (offset 0); the undeclared element is reported on line 2.
+      const firstDiagBtn = page
+        .locator('.diag-list .diag-item-btn')
+        .filter({ hasText: 'No declaration for element unknown' });
       await expect(firstDiagBtn).toBeVisible();
       await expect(page.locator('.diag-list')).toContainText('unknown');
       await expectNoAxeViolations(page, `${locale}:dtd-invalid-diagnostics`);
@@ -81,9 +84,9 @@ for (const locale of LOCALES) {
       await expect.poll(() => readEditorCaretOffset(page)).toBe(0);
 
       await firstDiagBtn.click();
+      await expect.poll(() => readEditorCaretOffset(page)).toBeGreaterThan(0);
       const shadowAfterJump = await readShadowEditorDomState(page);
       expect(shadowAfterJump.activeInsideContent).toBe(true);
-      expect(shadowAfterJump.caretOffset).toBeGreaterThan(0);
 
       // (a) Edit clears stale DTD result; corrected document validates cleanly with the same DTD.
       await editorContent.click();
