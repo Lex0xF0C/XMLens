@@ -15,12 +15,12 @@ This changelog separates **development changelog versions** (`DEV-NNNN`, monoton
 
 ### Added
 
-- **Spike S2 (`spikes/xslt-s2/`, isolated install, not a workspace member):** a self-written 20-case XSLT 1.0 conformance and safety sample plus six performance runs, adapters for `@pretextbook/libxslt-wasm`, `libxslt-wasm`, and `xsltjs`, a Node runner and a Chromium Worker runner under the app CSP without COOP/COEP. Raw results in `spikes/xslt-s2/results/`. `ADR-0019` (Proposed) recommends `@pretextbook/libxslt-wasm` behind an `XsltEngine` adapter (about 520 KB gzip, JSPI browsers only) and records the bundle-only `fetch` guard, stderr diagnostics capture, and `document()` extraction requirements. No dependency was added to the root package.
-- **Spike S3 (`spikes/schematron-s3/`):** a Schematron interpreter prototype on the core XPath 1.0 engine (patterns, abstract patterns, `let`, phases, diagnostics, SVRL-like results with line/column) with synthetic fixtures and a Vite SSR runner that patches a bundled copy of the evaluator for XPath variables. `ADR-0020` (Proposed) recommends the own-interpreter route and records that the unique-id idiom is quadratic (9.5 s for 2000 sections), so evaluator variables and a key index are needed first.
+- **Spike S2 (`spikes/xslt-s2/`, isolated install, not a workspace member):** a self-written 20-case XSLT 1.0 conformance and safety sample plus six performance runs, adapters for `@pretextbook/libxslt-wasm`, `libxslt-wasm`, and `xsltjs`, a Node runner and a Chromium Worker runner under the app CSP without COOP/COEP. Raw results in `spikes/xslt-s2/results/`. `ADR-0019` (Accepted) recommends `@pretextbook/libxslt-wasm` behind an `XsltEngine` adapter (about 520 KB gzip, JSPI browsers only) and records the bundle-only `fetch` guard, stderr diagnostics capture, and `document()` extraction requirements. No dependency was added to the root package.
+- **Spike S3 (`spikes/schematron-s3/`):** a Schematron interpreter prototype on the core XPath 1.0 engine (patterns, abstract patterns, `let`, phases, diagnostics, SVRL-like results with line/column) with synthetic fixtures and a Vite SSR runner that patches a bundled copy of the evaluator for XPath variables. `ADR-0020` (Accepted) recommends the own-interpreter route and records that the unique-id idiom is quadratic (9.5 s for 2000 sections), so evaluator variables and a key index are needed first.
 
 ### Changed
 
-- **`docs/IMPLEMENTATION_PLAN.md`, `docs/feature-matrix.md`:** Open decisions 9 and 10 and the XSLT 1.0 and Schematron rows point to the new ADRs (decisions remain open until the maintainer approves). Firefox and WebKit were not run for either spike.
+- **`docs/IMPLEMENTATION_PLAN.md`, `docs/feature-matrix.md`:** Open decisions 9 and 10 are recorded as decided (maintainer approval 2026-12-05: libxslt WASM engine and JSPI floor; own Schematron interpreter with synthetic fixtures only), and the XSLT 1.0 and Schematron rows point to the ADRs. Firefox and WebKit were not run for either spike.
 
 ## [DEV-0053] - 2026-12-05
 

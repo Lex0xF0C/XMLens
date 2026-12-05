@@ -1,6 +1,6 @@
 # ADR-0019: Spike S2 — Default XSLT 1.0 Engine
 
-- **Status:** Proposed (2026-12-05). Needs maintainer approval for the dependency size and the browser-support floor (see "Decisions needed"). No dependency is added by this ADR; the spike lives in `spikes/xslt-s2/`.
+- **Status:** Accepted (2026-12-05, maintainer): adopt `@pretextbook/libxslt-wasm` (about 520 KB gzip, lazy Worker), JSPI browser floor accepted (Chrome/Edge 137+, Firefox 153+, Safari 27+ per caniuse, unverified here), no CSP change. The dependency is **not yet added**; it arrives with the M4 XSLT work.
 - **Date:** 2026-12-05
 - **Related:** `docs/IMPLEMENTATION_PLAN.md` §5.5 / §8 (Spike S2) / §10 Open decision #9, `ADR-0002`, `ADR-0009`, `ADR-0018`, `AGENTS.md` §4.1.3, §4.2, §8, §11
 

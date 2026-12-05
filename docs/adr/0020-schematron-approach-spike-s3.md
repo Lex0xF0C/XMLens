@@ -1,6 +1,6 @@
 # ADR-0020: Spike S3 — Schematron Approach (Own Interpreter vs. XSLT Skeleton)
 
-- **Status:** Proposed (2026-12-05). Needs maintainer approval of the direction and of two follow-up engine changes (see "Decisions needed"). No dependency is added; the prototype lives in `spikes/schematron-s3/`.
+- **Status:** Accepted (2026-12-05, maintainer): route A (own interpreter on the core XPath engine), with the XPath variables and key index follow-ups as P1 tasks in `@xmlens/core`. Decision 3 (real rule sets): the maintainer chose to proceed with **synthetic examples only**; repeat the measurement when a licensed profile pack exists.
 - **Date:** 2026-12-05
 - **Related:** `docs/IMPLEMENTATION_PLAN.md` §3 (Schematron row) / §8 (Spike S3) / §10 Open decision #10, `ADR-0009`, `ADR-0019`, `AGENTS.md` §4.1.5, §4.1.7, §8
 
