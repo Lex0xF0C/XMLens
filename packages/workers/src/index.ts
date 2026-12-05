@@ -66,3 +66,25 @@ export {
   type XsdValidateRequest,
   type XsdValidationResult,
 } from './xsdProtocol';
+// The DTD engine (`dtdEngine.ts`) is deliberately not exported: only `dtdWorker.ts` imports it,
+// so the libxml2 WASM stays out of the main bundle.
+export {
+  createDtdWorkerClient,
+  DEFAULT_DTD_TIMEOUT_MS,
+  type DtdCallResult,
+  type DtdWorkerClient,
+  type DtdWorkerClientOptions,
+} from './dtdClient';
+export {
+  DTD_PROTOCOL_VERSION,
+  isDtdOutcome,
+  isDtdResponse,
+  isDtdValidateRequest,
+  type DtdErrorCode,
+  type DtdErrorResponse,
+  type DtdOutcome,
+  type DtdResponse,
+  type DtdValidateRequest,
+  type DtdValidateSuccessResponse,
+  type DtdValidationResult,
+} from './dtdProtocol';

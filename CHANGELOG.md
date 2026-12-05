@@ -7,6 +7,22 @@ This changelog separates **development changelog versions** (`DEV-NNNN`, monoton
 
 (none)
 
+## [DEV-0058] - 2026-12-05
+
+- **Sync:** direct
+- **Tool:** AI Studio
+- **Refs:** packages/core/src/index.ts, packages/workers/src/dtdEngine.ts, packages/workers/src/dtdProtocol.ts, packages/workers/src/dtdWorker.ts, packages/workers/src/dtdClient.ts, packages/workers/src/index.ts, packages/workers/src/dtdEngine.test.ts, packages/workers/src/dtdClient.test.ts, locales/en.json, locales/ja.json, docs/feature-matrix.md, CHANGELOG.md
+
+### Added
+
+- **DTD validation engine, Worker, and RPC (`packages/workers/src/dtdEngine.ts`, `dtdProtocol.ts`, `dtdWorker.ts`, `dtdClient.ts`, `packages/workers/src/index.ts`):** Added lazy-loaded `libxml2-wasm@0.7.2` DTD validation (`validateAgainstDtd`) accepting UTF-8 instance bytes and raw DTD UTF-8 bytes or a `ResourceBundle` root (`ADR-0009`), returning structured outcomes (`valid`, `invalid`, `dtd-error`, `instance-error`, `engine-error`) with UTF-16 `SourceRange` positions and `xpath` details. Added a versioned RPC envelope (`DTD_PROTOCOL_VERSION = 1`, `type: 'validateDtd'`, `handleDtdRequest`, strict `isDtdValidateRequest`/`isDtdResponse` guards) and single-flight short-lived Worker client (`createDtdWorkerClient`, `DEFAULT_DTD_TIMEOUT_MS = 10_000`) that terminates the Worker on completion, cancel, dispose, or timeout while keeping `libxml2-wasm` isolated from the main bundle. UI controls, catalog-linked external DTD subsets, and auto-detection are not included.
+- **Instance `DOCTYPE` / internal subset security policy (`packages/workers/src/dtdEngine.ts`):** Instances are parsed with `ParseOption.XML_PARSE_NOENT | ParseOption.XML_PARSE_NO_XXE` (without `DTDLOAD`/`DTDVALID`) and an empty `XmlBufferInputProvider` registered per run; verified against `libxml2-wasm@0.7.2` that external `DOCTYPE SYSTEM` DTDs and external entities (`XXE`) are never fetched or expanded, external parameter entities inside standalone DTDs are not fetched, entity/parameter-entity amplification bombs (`billion laughs`) are stopped cleanly, bounded internal entities expand safely, and conflicting `<!ELEMENT>`/`<!ATTLIST>` declarations in an instance internal subset are ignored by `DtdValidator`.
+- **DTD diagnostic keys and unit tests (`packages/core/src/index.ts`, `locales/en.json`, `locales/ja.json`, `packages/workers/src/dtdEngine.test.ts`, `packages/workers/src/dtdClient.test.ts`):** Added `'dtd'` diagnostic source, `DTD_DIAGNOSTIC_KEYS`, 14 localized message keys (`dtd.result.*`, `diagnostics.dtd.*` — marked `needs-ja-review` for Japanese domain wording), and `29` passing unit tests (`23` in `dtdEngine.test.ts` + `6` in `dtdClient.test.ts`).
+
+### Changed
+
+- **Feature matrix (`docs/feature-matrix.md`):** Updated `DTD validation via WASM` status to `Partial` (`Partial (engine only: Worker and RPC, no UI yet)`) noting verified behaviors, standalone external parameter-entity limitation, and unimplemented UI/catalog integration.
+
 ## [DEV-0057] - 2026-12-05
 
 - **Sync:** direct

@@ -18,8 +18,18 @@ export interface Diagnostic {
   readonly params?: Readonly<Record<string, string | number>>;
   readonly range?: SourceRange;
   readonly xpath?: string;
-  readonly source: 'parser' | 'xsd' | 'schematron' | 'core' | 'resolver';
+  readonly source: 'parser' | 'xsd' | 'dtd' | 'schematron' | 'core' | 'resolver';
 }
+
+export const DTD_DIAGNOSTIC_KEYS = {
+  VALID: 'diagnostics.dtd.valid',
+  VALIDATION_ERROR: 'diagnostics.dtd.validationError',
+  DTD_ERROR: 'diagnostics.dtd.dtdError',
+  INSTANCE_NOT_WELL_FORMED: 'diagnostics.dtd.instanceNotWellFormed',
+  ENGINE_ERROR: 'diagnostics.dtd.engineError',
+  UNRESOLVED_REFERENCE: 'diagnostics.dtd.unresolvedReference',
+  DTD_MISSING: 'diagnostics.dtd.dtdMissing',
+} as const;
 
 export type LocaleCode = 'en' | 'ja';
 export type MessageCatalog = Readonly<Record<string, string>>;
