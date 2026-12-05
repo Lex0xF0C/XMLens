@@ -14,7 +14,11 @@ const LOCALES: readonly LocaleCode[] = ['en', 'ja'];
 const file = (name: string, body: string) => buildInputFilePayload(name, encodeUtf8Bytes(body));
 
 for (const locale of LOCALES) {
-  test(`searches and replaces across Project files (${locale})`, async ({ page }) => {
+  test(`searches and replaces across Project files (${locale})`, async ({ page, browserName }) => {
+    test.skip(
+      browserName === 'firefox',
+      'Firefox e2e is limited to non-axe flows by maintainer approval (axe crashes the page, ADR-0006); this test runs axe',
+    );
     const collectors = await attachDiagnosticsCollectors(page);
     await page.goto(`./?lang=${locale}`);
 

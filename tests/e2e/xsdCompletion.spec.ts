@@ -23,7 +23,11 @@ const SCHEMA = `<?xml version="1.0" encoding="UTF-8"?>
 </xs:schema>`;
 
 for (const locale of LOCALES) {
-  test(`schema-driven suggestions in the editor (${locale})`, async ({ page }) => {
+  test(`schema-driven suggestions in the editor (${locale})`, async ({ page, browserName }) => {
+    test.skip(
+      browserName === 'firefox',
+      'Firefox e2e is limited to non-axe flows by maintainer approval (axe crashes the page, ADR-0006); this test runs axe',
+    );
     const collectors = await attachDiagnosticsCollectors(page);
     await page.goto(`./?lang=${locale}`);
 
