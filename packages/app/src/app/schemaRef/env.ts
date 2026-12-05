@@ -19,11 +19,21 @@ export class NoteStore {
   private readonly storageKey: string;
   private readonly listeners = new Set<() => void>();
 
+  /**
+   * Notes live in browser storage (per target namespace), or, when `sink` is given, in a Project
+   * file: `initial` holds what was read from it and `sink` writes the JSON back.
+   */
   constructor(
     readonly namespace: string,
     private readonly storage: Pick<Storage, 'getItem' | 'setItem'> | null,
+    initial?: readonly XsdNote[],
+    private readonly sink?: (json: string) => void,
   ) {
     this.storageKey = `xmlens.schemaNotes.v1:${namespace === '' ? '(none)' : namespace}`;
+    if (initial !== undefined) {
+      this.notes = [...initial];
+      return;
+    }
     try {
       const raw = this.storage?.getItem(this.storageKey) ?? null;
       this.notes = raw === null ? [] : [...(parseNoteSet(raw)?.notes ?? [])];
@@ -64,10 +74,14 @@ export class NoteStore {
   }
 
   private commit(): void {
-    try {
-      this.storage?.setItem(this.storageKey, this.toJson());
-    } catch {
-      // Storage may be unavailable or full; notes then live only for this session.
+    if (this.sink !== undefined) {
+      this.sink(this.toJson());
+    } else {
+      try {
+        this.storage?.setItem(this.storageKey, this.toJson());
+      } catch {
+        // Storage may be unavailable or full; notes then live only for this session.
+      }
     }
     for (const l of this.listeners) l();
   }
@@ -81,6 +95,8 @@ export interface RefEnv {
   readonly notes: NoteStore;
   readonly openDecl: (key: string) => void;
   readonly openName: (name: string) => void;
+  /** Opens the compare tab with this declaration as side A. */
+  readonly openCompare: (key: string) => void;
   /** Closes the dialog and moves the editor caret to the declaration (main document only). */
   readonly jumpTo: (decl: XsdDecl) => void;
   /** Display name for a declaration or element-name key. */
@@ -88,6 +104,8 @@ export interface RefEnv {
   readonly download: (text: string, fileName: string, mime: string) => void;
   readonly openInTab: (text: string, fileName: string) => void;
   readonly say: (text: string) => void;
+  /** Localized description of where notes are stored (this browser, or a Project file). */
+  readonly notesLocation: string;
   readonly requestImport: () => Promise<string | undefined>;
 }
 

@@ -283,3 +283,17 @@ export {
   type XsdNote,
   type XsdNoteSet,
 } from './xsdNotes';
+export {
+  compareXsdDecls,
+  findSimilarDecls,
+  type CompareRow,
+  type CompareSide,
+  type CompareStatus,
+  type SimilarPair,
+  type XsdComparison,
+} from './xsdCompare';
+export {
+  renderReferenceHtml,
+  renderReferenceMarkdown,
+  type ReferenceLabels,
+} from './xsdReferenceExport';

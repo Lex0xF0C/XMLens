@@ -1,6 +1,8 @@
 import { expect, test } from '@playwright/test';
 import {
   assertCleanPage,
+  buildInputFilePayload,
+  encodeUtf8Bytes,
   attachDiagnosticsCollectors,
   detectPlatformShortcuts,
   expectNoAxeViolations,
@@ -108,6 +110,22 @@ for (const locale of LOCALES) {
       await expect(lineage).toContainText('Derived');
       await expectNoAxeViolations(page, `${locale}:schema-ref-lineage`);
 
+      await page.locator('#schema-ref-tab-compare').click();
+      await page.locator('#ref-compare-a').selectOption('complexType:Base');
+      await page.locator('#ref-compare-b').selectOption('complexType:Derived');
+      const compare = page.locator('#schema-ref-panel-compare');
+      await expect(compare).toContainText('extra');
+      await expect(compare.locator('[data-status="onlyB"]').first()).toBeVisible();
+      await expectNoAxeViolations(page, `${locale}:schema-ref-compare`);
+
+      for (const [id, pattern] of [
+        ['#schema-ref-export-md', /^schema-reference\.md$/],
+        ['#schema-ref-export-html', /^schema-reference\.html$/],
+      ] as const) {
+        const [dl] = await Promise.all([page.waitForEvent('download'), page.locator(id).click()]);
+        expect(dl.suggestedFilename()).toMatch(pattern);
+      }
+
       await page.locator('#schema-ref-tab-vocab').click();
       const vocab = page.locator('#schema-ref-panel-vocab');
       await expect(vocab.locator('table').first()).toContainText('@eId');
@@ -137,6 +155,7 @@ for (const locale of LOCALES) {
       await page.locator('#schema-ref-tab-notes').click();
       const ledger = page.locator('#schema-ref-panel-notes');
       await expect(ledger).toContainText('Consider renaming');
+      await expect(ledger).toContainText(t(locale, 'ref.notes.locationBrowser'));
       await expectNoAxeViolations(page, `${locale}:schema-ref-notes`);
       const [download] = await Promise.all([
         page.waitForEvent('download'),
@@ -148,6 +167,36 @@ for (const locale of LOCALES) {
       await page.locator('#schema-ref-open').click();
       await page.locator('#schema-ref-tab-notes').click();
       await expect(page.locator('#schema-ref-panel-notes')).toContainText('Consider renaming');
+      await assertCleanPage(collectors);
+    });
+
+    test('saves review notes into the Project beside the schema', async ({ page, browserName }) => {
+      test.skip(browserName === 'firefox', 'Firefox e2e is limited to non-axe flows (ADR-0006)');
+      const collectors = await attachDiagnosticsCollectors(page);
+      await page.goto(`./?lang=${locale}`);
+      await page.locator('#project-button').click();
+      await page.locator('#explorer-new-button').click();
+      await page.locator('#explorer-name-input').fill('Demo');
+      await page.locator('#explorer-create-button').click();
+      await page
+        .locator('#explorer-files-input')
+        .setInputFiles([buildInputFilePayload('s.xsd', encodeUtf8Bytes(XSD))]);
+      await expect(page.locator('.explorer-item')).toHaveCount(1);
+      await page.locator('.explorer-item', { hasText: 's.xsd' }).click();
+      await page.locator('#explorer-open-file-button').click();
+
+      await page.locator('#schema-ref-open').click();
+      await page.locator('#ref-card-list [data-key="complexType:Base"]').click();
+      const note = page.locator('#ref-card details.ref-note');
+      await note.locator('summary').click();
+      await note.locator('textarea').fill('Project note');
+      await note.getByRole('button', { name: t(locale, 'ref.note.save') }).click();
+      await page.locator('#schema-ref-tab-notes').click();
+      await expect(page.locator('#schema-ref-panel-notes')).toContainText(
+        t(locale, 'ref.notes.locationProject', { path: 's.xsd.notes.json' }),
+      );
+      await page.locator('#schema-ref-close').click();
+      await expect(page.locator('.explorer-item', { hasText: 's.xsd.notes.json' })).toHaveCount(1);
       await assertCleanPage(collectors);
     });
 

@@ -7,7 +7,12 @@
 import {
   buildXsdIndex,
   findXsdObservations,
+  parseNoteSet,
+  renderReferenceHtml,
+  renderReferenceMarkdown,
+  type ReferenceLabels,
   type XsdIndex,
+  type XsdNote,
   type XsdObservations,
 } from '@xmlens/core';
 import { triggerBlobDownload } from '../saveXml';
@@ -16,6 +21,7 @@ import { createEl } from './dom';
 import { openGeneratedTab } from './resultTab';
 import { SCHEMA_REF_TABS, type SchemaRefTab } from './schemaRefDom';
 import { createCardView } from './schemaRef/cardView';
+import { createCompareView } from './schemaRef/compareView';
 import { ELEMENT_NAME_PREFIX, NoteStore, type RefEnv, type RefView } from './schemaRef/env';
 import { createLineageView } from './schemaRef/lineageView';
 import { createNotesView } from './schemaRef/notesView';
@@ -35,6 +41,7 @@ export function createSchemaRefDialog(ctx: AppContext): Pick<AppActions, 'applyS
 
   let index: XsdIndex | null = null;
   let notes: NoteStore | null = null;
+  let notesLocation = '';
   let observations: XsdObservations | null = null;
   let views = new Map<SchemaRefTab, RefView>();
   let activeTab: SchemaRefTab = 'card';
@@ -61,7 +68,7 @@ export function createSchemaRefDialog(ctx: AppContext): Pick<AppActions, 'applyS
       const panel = d.panels.get(tabId);
       if (panel !== undefined) panel.hidden = !on;
     }
-    if (id === 'notes' || id === 'sample') views.get(id)?.refresh();
+    if (id === 'notes' || id === 'sample' || id === 'compare') views.get(id)?.refresh();
     if (options?.focus === true) d.tabButtons.get(id)?.focus();
   };
 
@@ -121,6 +128,11 @@ export function createSchemaRefDialog(ctx: AppContext): Pick<AppActions, 'applyS
       notes,
       openDecl: (key) => navigate({ tab: 'card', key }),
       openName: (name) => navigate({ tab: 'where', key: name }),
+      openCompare: (key) => {
+        (views.get('compare') as ReturnType<typeof createCompareView> | undefined)?.select(key);
+        showTab('compare', { focus: true });
+      },
+      notesLocation,
       jumpTo: (decl) => {
         if (decl.offset === undefined) return;
         d.dialog.close();
@@ -140,6 +152,7 @@ export function createSchemaRefDialog(ctx: AppContext): Pick<AppActions, 'applyS
       ['card', createCardView(env)],
       ['where', createWhereView(env)],
       ['lineage', createLineageView(env)],
+      ['compare', createCompareView(env)],
       ['vocab', createVocabularyView(env)],
       ['sample', createSampleView(env)],
       ['notes', createNotesView(env)],
@@ -163,6 +176,8 @@ export function createSchemaRefDialog(ctx: AppContext): Pick<AppActions, 'applyS
     d.backBtn.textContent = t('ref.back');
     d.forwardBtn.textContent = t('ref.forward');
     d.closeBtn.textContent = t('ref.close');
+    d.exportMdBtn.textContent = t('ref.export.md');
+    d.exportHtmlBtn.textContent = t('ref.export.html');
     for (const id of SCHEMA_REF_TABS) {
       const btn = d.tabButtons.get(id);
       if (btn !== undefined) btn.textContent = t(`ref.tab.${id}`);
@@ -173,6 +188,135 @@ export function createSchemaRefDialog(ctx: AppContext): Pick<AppActions, 'applyS
       if (entry !== undefined) go(entry);
       showTab(activeTab);
     }
+  };
+
+  const referenceLabels = (): ReferenceLabels => ({
+    title: t('ref.export.title'),
+    lang: state.locale,
+    kinds: {
+      element: t('ref.kind.element'),
+      complexType: t('ref.kind.complexType'),
+      simpleType: t('ref.kind.simpleType'),
+      group: t('ref.kind.group'),
+      attributeGroup: t('ref.kind.attributeGroup'),
+      attribute: t('ref.kind.attribute'),
+    },
+    roles: {
+      type: t('ref.role.type'),
+      ref: t('ref.role.ref'),
+      base: t('ref.role.base'),
+      group: t('ref.role.group'),
+      attributeGroup: t('ref.role.attributeGroup'),
+      substitutionGroup: t('ref.role.substitutionGroup'),
+      attributeType: t('ref.role.attributeType'),
+      memberType: t('ref.role.memberType'),
+      itemType: t('ref.role.itemType'),
+    },
+    noDescription: t('ref.noDescription'),
+    source: t('ref.fact.source'),
+    line: (line: number) => t('ref.fact.line', { line }),
+    otherFile: t('ref.fact.otherFile'),
+    type: t('ref.fact.type'),
+    derivation: {
+      extension: t('ref.derivation.extension'),
+      restriction: t('ref.derivation.restriction'),
+    },
+    substitution: t('ref.fact.substitution'),
+    abstract: t('ref.fact.abstract'),
+    nillable: t('ref.fact.nillable'),
+    mixed: t('ref.fact.mixed'),
+    yes: t('ref.yes'),
+    defaultValue: t('ref.fact.default'),
+    fixedValue: t('ref.fact.fixed'),
+    model: t('ref.card.model'),
+    children: t('ref.card.children'),
+    attributes: t('ref.card.attributes'),
+    facets: t('ref.card.facets'),
+    usedBy: t('ref.export.usedBy'),
+    derived: t('ref.export.derived'),
+    members: t('ref.export.members'),
+    col: {
+      name: t('ref.col.name'),
+      type: t('ref.col.type'),
+      occurrence: t('ref.col.occurrence'),
+      use: t('ref.col.use'),
+      constraints: t('ref.col.constraints'),
+      origin: t('ref.col.origin'),
+      description: t('ref.col.description'),
+    },
+    required: t('ref.required'),
+    optional: t('ref.optional'),
+    origin: {
+      own: t('ref.origin.own'),
+      base: t('ref.origin.base'),
+      group: t('ref.origin.group'),
+    },
+    toc: t('ref.export.toc'),
+  });
+
+  const exportReference = (kind: 'md' | 'html'): void => {
+    if (index === null) return;
+    const text =
+      kind === 'md'
+        ? renderReferenceMarkdown(index, referenceLabels())
+        : renderReferenceHtml(index, referenceLabels());
+    triggerBlobDownload(
+      new TextEncoder().encode(text),
+      kind === 'md' ? 'schema-reference.md' : 'schema-reference.html',
+      kind === 'md' ? 'text/markdown' : 'text/html',
+    );
+    say(t('ref.export.done'));
+  };
+
+  /**
+   * Notes live next to the schema (`<schema path>.notes.json`) when the tab is bound to the current
+   * Project, so they travel with ZIP/folder exports; otherwise in this browser's local storage.
+   */
+  const createNoteStore = async (namespace: string, seq: number): Promise<NoteStore> => {
+    const storage = ((): Storage | null => {
+      try {
+        return window.localStorage;
+      } catch {
+        return null;
+      }
+    })();
+    const binding = state.projectBindings.get(state.tabsManager.activeTabId);
+    const project = binding === undefined ? null : await ctx.actions.loadProjectContext();
+    if (
+      seq === loadSeq &&
+      binding !== undefined &&
+      project !== null &&
+      binding.projectId === project.projectId
+    ) {
+      const path = `${binding.path}.notes.json`;
+      const read = await project.fs.read(path);
+      let initial: readonly XsdNote[] | undefined;
+      let existed = false;
+      if (read.ok) {
+        existed = true;
+        initial = parseNoteSet(new TextDecoder().decode(read.bytes))?.notes;
+        if (initial === undefined) say(t('ref.notes.projectFileInvalid', { path }));
+      } else if (read.error.code === 'not-found') {
+        initial = [];
+      }
+      if (initial !== undefined) {
+        let created = existed;
+        notesLocation = t('ref.notes.locationProject', { path });
+        const sink = (json: string): void => {
+          void project.fs.write(path, new TextEncoder().encode(json)).then((r) => {
+            if (!r.ok) {
+              say(t('ref.notes.saveFailed'));
+            } else if (!created) {
+              created = true;
+              void ctx.actions.refreshProject();
+            }
+          });
+        };
+        return new NoteStore(namespace, null, initial, sink);
+      }
+    }
+    notesLocation = t('ref.notes.locationBrowser');
+    return new NoteStore(namespace, storage);
   };
 
   const load = async (): Promise<void> => {
@@ -190,19 +334,17 @@ export function createSchemaRefDialog(ctx: AppContext): Pick<AppActions, 'applyS
       index = null;
       notes = null;
       clearViews();
+      d.exportMdBtn.disabled = true;
+      d.exportHtmlBtn.disabled = true;
       say(t(`diagram.error.${result.reason}`));
       return;
     }
     say('');
     index = result.index;
-    const storage = ((): Storage | null => {
-      try {
-        return window.localStorage;
-      } catch {
-        return null;
-      }
-    })();
-    notes = new NoteStore(result.index.targetNamespace, storage);
+    notes = await createNoteStore(result.index.targetNamespace, seq);
+    if (seq !== loadSeq) return;
+    d.exportMdBtn.disabled = false;
+    d.exportHtmlBtn.disabled = false;
     buildViews();
     const first = result.index.decls[0];
     if (first !== undefined) navigate({ tab: 'card', key: first.key });
@@ -214,6 +356,8 @@ export function createSchemaRefDialog(ctx: AppContext): Pick<AppActions, 'applyS
     say('');
     index = null;
     clearViews();
+    d.exportMdBtn.disabled = true;
+    d.exportHtmlBtn.disabled = true;
     activeTab = 'card';
     showTab('card');
     if (!d.dialog.open) d.dialog.showModal();
@@ -255,6 +399,8 @@ export function createSchemaRefDialog(ctx: AppContext): Pick<AppActions, 'applyS
       if (entry !== undefined) go(entry);
     }
   });
+  d.exportMdBtn.addEventListener('click', () => exportReference('md'));
+  d.exportHtmlBtn.addEventListener('click', () => exportReference('html'));
   d.closeBtn.addEventListener('click', () => d.dialog.close());
   d.dialog.addEventListener('close', () => {
     loadSeq += 1;

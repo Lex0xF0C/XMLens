@@ -1,6 +1,14 @@
 import { createEl } from './dom';
 
-export const SCHEMA_REF_TABS = ['card', 'where', 'lineage', 'vocab', 'sample', 'notes'] as const;
+export const SCHEMA_REF_TABS = [
+  'card',
+  'where',
+  'lineage',
+  'compare',
+  'vocab',
+  'sample',
+  'notes',
+] as const;
 export type SchemaRefTab = (typeof SCHEMA_REF_TABS)[number];
 
 /** DOM of the schema reference dialog (text is set by `applySchemaRefLocale`). */
@@ -28,7 +36,15 @@ export function buildSchemaRefDom() {
     className: 'tb-btn',
     attrs: { id: 'schema-ref-forward', type: 'button' },
   });
-  navRow.append(backBtn, forwardBtn);
+  const exportMdBtn = createEl('button', {
+    className: 'tb-btn',
+    attrs: { id: 'schema-ref-export-md', type: 'button' },
+  });
+  const exportHtmlBtn = createEl('button', {
+    className: 'tb-btn',
+    attrs: { id: 'schema-ref-export-html', type: 'button' },
+  });
+  navRow.append(backBtn, forwardBtn, exportMdBtn, exportHtmlBtn);
   const statusLine = createEl('p', {
     className: 'save-notice',
     attrs: { id: 'schema-ref-status', role: 'status', 'aria-live': 'polite' },
@@ -82,6 +98,8 @@ export function buildSchemaRefDom() {
     intro,
     backBtn,
     forwardBtn,
+    exportMdBtn,
+    exportHtmlBtn,
     statusLine,
     tabList,
     tabButtons,

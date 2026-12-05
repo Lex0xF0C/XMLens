@@ -112,12 +112,13 @@ export function createNotesView(env: RefEnv): RefView {
     actions.append(mdBtn, csvBtn, jsonBtn, importBtn);
     root.replaceChildren(
       el('p', 'ref-hint', t('ref.notes.hint')),
+      el('p', 'ref-location', env.notesLocation),
       el('div', 'ref-filter'),
       actions,
       empty,
       table,
     );
-    (root.children[1] as HTMLElement).append(label, filter);
+    (root.children[2] as HTMLElement).append(label, filter);
   };
   notes.subscribe(refresh);
   refresh();

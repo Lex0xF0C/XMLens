@@ -222,6 +222,9 @@ export function createCardView(env: RefEnv): RefView & { select(key: string): vo
     const jump = textButton(t('ref.goto'), () => env.jumpTo(d), 'ref-goto');
     jump.disabled = d.offset === undefined;
     head.appendChild(jump);
+    if (d.kind !== 'attribute') {
+      head.appendChild(textButton(t('ref.card.compare'), () => env.openCompare(d.key)));
+    }
     parts.push(head);
     parts.push(el('p', 'ref-doc', d.documentation ?? t('ref.noDescription')));
     parts.push(

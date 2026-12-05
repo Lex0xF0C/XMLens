@@ -7,6 +7,22 @@ This changelog separates **development changelog versions** (`DEV-NNNN`, monoton
 
 (none)
 
+## [DEV-0086] - 2026-12-05
+
+- **Sync:** direct
+- **Tool:** Claude Code
+- **Refs:** packages/core/src/xsdCompare.ts, packages/core/src/xsdReferenceExport.ts, packages/app/src/app/schemaRef/compareView.ts, packages/app/src/app/schemaRef/env.ts, packages/app/src/app/schemaRefDialog.ts, packages/app/src/app/schemaRefDom.ts, tests/e2e/schemaRef.spec.ts, locales/en.json, locales/ja.json, docs/feature-matrix.md
+
+### Added
+
+- **Schema reference export:** "Export reference (Markdown/HTML)" buttons write the whole schema's reference (one section per declaration with description, content model, children, attributes, facets, "used by", derived types). The HTML is a single self-contained, escaped page with no script. Core: `renderReferenceMarkdown`, `renderReferenceHtml`.
+- **Schema reference compare tab:** side-by-side comparison of two declarations (effective children, attributes, restrictions; same/differs/only in A/only in B) and a list of unrelated complex types with a similar shape (`compareXsdDecls`, `findSimilarDecls`, Jaccard over child and attribute names). A "Compare with another…" button on each card opens it.
+- **Project-saved review notes:** when the schema tab is bound to the current Project, notes are saved to `<schema path>.notes.json` beside the schema (travels with ZIP/folder export; `xmlens.project.json` is unchanged). Other tabs keep using browser local storage; the notes tab shows where they are saved. New `ref.compare.*`, `ref.export.*`, and `ref.notes.location*` locale keys (Japanese marked `needs-ja-review`).
+
+### Changed
+
+- **Documentation:** `docs/feature-matrix.md`, `README.md`, and `README.ja.md` updated.
+
 ## [DEV-0085] - 2026-12-05
 
 - **Sync:** direct
