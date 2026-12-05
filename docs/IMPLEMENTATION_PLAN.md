@@ -369,7 +369,7 @@ Grid mode, refactoring actions, RELAX NG, XSD documentation generator, sample-in
 8. **Telemetry — Decided (provisional, 2026-11-27):** None; no analytics (including privacy-preserving analytics) will be introduced.
 9. **Default XSLT 1.0 engine** after spike S2 (WASM libxslt-based package) or SaxonJS-only.
 10. **Schematron approach** after spike S3 (own interpreter vs. XSLT skeleton).
-11. **`xmlens.project.json` manifest schema details** (`schemaVersion` 1 fields for scenarios, catalog entries, and optional lowered limits — before M3). **Drafted 2026-12-05** in `ADR-0008` and `packages/project/src/manifest.ts`; remains open until the maintainer confirms the field set.
+11. **`xmlens.project.json` manifest schema details** (`schemaVersion` 1 fields for scenarios, catalog entries, and optional lowered limits — before M3). **Decided 2026-12-05:** field set as in `ADR-0008` and `packages/project/src/manifest.ts` (unknown `schemaVersion` fails; unknown keys ignored with info; scenario `kind` limited to `validation`/`transformation`; `roleOverrides` values free-form; over-cap `limits` dropped with a warning).
 12. **ZIP library candidate** for M5 import/export: license verification (`AGENTS.md` §4.1.3 / §4.1.7), bundle size, and maintenance status (currently **unverified**).
 13. **External network fetching — Decided (provisional, 2026-11-27):** Excluded in v1 per `ADR-0009` (no external fetching in v1; any future post-v1 opt-in requires a dedicated ADR and CSP `connect-src` revision).
 

@@ -49,7 +49,7 @@ This changelog separates **development changelog versions** (`DEV-NNNN`, monoton
 ### Changed
 
 - **Dependencies (`package.json`, `package-lock.json`):** added dev-only `fake-indexeddb@6.2.9` (license Apache-2.0, verified from the npm registry; actively maintained, last published 2026-12-04) for IndexedDB adapter unit tests. It is not bundled into the app.
-- **Documentation (`docs/adr/0008-xml-project-model-and-packages.md`, `docs/feature-matrix.md`, `docs/IMPLEMENTATION_PLAN.md`):** recorded the manifest v1 field set and IndexedDB layout; open decision 11 marked drafted, pending maintainer confirmation.
+- **Documentation (`docs/adr/0008-xml-project-model-and-packages.md`, `docs/feature-matrix.md`, `docs/IMPLEMENTATION_PLAN.md`):** recorded the manifest v1 field set and IndexedDB layout; open decision 11 marked Decided (maintainer approved the schemaVersion 1 field set on 2026-12-05).
 
 ## [DEV-0045] - 2026-12-05
 
