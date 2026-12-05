@@ -2,7 +2,7 @@ export type NamespaceBindingsParse =
   | { readonly ok: true; readonly bindings: Readonly<Record<string, string>> }
   | { readonly ok: false; readonly line: number };
 
-const NCNAME = /^[A-Za-z_À-�][\w.\-·À-�]*$/u;
+const NCNAME = /^[A-Za-z_\u00C0-\uFFFD][\w.\-\u00B7\u00C0-\uFFFD]*$/u;
 
 /**
  * Parses "prefix=uri" lines (blank lines ignored) into an XPath prefix map.

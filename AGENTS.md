@@ -52,7 +52,7 @@ npm run plugins:fetch  # CI ONLY (planned for M4, not yet implemented in M0; ref
 npm run preview        # serve the production build locally (test the sub-path base too)
 npm run lint           # ESLint
 npm run format         # Prettier (write); `format:check` for CI
-npm run typecheck      # tsc --noEmit (strict, root + packages/core DOM-free check)
+npm run typecheck      # tsc --noEmit with TypeScript 7 (strict, root + packages/core DOM-free check); the `typescript` package is aliased to @typescript/typescript6 only because typescript-eslint needs the TS 6 API (`@typescript/native` provides `tsc` 7)
 npm run test           # Vitest unit tests
 npm run test:e2e:spike # Playwright + axe for isolated CodeMirror 6 spike (spikes/codemirror/); excluded from `npm run check`
 node spikes/wasm-xsd/run.mjs # Spike S4 (manual, not in `npm run check`): after `npm ci --prefix spikes/wasm-xsd`, measures the two WASM XSD candidates against a ResourceBundle; candidates are installed only in that folder, never in the root dependency graph

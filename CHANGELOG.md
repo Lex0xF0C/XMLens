@@ -7,6 +7,17 @@ This changelog separates **development changelog versions** (`DEV-NNNN`, monoton
 
 (none)
 
+## [DEV-0078] - 2026-12-05
+
+- **Sync:** direct
+- **Tool:** Claude Code
+- **Refs:** package.json, package-lock.json, packages/app/src/css.d.ts, packages/app/src/xpath/namespaceBindings.ts, AGENTS.md
+
+### Changed
+
+- **TypeScript 7 (Dependabot #4):** `tsc` now comes from `@typescript/native` (`typescript@^7.0.2`); the `typescript` package is aliased to `@typescript/typescript6` because `typescript-eslint` 8.74 supports only the TS 6 API (see the TypeScript 7 side-by-side guidance). Fixes needed by TS 7: `declare module '*.css'` (`packages/app/src/css.d.ts`, `spikes/codemirror/css.d.ts`) for side-effect imports, and the NCName regex in `namespaceBindings.ts` rewritten with `\u` escapes (same character ranges). `npm run check` and build pass; revisit the alias once typescript-eslint supports TS 7.
+- **Documentation (`AGENTS.md`):** typecheck note updated.
+
 ## [DEV-0077] - 2026-12-05
 
 - **Sync:** direct
