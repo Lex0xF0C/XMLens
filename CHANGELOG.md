@@ -7,6 +7,20 @@ This changelog separates **development changelog versions** (`DEV-NNNN`, monoton
 
 (none)
 
+## [DEV-0081] - 2026-12-05
+
+- **Sync:** direct
+- **Tool:** Claude Code
+- **Refs:** package.json, package-lock.json, scripts/license-exceptions.json
+
+### Changed
+
+- **Vite 8 (Dependabot #5):** `vite` moved to `^8.4.1` (Rolldown-based). Local `npm run check`, `npm run build` and all 94 Chromium e2e tests pass, including the offline service worker and CSP build tests.
+
+### Security
+
+- **License exception (maintainer-approved):** `lightningcss` and its platform binary packages (MPL-2.0, `~1.33.0`) are build-time devDependencies pulled in by vite 8 and are listed in `scripts/license-exceptions.json`; unmodified and never bundled into `dist/` as code.
+
 ## [DEV-0080] - 2026-12-05
 
 - **Sync:** direct
