@@ -6,6 +6,7 @@ import { createExplorer } from './app/bindExplorer';
 import { createXPathPanel } from './app/bindXPath';
 import { bindEditor } from './app/bindEditor';
 import { bindFormat } from './app/bindFormat';
+import { bindRepairReport } from './app/bindRepairReport';
 import { bindLifecycle } from './app/bindLifecycle';
 import { bindSaveDialog } from './app/bindSaveDialog';
 import { bindSideTabs } from './app/bindSideTabs';
@@ -59,6 +60,7 @@ function mountApp(): void {
   bindTabEvents(ctx);
   bindToolbar(ctx);
   bindFormat(ctx);
+  bindRepairReport(ctx);
   bindSaveDialog(ctx);
   bindAboutDialog(ctx);
   bindXsdDialog(ctx);

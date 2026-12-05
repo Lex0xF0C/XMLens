@@ -364,7 +364,25 @@ export function buildWorkbenchDom(init: WorkbenchInitialValues) {
     attrs: { role: 'status', 'aria-live': 'polite' },
   });
   const diagListContainer = createEl('div', { className: 'diag-list-container' });
-  diagnosticsBody.append(resultBox, diagListContainer);
+  const repairBar = createEl('div', {
+    className: 'repair-bar',
+    attrs: { role: 'group' },
+  });
+  repairBar.hidden = true;
+  const copyRepairBtn = createEl('button', {
+    className: 'tb-btn',
+    attrs: { id: 'repair-copy', type: 'button' },
+  });
+  const saveRepairBtn = createEl('button', {
+    className: 'tb-btn',
+    attrs: { id: 'repair-save', type: 'button' },
+  });
+  const repairStatus = createEl('span', {
+    className: 'repair-status',
+    attrs: { id: 'repair-status', role: 'status' },
+  });
+  repairBar.append(copyRepairBtn, saveRepairBtn, repairStatus);
+  diagnosticsBody.append(resultBox, repairBar, diagListContainer);
 
   const outlineBody = createEl('div', {
     className: 'outline-body',
@@ -693,6 +711,10 @@ export function buildWorkbenchDom(init: WorkbenchInitialValues) {
     treemapSideTabBtn,
     diagnosticsBody,
     resultBox,
+    repairBar,
+    copyRepairBtn,
+    saveRepairBtn,
+    repairStatus,
     diagListContainer,
     outlineBody,
     statsBody,

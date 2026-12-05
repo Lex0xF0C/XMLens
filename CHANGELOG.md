@@ -7,6 +7,21 @@ This changelog separates **development changelog versions** (`DEV-NNNN`, monoton
 
 (none)
 
+## [DEV-0074] - 2026-12-05
+
+- **Sync:** direct
+- **Tool:** Claude Code
+- **Refs:** packages/app/src/repair/repairReport.ts, packages/app/src/app/bindRepairReport.ts, packages/app/src/app/workbenchDom.ts, packages/app/src/app/view.ts, tests/e2e/repair-report.spec.ts, locales/en.json, locales/ja.json, docs/feature-matrix.md
+
+### Added
+
+- **LLM-output repair report (M3 P1):** Diagnostics panel buttons "Copy repair report" and "Save repair report" (`repair-report.txt`) producing a plain-text report of errors and warnings from well-formedness, DTD, XSD, and Schematron, grouped by source with line/column, XPath (when known), localized message, raw engine detail, and a closing repair instruction. The controls are hidden when there is nothing to repair. Pure builder `buildRepairReport` with unit tests; e2e in `tests/e2e/repair-report.spec.ts` (`en`/`ja`, axe, clipboard check in Chromium).
+- **Localization:** `repair.*` keys (Japanese wording flagged `needs-ja-review`).
+
+### Changed
+
+- **Documentation (`docs/feature-matrix.md`):** LLM-output validator row marked implemented.
+
 ## [DEV-0073] - 2026-12-05
 
 - **Sync:** direct

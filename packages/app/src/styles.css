@@ -872,6 +872,22 @@ select {
   background: var(--bg-surface);
 }
 
+.repair-bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+  margin: 6px 0 0;
+}
+
+.repair-bar[hidden] {
+  display: none;
+}
+
+.repair-status {
+  color: var(--text-muted, inherit);
+}
+
 .diag-message.is-valid {
   color: var(--ok-text);
   border-color: var(--border-color);

@@ -15,6 +15,7 @@ import {
   resolveEffectiveXPathStatus,
   resolveStatusBarState,
 } from '../validationView';
+import { selectRepairDiagnostics } from '../repair/repairReport';
 import { CATALOGS } from './catalogs';
 import { APP_VERSION } from './constants';
 import { combineValidationExtras } from '../dtd/dtdSummary';
@@ -73,6 +74,10 @@ export function createView(
     statsSideTabBtn,
     treemapSideTabBtn,
     resultBox,
+    repairBar,
+    copyRepairBtn,
+    saveRepairBtn,
+    repairStatus,
     diagListContainer,
     statusBar,
     statusStateField,
@@ -309,6 +314,11 @@ export function createView(
       resultBox.classList.remove('is-valid');
       resultBox.classList.add(nextValid ? 'is-valid' : 'is-invalid');
     }
+    const hasRepairItems = selectRepairDiagnostics(extras.diagnostics).length > 0;
+    repairBar.hidden = !hasRepairItems;
+    if (!hasRepairItems) {
+      repairStatus.textContent = '';
+    }
     renderDiagnosticsList(extras.diagnostics, viewModel.truncatedDiagnostics);
     state.editor?.setDiagnostics(extras.diagnostics, formatDiagnosticMessage);
     updateXPathStatusView();
@@ -416,6 +426,10 @@ export function createView(
     searchBtn.textContent = t('toolbar.search');
     checkBtn.textContent = t('toolbar.checkWellFormedness');
     aboutBtn.textContent = t('toolbar.about');
+    repairBar.setAttribute('aria-label', t('repair.groupLabel'));
+    copyRepairBtn.textContent = t('repair.copy');
+    saveRepairBtn.textContent = t('repair.save');
+    repairStatus.textContent = '';
 
     snippetLabel.textContent = t('snippets.label');
     for (const snippet of BASIC_XML_SNIPPETS) {
