@@ -534,7 +534,7 @@
   "xsd.scenario.needRoot": "Choose a root schema first (automatic detection cannot be saved).",
   "xsd.scenario.inputMissing": "The scenario's document \"{path}\" could not be opened from the Project.",
   "sideTabs.xpath": "XPath",
-  "xpath.expressionLabel": "XPath 1.0 expression",
+  "xpath.expressionLabel": "XPath expression",
   "xpath.evaluate": "Evaluate",
   "xpath.cancel": "Cancel",
   "xpath.namespaces.summary": "Namespace bindings",
@@ -560,7 +560,7 @@
   "xpath.error.XPATH_SYNTAX": "Syntax error in the XPath expression.",
   "xpath.error.XPATH_SYNTAX_AT": "Syntax error at position {position} of the expression.",
   "xpath.error.XPATH_UNBOUND_PREFIX": "The expression uses a namespace prefix that is not bound. Add it under Namespace bindings.",
-  "xpath.error.XPATH_UNKNOWN_FUNCTION": "The expression uses a function that is not available in XPath 1.0.",
+  "xpath.error.XPATH_UNKNOWN_FUNCTION": "The expression uses a function that is not available in the selected XPath version.",
   "xpath.error.XPATH_UNDEFINED_VARIABLE": "The expression uses a variable that is not defined.",
   "xpath.error.XPATH_UNDEFINED_KEY": "The expression uses a key name that is not defined.",
   "xpath.error.XPATH_ARITY": "A function was called with the wrong number of arguments.",
@@ -760,5 +760,11 @@
   "psearch.status.noneSelected": "Select at least one file.",
   "psearch.status.replaced": "Replaced {count} occurrence(s) in {files} file(s).",
   "psearch.status.replacedIssues": "{failed} file(s) were left unchanged because they changed since the search or could not be written; search again.",
-  "psearch.status.openTabs": "{tabs} open tab(s) still show the previous content; reopen those files from the Project Explorer."
+  "psearch.status.openTabs": "{tabs} open tab(s) still show the previous content; reopen those files from the Project Explorer.",
+  "xpath.language.label": "XPath version",
+  "xpath.language.v10": "XPath 1.0 (built-in engine)",
+  "xpath.language.v31": "XPath 3.1 (fontoxpath)",
+  "xpath.status.sequence": "Result: a sequence of {count} item(s).",
+  "xpath.status.sequenceTruncated": "Result: a sequence of {total} item(s); showing the first {shown}.",
+  "xpath.error.XPATH_EVAL": "The expression could not be evaluated. See the engine message for the W3C error code."
 }

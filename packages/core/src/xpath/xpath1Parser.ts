@@ -11,7 +11,9 @@ export type XPathErrorCode =
   | 'XPATH_UNDEFINED_KEY'
   | 'XPATH_ARITY'
   | 'XPATH_TYPE'
-  | 'XPATH_LIMIT';
+  | 'XPATH_LIMIT'
+  /** XPath 3.1 engine errors that have no finer 1.0 equivalent (see the engine message). */
+  | 'XPATH_EVAL';
 
 export class XPathError extends Error {
   readonly code: XPathErrorCode;

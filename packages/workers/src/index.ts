@@ -174,3 +174,16 @@ export {
   type ZipRequest,
   type ZipResponse,
 } from './zipProtocol';
+export {
+  createXPath31WorkerClient,
+  DEFAULT_XPATH31_TIMEOUT_MS,
+  type XPath31CallResult,
+  type XPath31WorkerClient,
+} from './xpath31Client';
+export {
+  isXPath31Request,
+  isXPath31Response,
+  XPATH31_PROTOCOL_VERSION,
+  type XPath31Request,
+  type XPath31Response,
+} from './xpath31Protocol';

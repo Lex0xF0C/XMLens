@@ -178,7 +178,7 @@ Because browsers enforce CORS and our v1 security posture avoids unsolicited out
 | Editor | CodeMirror 6 + `@codemirror/lang-xml` | Handles large docs, extensible, MIT |
 | XML parsing | `saxes` 6.0.0 in `@xmlens/core` (worker-executed, ADR-0003; native `DOMParser` was an M0 placeholder only); `libxml2-wasm` or `xmllint-wasm` for XSD/DTD validation (`xmllint-wasm` is MIT per npm; verify current package + libxml2 license before adoption) | Worker-safe well-formedness (`saxes`); standards-compliant XSD 1.0 |
 | XPath 1.0 | Native `document.evaluate` | No dependency |
-| XPath 3.1 | `fontoxpath` candidate (verify) | Permissive license |
+| XPath 3.1 | `fontoxpath` 3.34.0 (MIT; adopted, `ADR-0025`) | Permissive license |
 | XSLT 1.0 | WASM libxslt-based engine (spike S2); no reliance on native `XSLTProcessor` | Browser XSLT is being removed |
 | Schematron | Own interpreter on the XPath engine (spike S3); optional SaxonJS-based path | Avoids XSLT 2.0+ dependency for the default build |
 | XSLT 2.0/3.0 (optional) | SaxonJS plugin, self-hosted unmodified, build-time fetched (§5.5) | Only non-OSI component; isolated and off by default |

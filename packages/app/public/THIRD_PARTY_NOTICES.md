@@ -23,12 +23,16 @@ This file lists third-party open-source runtime dependencies bundled into XMLens
 | `@pretextbook/libxslt-wasm`  | `0.1.1`  | `MIT`   | github:oscarlevin/libxslt-wasm                                  |
 | `crelt`                      | `1.0.7`  | `MIT`   | git+https://code.haverbeke.berlin/marijn/crelt.git              |
 | `fflate`                     | `0.8.3`  | `MIT`   | https://github.com/101arrowz/fflate                             |
+| `fontoxpath`                 | `3.34.0` | `MIT`   | git@github.com:FontoXML/fontoxpath.git                          |
 | `libxml2-wasm`               | `0.7.2`  | `MIT`   | git@github.com:jameslan/libxml2-wasm.git                        |
 | `preact`                     | `11.2.0` | `MIT`   | git+https://github.com/preactjs/preact.git                      |
+| `prsc`                       | `4.0.0`  | `MIT`   | https://github.com/bwrrp/prsc.js                                |
 | `saxes`                      | `6.0.0`  | `ISC`   | https://github.com/lddubeau/saxes.git                           |
 | `style-mod`                  | `4.1.5`  | `MIT`   | git+https://code.haverbeke.berlin/marijn/style-mod.git          |
 | `w3c-keyname`                | `2.2.8`  | `MIT`   | git+https://github.com/marijnh/w3c-keyname.git                  |
+| `whynot`                     | `5.0.0`  | `MIT`   | https://github.com/bwrrp/whynot.js                              |
 | `xmlchars`                   | `2.2.0`  | `MIT`   | https://github.com/lddubeau/xmlchars.git                        |
+| `xspattern`                  | `3.1.0`  | `MIT`   | https://github.com/bwrrp/xspattern.js                           |
 
 ## @codemirror/autocomplete@6.20.4
 
@@ -710,6 +714,38 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 ```
 
+## fontoxpath@3.34.0
+
+- **License:** `MIT`
+- **Author:** The FontoXML team
+- **Source:** git@github.com:FontoXML/fontoxpath.git
+
+License text (`LICENSE.md`):
+
+```text
+MIT License
+
+Copyright (c) 2017 Fonto Group BV, Martin Middel
+
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the "Software"), to deal
+in the Software without restriction, including without limitation the rights
+to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in all
+copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+SOFTWARE.
+```
+
 ## libxml2-wasm@0.7.2
 
 - **License:** `MIT`
@@ -810,6 +846,37 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 ```
 
+## prsc@4.0.0
+
+- **License:** `MIT`
+- **Author:** Stef Busking
+- **Source:** https://github.com/bwrrp/prsc.js
+
+License text (`LICENSE`):
+
+```text
+The MIT License (MIT)
+
+Copyright (c) 2019 Stef Busking
+
+Permission is hereby granted, free of charge, to any person obtaining a copy of
+this software and associated documentation files (the "Software"), to deal in
+the Software without restriction, including without limitation the rights to
+use, copy, modify, merge, publish, distribute, sublicense, and/or sell copies of
+the Software, and to permit persons to whom the Software is furnished to do so,
+subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in all
+copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY, FITNESS
+FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE AUTHORS OR
+COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER LIABILITY, WHETHER
+IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM, OUT OF OR IN
+CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.
+```
+
 ## saxes@6.0.0
 
 - **License:** `ISC`
@@ -878,6 +945,37 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN
 THE SOFTWARE.
 ```
 
+## whynot@5.0.0
+
+- **License:** `MIT`
+- **Author:** Stef Busking <stef.busking@gmail.com>
+- **Source:** https://github.com/bwrrp/whynot.js
+
+License text (`LICENSE`):
+
+```text
+The MIT License (MIT)
+
+Copyright (c) 2017 Stef Busking
+
+Permission is hereby granted, free of charge, to any person obtaining a copy of
+this software and associated documentation files (the "Software"), to deal in
+the Software without restriction, including without limitation the rights to
+use, copy, modify, merge, publish, distribute, sublicense, and/or sell copies of
+the Software, and to permit persons to whom the Software is furnished to do so,
+subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in all
+copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY, FITNESS
+FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE AUTHORS OR
+COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER LIABILITY, WHETHER
+IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM, OUT OF OR IN
+CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.
+```
+
 ## xmlchars@2.2.0
 
 - **License:** `MIT`
@@ -888,6 +986,37 @@ License text (`LICENSE`):
 
 ```text
 Copyright Louis-Dominique Dubeau and contributors to xmlchars
+
+Permission is hereby granted, free of charge, to any person obtaining a copy of
+this software and associated documentation files (the "Software"), to deal in
+the Software without restriction, including without limitation the rights to
+use, copy, modify, merge, publish, distribute, sublicense, and/or sell copies of
+the Software, and to permit persons to whom the Software is furnished to do so,
+subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in all
+copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY, FITNESS
+FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE AUTHORS OR
+COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER LIABILITY, WHETHER
+IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM, OUT OF OR IN
+CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.
+```
+
+## xspattern@3.1.0
+
+- **License:** `MIT`
+- **Author:** Stef Busking
+- **Source:** https://github.com/bwrrp/xspattern.js
+
+License text (`LICENSE`):
+
+```text
+The MIT License (MIT)
+
+Copyright (c) 2019 Stef Busking
 
 Permission is hereby granted, free of charge, to any person obtaining a copy of
 this software and associated documentation files (the "Software"), to deal in

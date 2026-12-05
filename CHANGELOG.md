@@ -7,6 +7,24 @@ This changelog separates **development changelog versions** (`DEV-NNNN`, monoton
 
 (none)
 
+## [DEV-0082] - 2026-12-05
+
+- **Sync:** direct
+- **Tool:** Claude Code
+- **Refs:** packages/workers/src/xpath31Engine.ts, packages/workers/src/xpath31Worker.ts, packages/workers/src/xpath31Client.ts, packages/workers/src/xpath31Protocol.ts, packages/core/src/xpath/evaluateXPath.ts, packages/app/src/app/bindXPath.ts, packages/app/src/app/xpathPanelDom.ts, tests/e2e/xpath31.spec.ts, docs/adr/0025-xpath-31-fontoxpath.md, locales/en.json, locales/ja.json, THIRD_PARTY_NOTICES.md
+
+### Added
+
+- **XPath 3.1 (`ADR-0025`):** `fontoxpath` 3.34.0 (MIT, exact version, `packages/workers` only; transitive `prsc` and `xspattern` are MIT) evaluates XPath 3.1 through `evaluateXPath31`, which wraps the XMLens `XNode` tree in DOM-shaped adapter nodes and an `IDomFacade` (no DOM). Results map back to `XNode`s, so source spans, previews, and paths match the 1.0 engine. It runs in its own short-lived `xpath31Worker` (10 s timeout, terminated per call) and is loaded only when selected. The XPath panel gained an XPath version selector (1.0 default); sequences, maps, and arrays are listed, node results navigate to the source, and engine errors map to localized messages with the W3C code in the detail area. New `xpath.*` locale keys (en/ja, Japanese marked `needs-ja-review`).
+- **Core helpers:** `prepareXPathDocument` and `toXPathResultNodes` (shared by both engines), types `XPath31EvalResult`, `XPathSequenceItem`, `XPathSequenceResult`, and error code `XPATH_EVAL`.
+- **Tests:** `packages/workers/src/xpath31Engine.test.ts` (1.0/3.1 parity on path expressions including source offsets, 3.1 features, namespaces, errors) and `tests/e2e/xpath31.spec.ts` (`en`/`ja`, axe).
+
+### Changed
+
+- **XPath panel labels:** `xpath.expressionLabel` and `xpath.error.XPATH_UNKNOWN_FUNCTION` no longer say "1.0" because the panel now serves both versions.
+- **Dependencies:** `THIRD_PARTY_NOTICES.md` regenerated for the three new runtime packages.
+- **Documentation:** `docs/feature-matrix.md` row updated.
+
 ## [DEV-0081] - 2026-12-05
 
 - **Sync:** direct

@@ -150,9 +150,16 @@ export {
 
 export {
   evaluateXPath,
+  prepareXPathDocument,
+  toXPathResultNodes,
+  type PreparedXPathDocument,
   type XPathEvalOptions,
+  type XPathErrorCode,
   type XPathEvalResult,
   type XPathResultNode,
+  type XPath31EvalResult,
+  type XPathSequenceItem,
+  type XPathSequenceResult,
   type XPathRootNamespace,
 } from './xpath/evaluateXPath';
 
@@ -212,3 +219,5 @@ export {
   type XsdCompletionResult,
   type XsdCompletionSchema,
 } from './xsdCompletion';
+
+export { stringValue as xpathStringValue, type XNode } from './xpath/xmlTree';

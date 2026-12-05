@@ -1,6 +1,6 @@
 /** XPath 1.0 query panel: evaluates in a worker, lists results, and jumps to source ranges. */
-import type { XPathEvalResult, XPathResultNode } from '@xmlens/core';
-import { createXPathQueryWorkerClient } from '@xmlens/workers';
+import type { XPath31EvalResult, XPathResultNode, XPathSequenceItem } from '@xmlens/core';
+import { createXPath31WorkerClient, createXPathQueryWorkerClient } from '@xmlens/workers';
 import { parseNamespaceBindings } from '../xpath/namespaceBindings';
 import type { ValidationMessageKey } from '../validationView';
 import type { AppActions, AppContext } from './context';
@@ -24,8 +24,16 @@ export function createXPathPanel(ctx: AppContext): Pick<AppActions, 'applyXPathL
         type: 'module',
       }),
   );
+  // XPath 3.1 (fontoxpath) lives in its own short-lived worker and is only loaded when selected.
+  const client31 = createXPath31WorkerClient(
+    () =>
+      new Worker(new URL('../../../workers/src/xpath31Worker.ts', import.meta.url), {
+        type: 'module',
+      }),
+  );
   window.addEventListener('pagehide', () => {
     client.dispose();
+    client31.dispose();
   });
 
   let running = false;
@@ -97,6 +105,38 @@ export function createXPathPanel(ctx: AppContext): Pick<AppActions, 'applyXPathL
     x.results.replaceChildren(...items);
   };
 
+  const renderSequence = (items: readonly XPathSequenceItem[]): void => {
+    lastNodes = [];
+    x.results.replaceChildren(
+      ...items.map((item) => {
+        const li = createEl('li', { className: 'xpath-result-item' });
+        if (item.type === 'node') {
+          const node = item.node;
+          const btn = createEl('button', {
+            className: 'xpath-result-btn',
+            attrs: { type: 'button', title: node.path },
+          });
+          btn.append(
+            createEl('span', { className: 'xpath-result-kind', text: kindLabel(node.kind) }),
+            createEl('span', { className: 'xpath-result-name', text: node.name }),
+            createEl('span', { className: 'xpath-result-preview', text: node.preview }),
+            createEl('span', { className: 'xpath-result-path', text: node.path }),
+          );
+          btn.addEventListener('click', () => {
+            navigate(node);
+          });
+          li.appendChild(btn);
+        } else {
+          li.append(
+            createEl('span', { className: 'xpath-result-kind', text: item.typeName }),
+            createEl('span', { className: 'xpath-result-preview', text: item.text }),
+          );
+        }
+        return li;
+      }),
+    );
+  };
+
   const showError = (code: string, detail: string, position: number | undefined): void => {
     const key =
       code === 'XPATH_SYNTAX' && position !== undefined
@@ -111,7 +151,7 @@ export function createXPathPanel(ctx: AppContext): Pick<AppActions, 'applyXPathL
     x.status.classList.add('is-invalid');
   };
 
-  const showResult = (result: XPathEvalResult, tabId: string, text: string): void => {
+  const showResult = (result: XPath31EvalResult, tabId: string, text: string): void => {
     if (!result.ok) {
       if (result.reason === 'empty-document') {
         setStatus(() => t('xpath.status.emptyDocument'));
@@ -130,6 +170,15 @@ export function createXPathPanel(ctx: AppContext): Pick<AppActions, 'applyXPathL
         result.truncated
           ? t('xpath.status.nodesetTruncated', { total: result.total, shown: result.nodes.length })
           : t('xpath.status.nodeset', { count: result.total }),
+      );
+      return;
+    }
+    if (result.kind === 'sequence') {
+      renderSequence(result.items);
+      setStatus(() =>
+        result.truncated
+          ? t('xpath.status.sequenceTruncated', { total: result.total, shown: result.items.length })
+          : t('xpath.status.sequence', { count: result.total }),
       );
       return;
     }
@@ -153,6 +202,7 @@ export function createXPathPanel(ctx: AppContext): Pick<AppActions, 'applyXPathL
   const run = async (): Promise<void> => {
     if (running) {
       client.cancel();
+      client31.cancel();
       return;
     }
     clearOutput();
@@ -175,7 +225,10 @@ export function createXPathPanel(ctx: AppContext): Pick<AppActions, 'applyXPathL
     const text = state.editor?.getText() ?? '';
     setRunning(true);
     setStatus(() => t('xpath.status.running'));
-    const outcome = await client.evaluate(text, expression, { namespaces: parsed.bindings });
+    const outcome =
+      x.langSelect.value === '3.1'
+        ? await client31.evaluate(text, expression, parsed.bindings)
+        : await client.evaluate(text, expression, { namespaces: parsed.bindings });
     setRunning(false);
     x.status.classList.remove('is-invalid');
     if (outcome.status === 'cancelled') {
@@ -217,6 +270,9 @@ export function createXPathPanel(ctx: AppContext): Pick<AppActions, 'applyXPathL
   const applyXPathLocale = (): void => {
     x.tabBtn.textContent = t('sideTabs.xpath');
     x.exprLabel.textContent = t('xpath.expressionLabel');
+    x.langLabel.textContent = t('xpath.language.label');
+    x.lang10.textContent = t('xpath.language.v10');
+    x.lang31.textContent = t('xpath.language.v31');
     x.runBtn.textContent = running ? t('xpath.cancel') : t('xpath.evaluate');
     x.nsSummary.textContent = t('xpath.namespaces.summary');
     x.nsHint.textContent = t('xpath.namespaces.hint');

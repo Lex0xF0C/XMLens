@@ -29,6 +29,19 @@ export function buildXPathDom() {
     className: 'control-label',
     attrs: { for: 'xpath-expression' },
   });
+  const langRow = createEl('div', { className: 'xpath-row' });
+  const langLabel = createEl('label', {
+    className: 'control-label',
+    attrs: { for: 'xpath-language-select' },
+  });
+  const langSelect = createEl('select', {
+    className: 'tb-select',
+    attrs: { id: 'xpath-language-select' },
+  });
+  const lang10 = createEl('option', { attrs: { value: '1.0' } });
+  const lang31 = createEl('option', { attrs: { value: '3.1' } });
+  langSelect.append(lang10, lang31);
+  langRow.append(langLabel, langSelect);
   const row = createEl('div', { className: 'xpath-row' });
   const input = createEl('input', {
     className: 'xpath-input',
@@ -60,7 +73,7 @@ export function buildXPathDom() {
     },
   });
   nsDetails.append(nsSummary, nsHint, nsInput);
-  form.append(exprLabel, row, nsDetails);
+  form.append(langRow, exprLabel, row, nsDetails);
 
   const status = createEl('p', {
     className: 'xpath-status',
@@ -83,6 +96,10 @@ export function buildXPathDom() {
     body,
     form,
     exprLabel,
+    langLabel,
+    langSelect,
+    lang10,
+    lang31,
     input,
     runBtn,
     nsSummary,

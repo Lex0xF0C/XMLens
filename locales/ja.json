@@ -534,7 +534,7 @@
   "xsd.scenario.needRoot": "先にルートスキーマを選択してください（自動検出は保存できません）。",
   "xsd.scenario.inputMissing": "シナリオの文書「{path}」をプロジェクトから開けませんでした。",
   "sideTabs.xpath": "XPath",
-  "xpath.expressionLabel": "XPath 1.0 式",
+  "xpath.expressionLabel": "XPath 式",
   "xpath.evaluate": "評価",
   "xpath.cancel": "キャンセル",
   "xpath.namespaces.summary": "名前空間バインド",
@@ -560,7 +560,7 @@
   "xpath.error.XPATH_SYNTAX": "XPath 式に構文エラーがあります。",
   "xpath.error.XPATH_SYNTAX_AT": "式の {position} 文字目付近に構文エラーがあります。",
   "xpath.error.XPATH_UNBOUND_PREFIX": "式にバインドされていない名前空間接頭辞が含まれています。「名前空間バインド」に追加してください。",
-  "xpath.error.XPATH_UNKNOWN_FUNCTION": "XPath 1.0 で利用できない関数が使われています。",
+  "xpath.error.XPATH_UNKNOWN_FUNCTION": "選択中の XPath バージョンで利用できない関数が使われています。",
   "xpath.error.XPATH_UNDEFINED_VARIABLE": "定義されていない変数が使われています。",
   "xpath.error.XPATH_UNDEFINED_KEY": "定義されていないキー名が使われています。",
   "xpath.error.XPATH_ARITY": "関数に渡された引数の数が正しくありません。",
@@ -760,5 +760,11 @@
   "psearch.status.noneSelected": "ファイルを 1 つ以上選択してください。",
   "psearch.status.replaced": "{files} ファイルで {count} 件を置換しました。",
   "psearch.status.replacedIssues": "{failed} ファイルは、検索後に変更されたか書き込めなかったため変更していません。もう一度検索してください。",
-  "psearch.status.openTabs": "開いている {tabs} 個のタブは以前の内容のままです。プロジェクトエクスプローラーからファイルを開き直してください。"
+  "psearch.status.openTabs": "開いている {tabs} 個のタブは以前の内容のままです。プロジェクトエクスプローラーからファイルを開き直してください。",
+  "xpath.language.label": "XPath のバージョン",
+  "xpath.language.v10": "XPath 1.0(組み込みエンジン)",
+  "xpath.language.v31": "XPath 3.1(fontoxpath)",
+  "xpath.status.sequence": "結果: {count} 個の項目からなるシーケンス。",
+  "xpath.status.sequenceTruncated": "結果: {total} 個の項目からなるシーケンス(先頭 {shown} 個を表示)。",
+  "xpath.error.XPATH_EVAL": "式を評価できませんでした。W3C のエラーコードはエンジンのメッセージを参照してください。"
 }

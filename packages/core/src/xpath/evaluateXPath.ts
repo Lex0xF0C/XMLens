@@ -5,6 +5,8 @@ import { evaluateParsed, isNodeSet, numberToString, type XValue } from './xpath1
 import type { XPathKeyDefinition } from './keyIndex';
 import { XPathError, type XPathErrorCode } from './xpath1Parser';
 
+export type { XPathErrorCode };
+
 export type { XPathKeyDefinition } from './keyIndex';
 
 export interface XPathEvalOptions {
@@ -44,10 +46,33 @@ export interface XPathResultNode {
   readonly path: string;
 }
 
+/** One item of an XPath 3.1 result sequence (`kind: 'sequence'`). */
+export type XPathSequenceItem =
+  | { readonly type: 'node'; readonly node: XPathResultNode }
+  | {
+      readonly type: 'atomic' | 'map' | 'array';
+      /** XDM-style type label, for example `xs:integer`, `map`, or `array`. */
+      readonly typeName: string;
+      readonly text: string;
+    };
+
 export interface XPathRootNamespace {
   readonly prefix: string;
   readonly uri: string;
 }
+
+/** XPath 3.1 result that is neither a node-set nor a single scalar. */
+export interface XPathSequenceResult {
+  readonly ok: true;
+  readonly kind: 'sequence';
+  readonly items: readonly XPathSequenceItem[];
+  readonly total: number;
+  readonly truncated: boolean;
+  readonly rootNamespaces: readonly XPathRootNamespace[];
+}
+
+/** Everything the XPath 3.1 engine can return (the 1.0 results plus sequences). */
+export type XPath31EvalResult = XPathEvalResult | XPathSequenceResult;
 
 export type XPathEvalResult =
   | {
@@ -148,18 +173,25 @@ class PathBuilder {
   }
 }
 
+/** Parsed document plus namespace bindings shared by the 1.0 evaluator and the 3.1 adapter. */
+export type PreparedXPathDocument =
+  | {
+      readonly ok: true;
+      readonly tree: ReturnType<typeof buildXmlTree>;
+      readonly bindings: ReadonlyMap<string, string>;
+      readonly rootNamespaces: readonly XPathRootNamespace[];
+    }
+  | Extract<XPathEvalResult, { readonly ok: false }>;
+
 /**
- * Evaluates an XPath 1.0 expression against the document element's document (context node = the
- * document node, as in an absolute path). Pure and DOM-free so it can run inside a Worker.
- *
- * XPath 1.0 semantics: unprefixed names match no-namespace nodes only; bind a prefix to the
- * default namespace through `options.namespaces`. DTD-declared entities are not expanded.
+ * Well-formedness check, data-model construction, and namespace bindings (root-declared prefixes,
+ * overridden by `options.namespaces`). Shared so every XPath language level sees the same tree.
  */
-export function evaluateXPath(
+export function prepareXPathDocument(
   xml: string,
   expression: string,
-  options?: XPathEvalOptions,
-): XPathEvalResult {
+  options?: Pick<XPathEvalOptions, 'namespaces' | 'maxNodes' | 'assumedEncoding'>,
+): PreparedXPathDocument {
   if (expression.trim().length === 0) {
     return { ok: false, reason: 'error', code: 'XPATH_EMPTY', detail: 'Expression is empty' };
   }
@@ -194,7 +226,45 @@ export function evaluateXPath(
   for (const [prefix, uri] of Object.entries(options?.namespaces ?? {})) {
     bindings.set(prefix, uri);
   }
+  return { ok: true, tree, bindings, rootNamespaces };
+}
 
+/** Converts evaluator nodes into display rows (preview, source span, positional path). */
+export function toXPathResultNodes(
+  nodes: readonly XNode[],
+  maxResults: number,
+): readonly XPathResultNode[] {
+  const paths = new PathBuilder();
+  return nodes.slice(0, Math.max(1, maxResults)).map((n) => ({
+    kind: n.kind,
+    name:
+      n.kind === 'element' || n.kind === 'attribute' || n.kind === 'pi' || n.kind === 'namespace'
+        ? n.qname
+        : '',
+    preview: preview(n),
+    startOffset: n.startOffset,
+    endOffset: n.endOffset,
+    path: paths.build(n),
+  }));
+}
+
+/**
+ * Evaluates an XPath 1.0 expression against the document element's document (context node = the
+ * document node, as in an absolute path). Pure and DOM-free so it can run inside a Worker.
+ *
+ * XPath 1.0 semantics: unprefixed names match no-namespace nodes only; bind a prefix to the
+ * default namespace through `options.namespaces`. DTD-declared entities are not expanded.
+ */
+export function evaluateXPath(
+  xml: string,
+  expression: string,
+  options?: XPathEvalOptions,
+): XPathEvalResult {
+  const prepared = prepareXPathDocument(xml, expression, options);
+  if (!prepared.ok) {
+    return prepared;
+  }
+  const { tree, bindings, rootNamespaces } = prepared;
   const rawVariables = options?.variables;
   let variableMap: Map<string, XValue> | undefined;
   if (rawVariables !== undefined) {
