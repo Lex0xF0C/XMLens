@@ -234,6 +234,7 @@ export type DocumentEditEvent =
   | { readonly type: 'file-decode-cleared' }
   | { readonly type: 'sample-loaded' }
   | { readonly type: 'user-edited' }
+  | { readonly type: 'saved-to-project' }
   | { readonly type: 'format-succeeded'; readonly changed: boolean };
 
 /**
@@ -267,6 +268,8 @@ export function transitionDocumentEditState(
         isModifiedSinceLoad: false,
         lastPreDiagnostics: [],
       };
+    case 'saved-to-project':
+      return { ...state, isModifiedSinceLoad: false };
     case 'user-edited':
       return {
         isModifiedSinceLoad: true,

@@ -7,6 +7,25 @@ This changelog separates **development changelog versions** (`DEV-NNNN`, monoton
 
 (none)
 
+## [DEV-0052] - 2026-12-05
+
+- **Sync:** direct
+- **Tool:** Claude Code
+- **Refs:** packages/app/src/project/projectContext.ts, packages/app/src/project/saveBack.ts, packages/app/src/project/saveBack.test.ts, packages/app/src/project/savePath.ts, packages/app/src/project/savePath.test.ts, packages/app/src/project/scenarios.ts, packages/app/src/project/scenarios.test.ts, packages/app/src/xsd/schemaDetect.ts, packages/app/src/xsd/xsdBundle.ts, packages/app/src/xsd/xsdBundle.test.ts, packages/app/src/app/saveProject.ts, packages/app/src/app/saveProjectDom.ts, packages/app/src/app/xsdDialogDom.ts, packages/app/src/app/xsdValidation.ts, packages/app/src/app/bindXsdDialog.ts, packages/app/src/app/bindSaveDialog.ts, packages/app/src/app/bindExplorer.ts, packages/app/src/app/checkPipeline.ts, packages/app/src/app/tabActions.ts, packages/app/src/app/context.ts, packages/app/src/app/workbenchDom.ts, packages/app/src/app/view.ts, packages/app/src/main.ts, packages/app/src/validationView.ts, packages/app/src/validationView.test.ts, locales/en.json, locales/ja.json, tests/e2e/projectXsd.spec.ts, docs/feature-matrix.md, CHANGELOG.md
+
+### Added
+
+- **XSD validation against Project schemas (M3, P0):** the XSD dialog has a schema source switch (selected files or the current Project). The Project source builds the `ResourceBundle` straight from `ProjectFileSystem` (`buildProjectXsdBundle`, `createProjectResolver` in `xsdBundle.ts`), with catalogs from the manifest (plus `catalog*.xml` files) and manifest `limits` (lower-only). The root schema is either chosen from the Project's `.xsd` files or detected from the document (`schemaDetect.ts`: `xsi:schemaLocation`, `xsi:noNamespaceSchemaLocation`, `xml-model`, resolved against the tab's Project path and the catalogs; unsaved documents only match catalog-mapped references).
+- **Save back into a Project:** tabs opened from the explorer are bound to their Project path and storage version (`AppState.projectBindings`). The Save dialog gains a "Save to" selector (Download or Project) with a Project path field; saving uses `saveBackToProject` with `ifVersion`, and a stale or already-existing target shows a conflict message with an explicit "Overwrite" checkbox. A successful save rebinds the tab, clears its modified flag (`saved-to-project` transition), and refreshes the explorer.
+- **Validation scenarios:** the XSD dialog saves the active Project document plus the chosen root schema as a `validation` scenario in `xmlens.project.json` (`scenarios.ts`), lists, runs (opens or switches to the input tab, then validates with the scenario's schema), and deletes scenarios through version-checked manifest writes.
+- **Explorer actions:** `loadProjectContext`, `updateProjectManifest`, `refreshProject`, `openProjectFile` (switches to an already bound tab).
+- **Tests:** unit tests for save-back versions, path preparation, scenarios, Project bundles and schema detection; `tests/e2e/projectXsd.spec.ts` (en/ja, axe on the Project section and the Save dialog; skipped on Firefox like the other XSD flows).
+
+### Changed
+
+- **`openXmlFile(file, binding?)`**, `context.ts`, `workbenchDom.ts`, `view.ts`, `main.ts`: new state (`xsdSource`, `xsdProjectRoot`, `projectBindings`), actions, and DOM for the features above; `tabActions.ts` drops a closed tab's binding.
+- **`docs/feature-matrix.md`:** XSD and Project model rows updated. Limitations: a scenario stores one root schema and its input only (no transformation scenarios, no parameters); automatic detection cannot be saved as a scenario root; Firefox and WebKit e2e were not run locally (Chromium only; 43 tests pass).
+
 ## [DEV-0051] - 2026-12-05
 
 - **Sync:** direct

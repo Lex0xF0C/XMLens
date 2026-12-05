@@ -1,7 +1,15 @@
 /** XSD validation controller: per-tab results, locale text, and the validate run itself. */
 import type { Diagnostic } from '@xmlens/core';
 import { BUNDLE_HARD_LIMITS } from '@xmlens/project';
-import { buildXsdBundle, isCatalogPath, isSchemaPath } from '../xsd/xsdBundle';
+import { detectProjectSchema } from '../xsd/schemaDetect';
+import {
+  buildProjectXsdBundle,
+  buildXsdBundle,
+  createProjectResolver,
+  isCatalogPath,
+  isSchemaPath,
+  type BuildXsdBundleResult,
+} from '../xsd/xsdBundle';
 import type { XsdRunOutcome } from '../xsd/xsdSummary';
 import type { AppActions, AppContext } from './context';
 
@@ -28,6 +36,16 @@ export function createXsdValidation(
     x.catalogNote.textContent = t('xsd.dialog.catalogNote');
     x.rootLabel.textContent = t('xsd.dialog.rootLabel');
     x.closeBtn.textContent = t('xsd.dialog.close');
+    x.sourceLabel.textContent = t('xsd.source.label');
+    x.sourceFilesOption.textContent = t('xsd.source.files');
+    x.sourceProjectOption.textContent = t('xsd.source.project');
+    x.projectRootLabel.textContent = t('xsd.project.rootLabel');
+    x.projectRootHint.textContent = t('xsd.project.rootHint');
+    x.scenarioLabel.textContent = t('xsd.scenario.label');
+    x.scenarioRunBtn.textContent = t('xsd.scenario.run');
+    x.scenarioDeleteBtn.textContent = t('xsd.scenario.delete');
+    x.scenarioNameLabel.textContent = t('xsd.scenario.nameLabel');
+    x.scenarioSaveBtn.textContent = t('xsd.scenario.save');
     x.validateBtn.textContent = t('xsd.dialog.validate');
     const files = [...state.xsdFiles.keys()];
     const schemas = files.filter(isSchemaPath).length;
@@ -50,19 +68,60 @@ export function createXsdValidation(
     x.statusLine.textContent = text;
   };
 
-  /** Validates the active tab against the selected schema set; returns whether it ran. */
-  const runXsdValidation = async (): Promise<boolean> => {
+  /**
+   * Validates the active tab against the selected schema set; returns whether it ran. A `run`
+   * argument (used by scenarios) forces the Project source with that root schema.
+   */
+  const runXsdValidation = async (run?: { readonly rootPath: string }): Promise<boolean> => {
     actions.saveActiveEditorSnapshot();
     const tab = actions.getCurrentTab();
-    const rootPath = state.xsdRootPath;
-    if (rootPath === null || !state.xsdFiles.has(rootPath)) {
-      setStatus(t('xsd.dialog.noRoot'));
-      return false;
-    }
     const text = state.editor?.getText() ?? '';
     if (text.trim() === '') {
       setStatus(t('xsd.dialog.empty'));
       return false;
+    }
+    let build: () => Promise<BuildXsdBundleResult>;
+    if (run !== undefined || state.xsdSource === 'project') {
+      const project = await actions.loadProjectContext();
+      if (!project) {
+        setStatus(t('xsd.dialog.noProject'));
+        return false;
+      }
+      let projectRoot = run?.rootPath ?? state.xsdProjectRoot;
+      if (projectRoot === null) {
+        // No root chosen: follow the document's own xsi:schemaLocation / xml-model pointer.
+        const binding = state.projectBindings.get(tab.id);
+        const { resolver } = await createProjectResolver(
+          project.fs,
+          project.manifest,
+          project.paths,
+        );
+        const found = detectProjectSchema(
+          text,
+          binding !== undefined && binding.projectId === project.projectId ? binding.path : null,
+          resolver,
+          new Set(project.paths),
+        );
+        if (!found) {
+          setStatus(t('xsd.dialog.detectNone'));
+          return false;
+        }
+        projectRoot = found.path;
+      }
+      if (!project.paths.includes(projectRoot)) {
+        setStatus(t('xsd.dialog.rootMissing', { path: projectRoot }));
+        return false;
+      }
+      const rootInProject = projectRoot;
+      build = () =>
+        buildProjectXsdBundle(project.fs, project.manifest, project.paths, rootInProject);
+    } else {
+      const rootPath = state.xsdRootPath;
+      if (rootPath === null || !state.xsdFiles.has(rootPath)) {
+        setStatus(t('xsd.dialog.noRoot'));
+        return false;
+      }
+      build = () => buildXsdBundle(state.xsdFiles, rootPath);
     }
     setStatus(t('xsd.dialog.running'));
     x.validateBtn.disabled = true;
@@ -70,7 +129,7 @@ export function createXsdValidation(
     state.xsdRunSeq.set(tab.id, seq);
     try {
       let result: XsdTabResult;
-      const built = await buildXsdBundle(state.xsdFiles, rootPath);
+      const built = await build();
       if (!built.ok) {
         result = { outcome: 'schema-error', diagnostics: built.diagnostics };
       } else {

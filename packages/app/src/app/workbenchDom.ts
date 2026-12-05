@@ -3,6 +3,7 @@ import { ENCODING_OVERRIDE_OPTIONS } from '../decodeXml';
 import { SAVE_ENCODING_OPTIONS } from '../saveXml';
 import { BASIC_XML_SNIPPETS, type BasicSnippetId } from '../snippets';
 import { createEl } from './dom';
+import { buildSaveProjectDom } from './saveProjectDom';
 import { buildXsdDom } from './xsdDialogDom';
 import type { EncodingOverride } from '../decodeXml';
 import type { ThemeMode } from './prefs';
@@ -75,6 +76,7 @@ export function buildWorkbenchDom(init: WorkbenchInitialValues) {
   });
 
   const xsd = buildXsdDom();
+  const saveProject = buildSaveProjectDom();
 
   const snippetGroup = createEl('div', { className: 'control-group snippet-group' });
   const snippetLabel = createEl('label', {
@@ -542,11 +544,13 @@ export function buildWorkbenchDom(init: WorkbenchInitialValues) {
 
   saveBody.append(
     saveLegacyNotice,
+    saveProject.destField,
     saveFilenameField,
     saveEncodingField,
     saveBomGroup,
     saveEolField,
     saveDeclBox,
+    saveProject.overwriteRow,
     saveErrorBox,
   );
 
@@ -723,6 +727,7 @@ export function buildWorkbenchDom(init: WorkbenchInitialValues) {
     closeTabKeepBtn,
     closeTabDiscardBtn,
     xsd,
+    saveProject,
   };
 }
 

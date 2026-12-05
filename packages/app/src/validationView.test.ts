@@ -434,3 +434,19 @@ describe('transitionDocumentEditState', () => {
     expect(cleared.lastAssumedEncoding).toBeUndefined();
   });
 });
+
+describe('saved-to-project transition', () => {
+  it('clears the modified flag without touching other fields', () => {
+    const edited = transitionDocumentEditState(
+      transitionDocumentEditState(createInitialDocumentEditState(), {
+        type: 'file-loaded',
+        assumedEncoding: 'UTF-8',
+        preDiagnostics: [],
+      }),
+      { type: 'user-edited' },
+    );
+    expect(edited.isModifiedSinceLoad).toBe(true);
+    const saved = transitionDocumentEditState(edited, { type: 'saved-to-project' });
+    expect(saved.isModifiedSinceLoad).toBe(false);
+  });
+});

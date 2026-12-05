@@ -22,6 +22,7 @@ import {
   type DocumentTabState,
   type TabsManagerState,
 } from '../tabsModel';
+import type { ProjectBinding, ProjectContext } from '../project/projectContext';
 import { createTreemapStore } from '../treemap/treemapStore';
 import type { ValidationMessageKey } from '../validationView';
 import { CATALOGS } from './catalogs';
@@ -61,9 +62,15 @@ export interface AppState {
   /** Schema files picked in the XSD dialog (kept in memory for the session only). */
   readonly xsdFiles: Map<string, Uint8Array>;
   xsdRootPath: string | null;
+  /** Where the XSD dialog takes schemas from: picked files or the current Project. */
+  xsdSource: 'files' | 'project';
+  /** Project path of the chosen root schema, or `null` to detect it from the document. */
+  xsdProjectRoot: string | null;
   /** Last XSD run per tab; cleared when the tab's text is edited. */
   readonly xsdResults: Map<string, XsdTabResult>;
   readonly xsdRunSeq: Map<string, number>;
+  /** Tabs opened from or saved into a Project file, by tab id. */
+  readonly projectBindings: Map<string, ProjectBinding>;
 
   pendingCloseTabId: string | null;
   pendingCloseReturnFocusEl: HTMLElement | null;
@@ -103,6 +110,20 @@ export interface AppActions {
   suspendPendingTimersForTab(tabId: string): void;
   // bindExplorer.ts
   applyExplorerLocale(): void;
+  /** Resolves the selected Project (opening storage on first use), or `null` when there is none. */
+  loadProjectContext(): Promise<ProjectContext | null>;
+  /** Applies a manifest change through the explorer (version-checked); `false` on failure. */
+  updateProjectManifest(
+    change: (m: ProjectContext['manifest']) => ProjectContext['manifest'],
+  ): Promise<boolean>;
+  /** Re-reads the Project's file list and manifest after files changed outside the explorer. */
+  refreshProject(): Promise<void>;
+  /** Opens (or switches to) a Project file in an editor tab; `false` when it cannot be read. */
+  openProjectFile(path: string): Promise<boolean>;
+  // saveProject.ts
+  applySaveProjectLocale(): void;
+  prepareSaveProjectField(): void;
+  saveToProject(bytes: Uint8Array, rawPath: string): Promise<boolean>;
   // checkPipeline.ts
   runWorkerCheckForTab(
     tabId: string,
@@ -113,11 +134,11 @@ export interface AppActions {
     },
   ): Promise<void>;
   decodeAndCheckLoadedBytesForTab(tabId: string, bytes: Uint8Array): Promise<void>;
-  openXmlFile(file: File): Promise<void>;
+  openXmlFile(file: File, binding?: ProjectBinding): Promise<void>;
   // xsdValidation.ts
   applyXsdLocale(): void;
   clearXsdResultForTab(tabId: string): void;
-  runXsdValidation(): Promise<boolean>;
+  runXsdValidation(run?: { readonly rootPath: string }): Promise<boolean>;
   // tabActions.ts
   switchToTab(targetTabId: string): void;
   createAndActivateBlankTab(): void;
@@ -176,8 +197,11 @@ export function createAppContext(): AppContext {
     activeSaveLoneSurrogate: null,
     xsdFiles: new Map(),
     xsdRootPath: null,
+    xsdSource: 'files',
+    xsdProjectRoot: null,
     xsdResults: new Map(),
     xsdRunSeq: new Map(),
+    projectBindings: new Map(),
     pendingCloseTabId: null,
     pendingCloseReturnFocusEl: null,
     pendingCloseTabName: '',

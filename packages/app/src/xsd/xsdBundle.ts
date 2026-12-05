@@ -11,7 +11,10 @@ import {
   normalizeProjectPath,
   parseCatalog,
   type Catalog,
+  type ProjectFileSystem,
+  type ProjectManifest,
   type ResourceBundle,
+  type ResourceResolver,
 } from '@xmlens/project';
 
 export interface SelectedFile {
@@ -110,4 +113,66 @@ export async function buildXsdBundle(
     return { ok: false, diagnostics };
   }
   return { ok: true, bundle: built.bundle, diagnostics };
+}
+
+/** Catalog files of a Project: the manifest's `catalogs` plus files named like `catalog*.xml`. */
+export function projectCatalogPaths(
+  manifest: ProjectManifest,
+  paths: readonly string[],
+): readonly string[] {
+  const present = new Set(paths);
+  const out = manifest.catalogs.filter((p) => present.has(p));
+  for (const path of paths) {
+    if (isCatalogPath(path) && !out.includes(path)) {
+      out.push(path);
+    }
+  }
+  return out;
+}
+
+/** Reads and parses the Project's catalogs; the resolver built from them is shared by callers. */
+export async function createProjectResolver(
+  fs: ProjectFileSystem,
+  manifest: ProjectManifest,
+  paths: readonly string[],
+): Promise<{ readonly resolver: ResourceResolver; readonly diagnostics: readonly Diagnostic[] }> {
+  const diagnostics: Diagnostic[] = [];
+  const catalogs: Catalog[] = [];
+  const decoder = new TextDecoder('utf-8');
+  for (const path of projectCatalogPaths(manifest, paths)) {
+    const read = await fs.read(path);
+    if (!read.ok) {
+      continue;
+    }
+    const parsed = parseCatalog(decoder.decode(read.bytes), `project:/${path}`);
+    diagnostics.push(...parsed.diagnostics.map(withoutRange));
+    if (parsed.ok) {
+      catalogs.push(parsed.catalog);
+    }
+  }
+  return { resolver: createResourceResolver({ projectFiles: paths, catalogs }), diagnostics };
+}
+
+/**
+ * Builds the bundle for `rootPath` straight from a Project's storage. Catalogs come from the
+ * manifest, and the manifest's `limits` may only lower the hard caps (`AGENTS.md` 4.2.10).
+ */
+export async function buildProjectXsdBundle(
+  fs: ProjectFileSystem,
+  manifest: ProjectManifest,
+  paths: readonly string[],
+  rootPath: string,
+): Promise<BuildXsdBundleResult> {
+  const { resolver, diagnostics } = await createProjectResolver(fs, manifest, paths);
+  const built = await buildResourceBundle({
+    rootUri: `project:/${rootPath}`,
+    fs,
+    resolver,
+    limits: manifest.limits,
+  });
+  const all = [...diagnostics, ...built.diagnostics.map(withoutRange)];
+  if (!built.ok) {
+    return { ok: false, diagnostics: all };
+  }
+  return { ok: true, bundle: built.bundle, diagnostics: all };
 }

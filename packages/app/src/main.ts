@@ -14,6 +14,7 @@ import { createAppContext } from './app/context';
 import { createTabActions } from './app/tabActions';
 import { createView } from './app/view';
 import { bindXsdDialog } from './app/bindXsdDialog';
+import { createSaveProject } from './app/saveProject';
 import { createXsdValidation } from './app/xsdValidation';
 
 function mountApp(): void {
@@ -33,6 +34,7 @@ function mountApp(): void {
     createTabActions(ctx),
     createXsdValidation(ctx),
     createExplorer(ctx),
+    createSaveProject(ctx),
   );
 
   bindEditor(ctx);

@@ -8,6 +8,7 @@ import {
   utf8ByteLength,
 } from '../decodeXml';
 import { OUTLINE_DEBOUNCE_MS } from '../outline/outlineTreeModel';
+import type { ProjectBinding } from '../project/projectContext';
 import { STATS_DEBOUNCE_MS } from '../stats/statsModel';
 import { findTabById, openTabForFile, updateTab } from '../tabsModel';
 import { TREEMAP_DEBOUNCE_MS } from '../treemap/treemapModel';
@@ -315,7 +316,7 @@ export function createCheckPipeline(
     await applyDecodedBytesResultForTab(tabId, decoded);
   };
 
-  const openXmlFile = async (file: File): Promise<void> => {
+  const openXmlFile = async (file: File, binding?: ProjectBinding): Promise<void> => {
     actions.saveActiveEditorSnapshot();
     const prevActiveId = state.tabsManager.activeTabId;
     const activeTextEmpty = (state.editor?.getText().length ?? 0) === 0;
@@ -324,6 +325,11 @@ export function createCheckPipeline(
     });
     state.tabsManager = opened.manager;
     const targetTabId = opened.targetTabId;
+    if (binding) {
+      state.projectBindings.set(targetTabId, binding);
+    } else {
+      state.projectBindings.delete(targetTabId);
+    }
 
     if (targetTabId !== prevActiveId) {
       actions.suspendPendingTimersForTab(prevActiveId);

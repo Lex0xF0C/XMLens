@@ -482,6 +482,7 @@ export function createView(
     updateSaveDynamicLocaleText();
     updateCloseTabDialogLocaleText();
     actions.applyXsdLocale();
+    actions.applySaveProjectLocale();
 
     updateStatusViews();
   };

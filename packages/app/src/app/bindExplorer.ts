@@ -21,6 +21,7 @@ import {
   type ProjectInfo,
 } from '../projectStorage/indexedDbFs';
 import { planImport, totalSkipped } from '../project/importEntries';
+import type { ProjectContext } from '../project/projectContext';
 import {
   baseName,
   buildExplorerRows,
@@ -79,7 +80,16 @@ const KIND_KEYS: Readonly<Record<FileKind, ValidationMessageKey | null>> = {
   other: null,
 };
 
-export function createExplorer(ctx: AppContext): Pick<AppActions, 'applyExplorerLocale'> {
+export function createExplorer(
+  ctx: AppContext,
+): Pick<
+  AppActions,
+  | 'applyExplorerLocale'
+  | 'loadProjectContext'
+  | 'updateProjectManifest'
+  | 'refreshProject'
+  | 'openProjectFile'
+> {
   const { t } = ctx;
   const { projectBtn, explorerPane, explorerHeading, explorerBody, workspace } = ctx.dom;
 
@@ -533,19 +543,69 @@ export function createExplorer(ctx: AppContext): Pick<AppActions, 'applyExplorer
     }
   };
 
-  const openSelectedFile = async (path: string): Promise<void> => {
+  /** Opens `path` in an editor tab, or switches to the tab already bound to it. */
+  const openProjectFile = async (path: string): Promise<boolean> => {
     if (!currentId || !isOpenableInEditor(path)) {
       setStatus({ key: 'explorer.status.notOpenable', params: { path }, kind: 'warning' });
-      return;
+      return false;
     }
-    const read = await fsFor(currentId).read(path);
+    const projectId = currentId;
+    for (const tab of ctx.state.tabsManager.tabs) {
+      const bound = ctx.state.projectBindings.get(tab.id);
+      if (bound && bound.projectId === projectId && bound.path === path) {
+        ctx.actions.switchToTab(tab.id);
+        return true;
+      }
+    }
+    const read = await fsFor(projectId).read(path);
     if (!read.ok) {
       setStatus({ key: 'explorer.status.openFailed', params: { path }, kind: 'error' });
-      return;
+      return false;
     }
     const file = new File([read.bytes as BlobPart], baseName(path), { type: 'application/xml' });
-    await ctx.actions.openXmlFile(file);
+    await ctx.actions.openXmlFile(file, { projectId, path, version: read.stat.version });
+    return true;
   };
+
+  const openSelectedFile = async (path: string): Promise<void> => {
+    await openProjectFile(path);
+  };
+
+  const currentContext = (): ProjectContext | null =>
+    db && currentId
+      ? {
+          projectId: currentId,
+          projectName: currentProject()?.name ?? '',
+          fs: fsFor(currentId),
+          manifest,
+          paths: entries.map((e) => e.path),
+        }
+      : null;
+
+  const loadProjectContext = async (): Promise<ProjectContext | null> => {
+    await guarded(ensureInitialized);
+    return currentContext();
+  };
+
+  const updateProjectManifest = async (
+    change: (m: ProjectManifest) => ProjectManifest,
+  ): Promise<boolean> => {
+    let ok = false;
+    await guarded(async () => {
+      await ensureInitialized();
+      if (currentId) {
+        ok = await persistManifest(change(manifest));
+        renderAll();
+      }
+    });
+    return ok;
+  };
+
+  const refreshProject = (): Promise<void> =>
+    guarded(async () => {
+      await reloadEntries();
+      renderAll();
+    });
 
   const toggleRole = async (kind: 'root' | 'catalog'): Promise<void> => {
     const path = selectedPath;
@@ -871,5 +931,11 @@ export function createExplorer(ctx: AppContext): Pick<AppActions, 'applyExplorer
     void openPane();
   }
 
-  return { applyExplorerLocale };
+  return {
+    applyExplorerLocale,
+    loadProjectContext,
+    updateProjectManifest,
+    refreshProject,
+    openProjectFile,
+  };
 }

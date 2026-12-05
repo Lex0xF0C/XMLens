@@ -71,7 +71,81 @@ export function buildXsdDom() {
     attrs: { id: 'xsd-dialog-status', role: 'status' },
   });
   statusLine.hidden = true;
-  body.append(intro, pickRow, fileCount, fileList, catalogNote, rootField, statusLine);
+
+  // Schema source switch and the Project section (shown only while a Project exists).
+  const sourceField = createEl('div', { className: 'save-field' });
+  const sourceLabel = createEl('label', {
+    className: 'save-field-label',
+    attrs: { for: 'xsd-source-select' },
+  });
+  const sourceSelect = createEl('select', {
+    className: 'tb-select',
+    attrs: { id: 'xsd-source-select' },
+  });
+  const sourceFilesOption = createEl('option', { attrs: { value: 'files' } });
+  const sourceProjectOption = createEl('option', { attrs: { value: 'project' } });
+  sourceSelect.append(sourceFilesOption, sourceProjectOption);
+  sourceField.append(sourceLabel, sourceSelect);
+  sourceField.hidden = true;
+
+  const localSection = createEl('div');
+  localSection.append(pickRow, fileCount, fileList, catalogNote, rootField);
+
+  const projectSection = createEl('div');
+  projectSection.hidden = true;
+  const projectInfo = createEl('p', { attrs: { id: 'xsd-project-info', role: 'status' } });
+  const projectRootField = createEl('div', { className: 'save-field' });
+  const projectRootLabel = createEl('label', {
+    className: 'save-field-label',
+    attrs: { for: 'xsd-project-root-select' },
+  });
+  const projectRootSelect = createEl('select', {
+    className: 'tb-select',
+    attrs: { id: 'xsd-project-root-select' },
+  });
+  const projectRootHint = createEl('p', { className: 'save-hint' });
+  projectRootField.append(projectRootLabel, projectRootSelect, projectRootHint);
+
+  const scenarioField = createEl('div', { className: 'save-field' });
+  const scenarioLabel = createEl('label', {
+    className: 'save-field-label',
+    attrs: { for: 'xsd-scenario-select' },
+  });
+  const scenarioSelect = createEl('select', {
+    className: 'tb-select',
+    attrs: { id: 'xsd-scenario-select' },
+  });
+  const scenarioRow = createEl('div', { className: 'xsd-row' });
+  const scenarioRunBtn = createEl('button', {
+    className: 'tb-btn',
+    attrs: { id: 'xsd-scenario-run', type: 'button' },
+  });
+  const scenarioDeleteBtn = createEl('button', {
+    className: 'tb-btn',
+    attrs: { id: 'xsd-scenario-delete', type: 'button' },
+  });
+  scenarioRow.append(scenarioSelect, scenarioRunBtn, scenarioDeleteBtn);
+  scenarioField.append(scenarioLabel, scenarioRow);
+
+  const scenarioNameField = createEl('div', { className: 'save-field' });
+  const scenarioNameLabel = createEl('label', {
+    className: 'save-field-label',
+    attrs: { for: 'xsd-scenario-name' },
+  });
+  const scenarioNameInput = createEl('input', {
+    className: 'save-input',
+    attrs: { id: 'xsd-scenario-name', type: 'text' },
+  });
+  const scenarioSaveBtn = createEl('button', {
+    className: 'tb-btn',
+    attrs: { id: 'xsd-scenario-save', type: 'button' },
+  });
+  const scenarioNameRow = createEl('div', { className: 'xsd-row' });
+  scenarioNameRow.append(scenarioNameInput, scenarioSaveBtn);
+  scenarioNameField.append(scenarioNameLabel, scenarioNameRow);
+  projectSection.append(projectInfo, projectRootField, scenarioField, scenarioNameField);
+
+  body.append(intro, sourceField, localSection, projectSection, statusLine);
 
   const footer = createEl('div', { className: 'about-footer save-footer' });
   const closeBtn = createEl('button', {
@@ -103,6 +177,24 @@ export function buildXsdDom() {
     statusLine,
     closeBtn,
     validateBtn,
+    sourceField,
+    sourceLabel,
+    sourceSelect,
+    sourceFilesOption,
+    sourceProjectOption,
+    localSection,
+    projectSection,
+    projectInfo,
+    projectRootLabel,
+    projectRootSelect,
+    projectRootHint,
+    scenarioLabel,
+    scenarioSelect,
+    scenarioRunBtn,
+    scenarioDeleteBtn,
+    scenarioNameLabel,
+    scenarioNameInput,
+    scenarioSaveBtn,
   };
 }
 

@@ -103,6 +103,7 @@ export function bindSaveDialog(ctx: AppContext): void {
     saveErrorBox.textContent = '';
     syncSaveBomControl();
     syncSaveDeclarationPrompt();
+    actions.prepareSaveProjectField();
 
     if (!saveDialog.open) {
       saveDialog.showModal();
@@ -153,6 +154,15 @@ export function bindSaveDialog(ctx: AppContext): void {
         line: prepared.loneSurrogate.line,
         column: prepared.loneSurrogate.column,
         offset: prepared.loneSurrogate.offset,
+      });
+      return;
+    }
+
+    if (ctx.dom.saveProject.destSelect.value === 'project') {
+      void actions.saveToProject(prepared.bytes, saveFilenameInput.value).then((saved) => {
+        if (saved) {
+          saveDialog.close();
+        }
       });
       return;
     }
