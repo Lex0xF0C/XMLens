@@ -442,5 +442,16 @@
   "xpath.kind.comment": "comment",
   "xpath.kind.pi": "processing instruction",
   "xpath.kind.namespace": "namespace",
-  "xpath.kind.document": "document"
+  "xpath.kind.document": "document",
+  "diagnostics.schematron.valid": "The document is valid against the Schematron schema.",
+  "diagnostics.schematron.failedAssert": "Schematron assertion failed: {detail}",
+  "diagnostics.schematron.successfulReport": "Schematron report: {detail}",
+  "diagnostics.schematron.schemaError": "Schematron schema error: {detail}",
+  "diagnostics.schematron.instanceNotWellFormed": "The document could not be parsed for Schematron validation: {detail}",
+  "diagnostics.schematron.emptyDocument": "The document is empty.",
+  "diagnostics.schematron.unsupportedQueryBinding": "Schematron queryBinding \"{queryBinding}\" is not supported (only XPath 1.0 bindings are supported).",
+  "diagnostics.schematron.unsupportedInclude": "Schematron <{element}> include elements are not supported and were not expanded.",
+  "diagnostics.schematron.unsupportedContext": "Unsupported rule context \"{context}\": {detail}",
+  "diagnostics.schematron.evaluationError": "Schematron XPath error ({code}): {detail}",
+  "diagnostics.schematron.limitReached": "Schematron validation stopped because a resource or timeout limit was reached ({detail})."
 }

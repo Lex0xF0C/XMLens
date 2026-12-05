@@ -132,3 +132,28 @@ export {
   type XPathResultNode,
   type XPathRootNamespace,
 } from './xpath/evaluateXPath';
+
+export {
+  SCHEMATRON_DIAGNOSTIC_KEYS,
+  SCHEMATRON_NAMESPACE,
+  parseSchematron,
+  toSchematronDiagnostics,
+  validateSchematron,
+  type ParseSchematronOptions,
+  type ParseSchematronResult,
+  type SchematronCheck,
+  type SchematronDiagnosticDef,
+  type SchematronDiagnosticMessage,
+  type SchematronEngineDiagnostic,
+  type SchematronFinding,
+  type SchematronFiredRule,
+  type SchematronLet,
+  type SchematronMessagePart,
+  type SchematronParam,
+  type SchematronPattern,
+  type SchematronPhase,
+  type SchematronRule,
+  type SchematronSchema,
+  type SchematronValidationResult,
+  type ValidateSchematronOptions,
+} from './schematron';

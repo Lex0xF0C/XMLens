@@ -7,6 +7,28 @@ This changelog separates **development changelog versions** (`DEV-NNNN`, monoton
 
 (none)
 
+## [DEV-0063] - 2026-12-05
+
+- **Sync:** direct
+- **Tool:** AI Studio
+- **Refs:** packages/core/src/xpath/xpath1Eval.ts, packages/core/src/xpath/evaluateXPath.current.test.ts, packages/core/src/schematron/types.ts, packages/core/src/schematron/sourceLocation.ts, packages/core/src/schematron/ruleContext.ts, packages/core/src/schematron/parseSchematron.ts, packages/core/src/schematron/validateSchematron.ts, packages/core/src/schematron/index.ts, packages/core/src/schematron/schematron.test.ts, packages/core/src/index.ts, locales/en.json, locales/ja.json, docs/adr/0020-schematron-approach-spike-s3.md, docs/feature-matrix.md, CHANGELOG.md
+
+### Added
+
+- **XSLT 1.0 `current()` function in `@xmlens/core` (`packages/core/src/xpath/xpath1Eval.ts`, `evaluateXPath.current.test.ts`):**
+  - Added optional trailing `currentNode?: XNode` parameter to `Evaluator`, `evaluateParsed`, and `evaluateParsedWithStats` (keeping full backward compatibility: omitting `currentNode` leaves `current()` throwing `'XPATH_UNKNOWN_FUNCTION'`, and passing arguments with `currentNode` throws `'XPATH_ARITY'`).
+  - Added `5` Vitest unit tests verifying `current()` behavior inside predicates, path steps, `key()`, `$variables`, arity checks, and key-index construction guards (`XPATH_UNKNOWN_FUNCTION`).
+- **Pure DOM-free ISO/IEC 19757-3 Schematron interpreter in `@xmlens/core` (`packages/core/src/schematron/`, exported via `packages/core/src/index.ts`):**
+  - Added `parseSchematron(schemaText, options?)` returning typed `ParseSchematronResult` (`empty-document`, `not-well-formed`, `limit`, `invalid-schema`, or parsed `SchematronSchema`): validates `<sch:schema>`, `queryBinding` (omitted / `xslt` / `xslt1` / `xpath` case-insensitive), recursive `<sch:include>` / `<xi:include>` detection, `<sch:ns>`, optional `<xsl:key>` declarations, 3-level `<sch:let>`, `<sch:phase>`/`<sch:active>`, `<sch:pattern>` (`abstract`, `is-a`, `<sch:param>`), `<sch:rule>` (`abstract`, `<sch:extends>`, `@context`), `<sch:assert>`/`<sch:report>`, `<sch:diagnostics>`/`<sch:diagnostic>`, and normalized message ASTs (`<sch:name>`, `<sch:value-of>`, text).
+  - Added `validateSchematron(schema, instanceText, options?)` returning SVRL-compatible structured results (`fired`, `firedRules`, `findings`, `diagnostics`, `ops`) with 1-based line/code-point column and 0-based UTF-16 offset `SourceRange` coordinates: expands abstract patterns (`is-a` longest-first `$param` substitution safe against `$&`/`$$`) and multi-level abstract rules (`<sch:extends>` with cycle/unknown/non-abstract diagnostics), resolves phases (`defaultPhase`, `#DEFAULT`, `#ALL`), enforces first-matching-rule-wins per pattern, propagates cumulative `maxOps`/`timeoutMs`/`maxNodes` across all XPath and `<xsl:key>` evaluations, and refuses execution for unsupported `queryBinding` values.
+  - Validated `rule/@context` branches before execution (`ruleContext.ts`): supports `/`, `/...`, `//...`, relative `child::`/`attribute::`/`@*`/`text()`/`comment()`/`processing-instruction()`/`node()`/`a//b[...]` steps, top-level `|` unions, and `$variables` inside `[...]` predicates; explicitly rejects `id()`, `key()`, non-`child`/`attribute` axes, `.`/`..`, parenthesized grouping `(a|b)`, variable-rooted patterns, and `id()`/`current()` inside context predicates with `'SCHEMATRON_UNSUPPORTED_CONTEXT'` / `'SCHEMATRON_INVALID_CONTEXT'` instead of silent mis-matching.
+  - Added `toSchematronDiagnostics(result)` mapping findings and engine diagnostics to `@xmlens/core` `Diagnostic[]` (`source: 'schematron'`, honoring `role`-based severities and `SCHEMATRON_DIAGNOSTIC_KEYS`), plus `51` Vitest tests using synthetic fixtures (`ADR-0020` 40-section parity, all error/edge cases, CJK/CRLF/astral UTF-16 ranges, and a 2,000-section deterministic benchmark showing `142,014` total ops / `35.50` ops per firing for `4,000` `<xsl:key>` firings vs `1,386,329` ops / `55,453.16` ops per firing for just `25` brute-force firings — `~1,562x` per-firing reduction).
+
+### Changed
+
+- **Localization (`locales/en.json`, `locales/ja.json`):** Added `11` `diagnostics.schematron.*` keys for valid, failed-assert, successful-report, schema-error, not-well-formed, empty-document, unsupported queryBinding/include/context, evaluation-error, and limit diagnostics (Japanese wording flagged `needs-ja-review`).
+- **Documentation (`docs/adr/0020-schematron-approach-spike-s3.md`, `docs/feature-matrix.md`):** Recorded `DEV-0063` completion of `current()`, `@xmlens/core` Schematron parsing/validation/diagnostics, and context-subset validation while keeping `packages/workers/`, `packages/app/`, SVRL XML serialization, `sch:include` resolution, and arbitrary XSLT pattern matching scoped for subsequent M3/M4 tasks.
+
 ## [DEV-0062] - 2026-12-05
 
 - **Sync:** direct

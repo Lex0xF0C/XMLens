@@ -51,6 +51,7 @@ class Evaluator {
     private readonly keyIndex?: KeyIndex,
     private readonly keyIndexState?: KeyIndexState,
     private readonly onTick?: (n: number) => void,
+    private readonly currentNode?: XNode,
   ) {}
 
   getOpsCount(): number {
@@ -507,6 +508,13 @@ class Evaluator {
         arity(1, 1);
         argVal(0);
         return [];
+      case 'current': {
+        if (this.currentNode === undefined) {
+          throw new XPathError('XPATH_UNKNOWN_FUNCTION', `Unknown function ${name}()`, pos);
+        }
+        arity(0, 0);
+        return [this.currentNode];
+      }
       case 'key': {
         if (!this.keyIndex || !this.keyIndexState) {
           throw new XPathError('XPATH_UNKNOWN_FUNCTION', `Unknown function ${name}()`, pos);
@@ -954,7 +962,8 @@ function resolveKeyIndex(
  * Evaluates an XPath 1.0 expression against `contextNode`. Throws `XPathError`.
  * Callers passing node-set variables in `variables` must ensure each array is already
  * deduplicated and sorted in document order. Passing `keys` (definitions array or a shared
- * `KeyIndex` from `createKeyIndex`) enables XSLT 1.0 `key(name, object)`.
+ * `KeyIndex` from `createKeyIndex`) enables XSLT 1.0 `key(name, object)`. Passing `currentNode`
+ * enables XSLT 1.0 `current()`, always returning that fixed outer node even inside predicates.
  */
 export function evaluateParsed(
   source: string,
@@ -964,6 +973,7 @@ export function evaluateParsed(
   limits: EvalLimits,
   variables?: ReadonlyMap<string, XValue>,
   keys?: readonly XPathKeyDefinition[] | KeyIndex,
+  currentNode?: XNode,
 ): XValue {
   const ast = parseXPath(source);
   const resolved = resolveKeyIndex(root, namespaces, limits, keys);
@@ -974,6 +984,8 @@ export function evaluateParsed(
     variables,
     resolved?.keyIndex,
     resolved?.state,
+    undefined,
+    currentNode,
   ).run(ast, contextNode);
 }
 
@@ -989,6 +1001,7 @@ export function evaluateParsedWithStats(
   limits: EvalLimits,
   variables?: ReadonlyMap<string, XValue>,
   keys?: readonly XPathKeyDefinition[] | KeyIndex,
+  currentNode?: XNode,
 ): { readonly value: XValue; readonly ops: number } {
   const ast = parseXPath(source);
   const resolved = resolveKeyIndex(root, namespaces, limits, keys);
@@ -999,6 +1012,8 @@ export function evaluateParsedWithStats(
     variables,
     resolved?.keyIndex,
     resolved?.state,
+    undefined,
+    currentNode,
   );
   const value = evaluator.run(ast, contextNode);
   return { value, ops: evaluator.getOpsCount() };

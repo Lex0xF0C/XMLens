@@ -442,5 +442,16 @@
   "xpath.kind.comment": "コメント",
   "xpath.kind.pi": "処理命令",
   "xpath.kind.namespace": "名前空間",
-  "xpath.kind.document": "文書"
+  "xpath.kind.document": "文書",
+  "diagnostics.schematron.valid": "文書は Schematron スキーマに対して有効です。",
+  "diagnostics.schematron.failedAssert": "Schematron アサーション失敗: {detail}",
+  "diagnostics.schematron.successfulReport": "Schematron レポート: {detail}",
+  "diagnostics.schematron.schemaError": "Schematron スキーマエラー: {detail}",
+  "diagnostics.schematron.instanceNotWellFormed": "Schematron 検証のために文書を解析できませんでした: {detail}",
+  "diagnostics.schematron.emptyDocument": "文書が空です。",
+  "diagnostics.schematron.unsupportedQueryBinding": "Schematron の queryBinding「{queryBinding}」には未対応です（XPath 1.0 系のみ対応しています）。",
+  "diagnostics.schematron.unsupportedInclude": "Schematron の <{element}> インクルード要素には未対応のため展開されませんでした。",
+  "diagnostics.schematron.unsupportedContext": "未対応のルールコンテキスト「{context}」です: {detail}",
+  "diagnostics.schematron.evaluationError": "Schematron XPath エラー ({code}): {detail}",
+  "diagnostics.schematron.limitReached": "リソースまたは時間の上限に達したため Schematron 検証を停止しました（{detail}）。"
 }
