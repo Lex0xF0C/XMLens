@@ -1,7 +1,7 @@
 # ADR-0009: Resource Resolution, XML Catalogs, and Project Security Boundaries
 
-- **Status:** Accepted (direction, 2026-11-27); implementation gated on Spike R1 and extended Spike S4
-- **Date:** 2026-11-25 (updated 2026-11-27)
+- **Status:** Accepted (direction, 2026-11-27; Spike R1 URI/Catalog, `ProjectFileSystem` interface/`MemoryFs`, and synchronous `ResourceResolver.locate()` implemented in `packages/project` 2026-12-05; `ResourceBundle`, `ReferenceExtractor`, async `load()`, and WASM wiring remain pending Spike S4 & M3)
+- **Date:** 2026-11-25 (updated 2026-12-05)
 
 ## Context
 
@@ -50,9 +50,18 @@ This ADR defines the two-phase **Bundle** architecture, synchronous pure `locate
    - **ZIP import/export hardening (Phase 5 / M5):** Must defend against zip-slip and zip-bomb attacks, normalize paths (Unicode NFC, `..`, backslashes, Windows reserved device names), and treat internal project paths as case-sensitive while emitting collision warnings on case-folded duplicates.
    - **GitHub Pages same-origin awareness:** Documented in `SECURITY.md` (sites under `<user>.github.io` share an origin; custom domains mitigate cross-repo IndexedDB/localStorage visibility).
 
-## Illustrative Interface Sketch (Non-Normative)
+## Illustrative Interface Sketch (Non-Normative) & Implemented M3 Refinements
 
-The TypeScript interfaces below illustrate the planned M3 boundary in `packages/project` (no code or package is created in this ADR):
+The non-normative sketch below captured the pre-M3 API direction. During M3 implementation in `packages/project`, the concrete interfaces preserve backward-compatible request/outcome concepts with the following explicit refinements (while `load()` and `ResourceBundle` remain unimplemented):
+
+- **`ProjectFileSystem` (`packages/project/src/projectFileSystem.ts`, implemented):** `stat`, `list`, `read`, `write`, and `remove` return typed `Promise<FsResult<...>>` unions (`'not-found'`, `'version-conflict'`, `'invalid-path'`, `'io-error'`) rather than throwing exceptions for expected storage failures (`AGENTS.md` §5).
+- **`ResourceResolver.locate()` & `LocateOutcome` (`packages/project/src/resourceResolver.ts`, implemented):**
+  - Resolves layers synchronously in `ADR-0009` §6 order: `Catalog` → `Project files` → `Profile Pack` (`profileLayer`) → `User-attached` (`attachedFiles`) → `not-found` / `invalid`.
+  - Replaces illustrative `trace: readonly string[]` with a structured, display-string-free `readonly ResolverTraceStep[]` array (`layer: 'input' | 'catalog' | 'project' | 'profile' | 'attached' | 'network-policy'`, `status`, URI/ID keys, optional nested `catalogTrace`, and `diagnosticCode`/`messageKey` parameters).
+  - Adds `layer: ResourceLayer` on `{ ok: true }` outcomes and `diagnostics: readonly Diagnostic[]` (`source: 'resolver'`) on `LocateOutcome`. Diagnostic keys (`RESOLVER_DIAGNOSTIC_KEYS`, alongside `CATALOG_DIAGNOSTIC_KEYS`) are defined as string constants and intentionally **not yet registered** in `locales/en.json` or `locales/ja.json` until UI error surfaces are wired.
+  - Enforces `ADR-0016` Decisions #1 and #2: comparison normalization (`normalizeResourceComparisonUri`) maps unencoded IRIs and `%XX`/`%xx` forms to identical resources across layers; relative paths/queries from non-hierarchical bases (`untitled:N`) return `{ ok: false, reason: 'invalid' }` with `RESOLVER_RELATIVE_FROM_UNTITLED`, while permitting absolute URIs, `#fragment`-only references, and catalog `publicId` / `systemId` matches.
+  - Preserves `'blocked'` in the `LocateOutcome` union for future explicit policy rules; in v1, unresolved external network URIs (`http:` / `https:` / `ftp:`) return `reason: 'not-found'` with diagnostic `RESOLVER_EXTERNAL_NETWORK_DISABLED` prompting the local attach + catalog workflow (§8), and `reason: 'blocked'` is not emitted by default (avoiding browser hostname/IP blocklists as security theater).
+- **Still Unimplemented (pending next M3 tasks):** `ResourceBundle` builder, `ReferenceExtractor` modules, and asynchronous `load(uri)` (`ADR-0009` §2 / §3 / §7).
 
 ```ts
 export interface FileStat {
@@ -62,11 +71,18 @@ export interface FileStat {
 }
 
 export interface ProjectFileSystem {
-  stat(path: string): Promise<FileStat | null>;
-  list(prefix?: string): Promise<readonly FileStat[]>;
-  read(path: string): Promise<Uint8Array>;
-  write(path: string, bytes: Uint8Array, opts?: { ifVersion?: string }): Promise<FileStat>;
-  remove(path: string): Promise<void>;
+  stat(path: string): Promise<FsResult<{ readonly stat: FileStat | null }>>;
+  list(prefix?: string): Promise<FsResult<{ readonly entries: readonly FileStat[] }>>;
+  read(path: string): Promise<FsResult<{ readonly bytes: Uint8Array; readonly stat: FileStat }>>;
+  write(
+    path: string,
+    bytes: Uint8Array,
+    opts?: { readonly ifVersion?: string },
+  ): Promise<FsResult<{ readonly stat: FileStat }>>;
+  remove(
+    path: string,
+    opts?: { readonly ifVersion?: string },
+  ): Promise<FsResult<{ readonly removed: true }>>;
 }
 
 export interface ResourceRequest {
@@ -78,17 +94,25 @@ export interface ResourceRequest {
 }
 
 export type LocateOutcome =
-  | { readonly ok: true; readonly uri: string; readonly trace: readonly string[] }
+  | {
+      readonly ok: true;
+      readonly uri: string;
+      readonly layer: ResourceLayer;
+      readonly trace: readonly ResolverTraceStep[];
+      readonly diagnostics: readonly Diagnostic[];
+    }
   | {
       readonly ok: false;
       readonly reason: 'not-found' | 'blocked' | 'invalid';
-      readonly trace: readonly string[];
+      readonly trace: readonly ResolverTraceStep[];
+      readonly diagnostics: readonly Diagnostic[];
     };
 
 export interface ResourceResolver {
   locate(req: ResourceRequest): LocateOutcome;
 }
 
+// Planned (not yet implemented):
 export interface ResourceBundle {
   readonly rootUri: string;
   readonly entries: ReadonlyMap<string, Uint8Array>;
@@ -109,9 +133,9 @@ export interface ResourceBundle {
 
 1. Whether `xmllint-wasm` and `libxml2-wasm` support only virtual-FS preloading or also synchronous callbacks for external resources (**unverified** — Spike S4).
 2. Whether candidate XPath 3.1 / XSLT 1.0 engines (`fontoxpath`, WASM `libxslt`) require synchronous `document()` / `doc()` callbacks (**unverified** — Spikes S2 / M4).
-3. OASIS XML Catalogs 1.1 specification rules for the initial M3 P0 subset (`public`, `system`, `uri`, `rewriteSystem`, `rewriteURI`, `nextCatalog`, `group`, `xml:base`, `prefer`) were **verified and implemented in Spike R1 Part 2** (`packages/project/src/catalog.ts`, `catalog.test.ts`; retrieved from `oasis-open.org` on `2026-12-05`):
+3. OASIS XML Catalogs 1.1 specification rules for the initial M3 P0 subset (`public`, `system`, `uri`, `rewriteSystem`, `rewriteURI`, `nextCatalog`, `group`, `xml:base`, `prefer`) and synchronous `ResourceResolver.locate()` layer ordering (`Catalog → Project → Profile → Attached`) are **implemented and unit-tested** (`packages/project/src/catalog.ts`, `resourceResolver.ts`, `projectPath.ts`, `projectFileSystem.ts`; OASIS sections retrieved from `oasis-open.org` on `2026-12-05`):
    - **Verified sections:** `§4.1.1` (`prefer` attribute inheritance across `<catalog>`/`<group>`; XMLens default `'system'`), `§4.1.2` / `§6.1` (`xml:base` inheritance and absolutization of `uri`, `rewritePrefix`, `catalog`), `§6.2` (public ID whitespace normalization), `§6.3` (UTF-8 `%HH` encoding of disallowed chars except `#`, `%`, `[`, `]`), `§6.4` (`urn:publicid:` RFC 3151 unwrapping), `§7.1.1` / `§7.1.2` (exact `system` in document order → longest normalized `rewriteSystem` → `public` in document order, skipping `prefer="system"` `public` entries when `systemId` is present), and `§7.2.1` / `§7.2.2` (`urn:publicid:` unwrapping, exact `uri` → longest `rewriteURI` → immediate insertion of `nextCatalog` entries after current catalog).
-   - **Remaining unverified / deferred:** `delegatePublic`, `delegateSystem`, `delegateURI`, `systemSuffix`, and `uriSuffix` remain deferred/unimplemented (emitting `CATALOG_UNSUPPORTED_ENTRY` warning diagnostics); multi-file integration with `ResourceResolver.locate()`, `ResourceBundle`, real-world Domain Profile catalogs, and WASM validators (Spike S4) remains **unverified**.
+   - **Remaining unverified / deferred:** `delegatePublic`, `delegateSystem`, `delegateURI`, `systemSuffix`, and `uriSuffix` remain deferred/unimplemented (emitting `CATALOG_UNSUPPORTED_ENTRY` warning diagnostics); `ResourceBundle` builder, `ReferenceExtractor`, async `load()`, `packages/app` / `packages/workers` wiring, `locales/*.json` registration of `CATALOG_DIAGNOSTIC_KEYS` / `RESOLVER_DIAGNOSTIC_KEYS`, real-world Domain Profile catalogs, and WASM validators (Spike S4) remain unimplemented/`unverified`.
 4. ZIP library candidate, license, and maintenance status (**unverified** — must be checked per `AGENTS.md` §4.1.3 / §4.1.7 before M5).
 
 ## Consequences

@@ -36,3 +36,36 @@ export {
   type SystemCatalogEntry,
   type UriCatalogEntry,
 } from './catalog';
+
+export {
+  findCaseCollisions,
+  normalizeProjectPath,
+  type CaseCollisionGroup,
+  type NormalizeProjectPathResult,
+  type ProjectPathErrorCode,
+} from './projectPath';
+
+export {
+  MemoryFs,
+  type FileStat,
+  type FsError,
+  type FsErrorCode,
+  type FsResult,
+  type ProjectFileSystem,
+  type RemoveOptions,
+  type WriteOptions,
+} from './projectFileSystem';
+
+export {
+  createResourceResolver,
+  DEFAULT_PROJECT_BASE_URI,
+  normalizeResourceComparisonUri,
+  RESOLVER_DIAGNOSTIC_KEYS,
+  type CreateResourceResolverOptions,
+  type LocateOutcome,
+  type ResolverTraceStep,
+  type ResourceLayer,
+  type ResourceNature,
+  type ResourceRequest,
+  type ResourceResolver,
+} from './resourceResolver';

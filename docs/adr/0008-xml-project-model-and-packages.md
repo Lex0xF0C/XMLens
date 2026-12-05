@@ -1,7 +1,7 @@
 # ADR-0008: XML Project Model, Package Boundaries, and Persistence Layering
 
-- **Status:** Accepted (direction, 2026-11-27); implementation gated on Spike R1 and extended Spike S4
-- **Date:** 2026-11-25 (updated 2026-11-27)
+- **Status:** Accepted (direction, 2026-11-27; core DOM-free `@xmlens/project` primitives — URI/Catalog/Path/`ProjectFileSystem`/`MemoryFs`/`ResourceResolver.locate()` — implemented incrementally in M3 2026-12-05; manifest/IndexedDB/FSA/Bundle remain pending extended Spike S4 & M3/M5 work)
+- **Date:** 2026-11-25 (updated 2026-12-05)
 
 ## Context
 
@@ -17,20 +17,21 @@ This ADR defines the adapted **XML Project** model, clean package boundaries, ma
 
 1. **Unify terminology on "Project":** **"Project"** is the canonical domain concept (virtual file tree + manifest). The earlier term **"Workspace"** in `docs/IMPLEMENTATION_PLAN.md` §3.1 is replaced by **Project** and is not retained as a separate concept.
 2. **Project composition & byte-level storage:** A Project consists of files, XML Catalogs, scenarios (validation and transformation associations), and portable non-security settings. File content is stored as raw **bytes** (`Uint8Array`) rather than decoded strings so declared encodings (e.g., UTF-8, UTF-16 LE/BE, ISO-8859-1) remain intact; decoding happens at the editor or engine boundary.
-3. **Package boundaries (not created yet — planned before M3):**
-   - `packages/project` will be pure TypeScript, strictly DOM-free (`lib: ["ES2022"]`), and will depend on `@xmlens/core` **only** for the `Diagnostic` type (`Diagnostic.source` will gain `'resolver'` at creation time).
+3. **Package boundaries:**
+   - `packages/project` (`@xmlens/project`, created 2026-12-05) is pure TypeScript, strictly DOM-free (`lib: ["ES2022"]`), and depends on `@xmlens/core` **only** for the `Diagnostic` type (`Diagnostic.source` now includes `'resolver'`, plus `saxes@6.0.0` matching `@xmlens/core`).
    - `@xmlens/core` never depends on `@xmlens/project`.
-   - `@xmlens/workers` may depend on `@xmlens/project` **only** for bundle types (`ResourceBundle`), never touching persistent storage.
-   - **Browser storage adapters** (IndexedDB, File System Access API, `<input webkitdirectory>` import fallback) live in **`packages/app`**. `packages/project` defines only the `ProjectFileSystem` interface and an in-memory `MemoryFs` implementation for testing.
-   - When `packages/project` is created before M3, it requires its own `tsconfig.json` (`lib: ["ES2022"]`), an entry in the root `typecheck` script, and an ESLint `no-restricted-globals` block (including DOM globals and `indexedDB`).
+   - `@xmlens/workers` may depend on `@xmlens/project` **only** for bundle types (`ResourceBundle`, not yet implemented), never touching persistent storage.
+   - **Browser storage adapters** (IndexedDB, File System Access API, `<input webkitdirectory>` import fallback) live in **`packages/app`** (not yet implemented). `packages/project` defines the `ProjectFileSystem` interface, `normalizeProjectPath` / `findCaseCollisions` (`projectPath.ts`), and the in-memory `MemoryFs` implementation (`projectFileSystem.ts`).
+   - `packages/project/tsconfig.json` enforces `lib: ["ES2022"]` via the root `typecheck` script, and `eslint.config.mjs` applies `no-restricted-globals` (including DOM globals, `URL`, `fetch`, and `indexedDB`) on `packages/project/**/*.ts`.
 4. **Manifest (`xmlens.project.json`, with `schemaVersion`) stores intent only:**
    - Stores root document URIs, catalog entry points, scenarios, role overrides, and optionally lowered resource limits.
    - Does **not** store a `files[]` inventory (the file list is derived from `ProjectFileSystem.list()` to avoid dual-source drift).
    - Does **not** store security permissions (see `ADR-0009`: imported manifests are untrusted and cannot grant permissions; manifest limits may only lower, never raise, application hard caps).
-5. **Storage backend layering (`ProjectFileSystem` interface only in `packages/project`):**
-   - `ProjectFileSystem` exposes `stat`, `list`, `read`, `write`, and `remove`, with a version token on `write` (`ifVersion`) to detect multi-tab conflicts.
-   - **IndexedDB** is the primary persistent backend in `packages/app` (calling `navigator.storage.persist()` where available and pairing with project export to mitigate browser storage eviction).
-   - **File System Access API** is an opt-in backend (Chromium only) suited to projects with heavy relative references, paired with `<input webkitdirectory>` directory import fallback into IndexedDB for Firefox and Safari.
+5. **Storage backend layering (`ProjectFileSystem` interface + `MemoryFs` implemented in `packages/project`):**
+   - `ProjectFileSystem` (`packages/project/src/projectFileSystem.ts`) exposes async `stat`, `list`, `read`, `write` (with `ifVersion` optimistic concurrency version tokens), and `remove` methods operating on `Uint8Array` bytes and returning typed `FsResult` unions (`not-found`, `version-conflict`, `invalid-path`, `io-error`) rather than throwing.
+   - `MemoryFs` (`packages/project/src/projectFileSystem.ts`) implements `ProjectFileSystem` using `normalizeProjectPath` (`packages/project/src/projectPath.ts`: Unicode NFC, `/` normalization, dot/empty cleanup, root-escape / drive / UNC / control-char / Windows reserved device name rejection, and `findCaseCollisions`) with defensive `Uint8Array` copies on `write` and `read`.
+   - **IndexedDB** is the planned primary persistent backend in `packages/app` (not yet implemented; will call `navigator.storage.persist()` where available and pair with project export to mitigate browser storage eviction).
+   - **File System Access API** is the planned opt-in backend (Chromium only, M5, not yet implemented) suited to projects with heavy relative references, paired with `<input webkitdirectory>` directory import fallback into IndexedDB for Firefox and Safari.
 6. **Profile Packs as read-only Project layers:** Domain Profile Packs (`profiles/<id>/`, `IMPLEMENTATION_PLAN.md` §4) are modeled as read-only Project layers participating in resolution after user project files (see `ADR-0009`).
 7. **Domain isolation:** LegalDocML / LegalRuleML / CVRF / XLIFF specifics remain outside the generic Project model and live in Profile Packs and pluggable extractors.
 8. **Explicitly out of v1 scope:**

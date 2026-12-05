@@ -7,6 +7,27 @@ This changelog separates **development changelog versions** (`DEV-NNNN`, monoton
 
 (none)
 
+## [DEV-0044] - 2026-12-05
+
+- **Sync:** direct
+- **Tool:** AI Studio
+- **Refs:** packages/project/src/index.ts, packages/project/src/projectPath.ts, packages/project/src/projectPath.test.ts, packages/project/src/projectFileSystem.ts, packages/project/src/projectFileSystem.test.ts, packages/project/src/resourceResolver.ts, packages/project/src/resourceResolver.test.ts, docs/adr/0008-xml-project-model-and-packages.md, docs/adr/0009-resource-resolution-catalogs-and-security.md, docs/feature-matrix.md, AGENTS.md, CHANGELOG.md
+
+### Added
+
+- **Project path safety, `ProjectFileSystem` interface + `MemoryFs`, and synchronous `ResourceResolver.locate()` in `packages/project/` (M3 P0):**
+  - `packages/project/src/projectPath.ts` & `projectPath.test.ts` (9 unit tests): implemented pure ES2022 `normalizeProjectPath` (Unicode NFC, `/` unification, `.`/empty segment removal, typed error codes for empty paths, control chars including NUL, root-escaping `..`, leading `/`, Windows drives, UNC paths, and Windows reserved device names `CON`/`PRN`/`AUX`/`NUL`/`COM1`–`COM9`/`LPT1`–`LPT9` with or without extensions) and `findCaseCollisions` (case-sensitive canonical storage with case-folded warning groups).
+  - `packages/project/src/projectFileSystem.ts` & `projectFileSystem.test.ts` (4 unit tests): defined `ProjectFileSystem` (`stat`, `list`, `read`, `write`, `remove` operating on raw `Uint8Array` bytes with `ifVersion` optimistic concurrency tokens and typed `FsResult` errors instead of throwing) and `MemoryFs` (enforcing `normalizeProjectPath` and defensive `Uint8Array` copies on `write` and `read`). Browser storage adapters (IndexedDB, File System Access API) remain unimplemented in `packages/app`.
+  - `packages/project/src/resourceResolver.ts` & `resourceResolver.test.ts` (5 unit tests): implemented `createResourceResolver` returning a pure, synchronous `ResourceResolver.locate()` resolving preloaded layers in `ADR-0009` §6 order (`Catalog → Project files → Profile Pack → User-attached → not-found`) with structured `ResolverTraceStep[]` traces, `normalizeResourceComparisonUri` (`ADR-0016` Decision #1: unencoded Japanese IRIs and `%XX`/`%xx` URIs resolve identically across layers), `untitled:N` non-hierarchical base guard (`ADR-0016` Decision #2: relative paths rejected as `reason: 'invalid'` with `RESOLVER_RELATIVE_FROM_UNTITLED`, while permitting absolute URIs, `#fragment`-only references, and catalog `publicId`/`systemId` matches), and no-network handling for external `http:`/`https:`/`ftp:` URIs (`reason: 'not-found'` + `RESOLVER_EXTERNAL_NETWORK_DISABLED`). Re-exported public symbols from `packages/project/src/index.ts` (`97` total unit tests in `@xmlens/project`).
+  - Note: `RESOLVER_DIAGNOSTIC_KEYS` (`diagnostics.resolver.*`) and `CATALOG_DIAGNOSTIC_KEYS` remain constant-only exports; `locales/en.json` and `locales/ja.json` registration is deferred to the future UI task.
+
+### Changed
+
+- **Architecture & roadmap documentation (`docs/adr/0008-xml-project-model-and-packages.md`, `docs/adr/0009-resource-resolution-catalogs-and-security.md`, `docs/feature-matrix.md`, `AGENTS.md`):**
+  - Updated `ADR-0008` with `ProjectFileSystem`, `projectPath`, and `MemoryFs` implementation status while keeping `xmlens.project.json`, IndexedDB, and File System Access API adapters marked pending.
+  - Updated `ADR-0009` to distinguish implemented synchronous `ResourceResolver.locate()` from unimplemented `ResourceBundle`, `ReferenceExtractor`, and async `load()`, and recorded backward-compatible `FsResult` / `ResolverTraceStep[]` / `Diagnostic[]` type refinements over the non-normative sketch.
+  - Updated `docs/feature-matrix.md` §7 (`Resource Resolver` remains `Partial (M3)`; `Project model` notes updated) and `AGENTS.md` §3 (`packages/project/` summary).
+
 ## [DEV-0043] - 2026-12-05
 
 - **Sync:** direct
