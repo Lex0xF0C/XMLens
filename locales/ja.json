@@ -729,5 +729,12 @@
   "xsd.complete.off": "入力候補をオフ",
   "xsd.complete.enabled": "このタブで入力候補をオンにしました（要素名 {count} 件）。「<」を入力するか Ctrl+Space を押してください。",
   "xsd.complete.disabled": "このタブの入力候補をオフにしました。",
-  "xsd.complete.schemaError": "入力候補を作成できませんでした。スキーマを読み込めないか、スキーマ文書として正しくありません。"
+  "xsd.complete.schemaError": "入力候補を作成できませんでした。スキーマを読み込めないか、スキーマ文書として正しくありません。",
+  "explorer.action.openFolder": "フォルダーを開く(直接編集)...",
+  "explorer.action.reconnectFolder": "フォルダーに再接続",
+  "explorer.confirm.forgetFolder": "「{name}」をこのブラウザーから外しますか? ディスク上のフォルダー内のファイルは削除されません。",
+  "explorer.confirm.removeDiskFile": "ディスク上のフォルダーから「{path}」を削除しますか?",
+  "explorer.status.folderOpened": "フォルダー「{name}」を開きました。変更はディスク上のファイルに直接保存されます。",
+  "explorer.status.folderNeedsPermission": "このフォルダーへのアクセスを再度許可する必要があります。「フォルダーに再接続」を選んでください。",
+  "explorer.status.folderReconnected": "フォルダーへのアクセスを復元しました。"
 }

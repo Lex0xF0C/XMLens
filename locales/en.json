@@ -729,5 +729,12 @@
   "xsd.complete.off": "Turn off suggestions",
   "xsd.complete.enabled": "Suggestions are on for this tab ({count} element names). Type \"<\" or press Ctrl+Space.",
   "xsd.complete.disabled": "Suggestions are off for this tab.",
-  "xsd.complete.schemaError": "Could not build suggestions: the schema could not be loaded or is not a valid schema document."
+  "xsd.complete.schemaError": "Could not build suggestions: the schema could not be loaded or is not a valid schema document.",
+  "explorer.action.openFolder": "Open folder (live)...",
+  "explorer.action.reconnectFolder": "Reconnect folder",
+  "explorer.confirm.forgetFolder": "Remove \"{name}\" from this browser? Files in the folder on disk are not deleted.",
+  "explorer.confirm.removeDiskFile": "Delete \"{path}\" from the folder on disk?",
+  "explorer.status.folderOpened": "Opened folder \"{name}\". Changes are saved directly to the files on disk.",
+  "explorer.status.folderNeedsPermission": "Access to this folder must be granted again. Choose \"Reconnect folder\".",
+  "explorer.status.folderReconnected": "Folder access restored."
 }

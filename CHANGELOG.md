@@ -7,6 +7,17 @@ This changelog separates **development changelog versions** (`DEV-NNNN`, monoton
 
 (none)
 
+## [DEV-0079] - 2026-12-05
+
+- **Sync:** direct
+- **Tool:** Claude Code
+- **Refs:** packages/app/src/projectStorage/fsaFs.ts, packages/app/src/projectStorage/indexedDbFs.ts, packages/app/src/app/bindExplorer.ts, tests/e2e/folder.spec.ts, docs/adr/0024-file-system-access-folder-projects.md, locales/en.json, locales/ja.json, docs/feature-matrix.md
+
+### Added
+
+- **File System Access folder Projects (`ADR-0024`):** Project Explorer gained **Open folder (live)...** (shown only where `showDirectoryPicker` exists, Chromium) and **Reconnect folder**. `FsaFs` implements `ProjectFileSystem` over a directory handle (path normalization, ignored folders, depth/file caps, `lastModified-size` version tokens for `ifVersion`), so XSD/Schematron/XSLT scenarios and Save-back work on disk files unchanged. The handle is stored in IndexedDB (database version 2, new `handles` store; `ProjectInfo.storage = 'fsa'`). Opening a folder writes nothing; removing a folder Project only forgets the handle; removing a file asks for an explicit on-disk confirmation. New `explorer.*` locale keys (en/ja, Japanese marked `needs-ja-review`).
+- **Tests:** `packages/app/src/projectStorage/fsaFs.test.ts` (in-memory fake handle: round trip, recursion, ignored folders, not-found, bad paths, version conflicts) and `tests/e2e/folder.spec.ts` (Chromium only; OPFS directory stubbed as the picker result: open, write-through verified on the folder, restore after reload; axe; `en`/`ja`).
+
 ## [DEV-0078] - 2026-12-05
 
 - **Sync:** direct

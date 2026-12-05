@@ -11,18 +11,29 @@ import {
   saveProjectManifest,
   type FileStat,
   type ProfileManifest,
+  type ProjectFileSystem,
   type ProjectManifest,
 } from '@xmlens/project';
 import {
   createProject,
   deleteProject,
   IndexedDbFs,
+  loadDirectoryHandle,
+  saveDirectoryHandle,
   listProjects,
   openProjectDb,
   requestPersistentStorage,
   type ProjectInfo,
 } from '../projectStorage/indexedDbFs';
 import { planImport, totalSkipped } from '../project/importEntries';
+import {
+  ensureReadWrite,
+  FsaFs,
+  isFsaSupported,
+  pickDirectory,
+  UnavailableFs,
+  type FsaDirectoryHandle,
+} from '../projectStorage/fsaFs';
 import { loadProfileFiles, listProfiles } from '../profiles/registry';
 import { triggerBlobDownload } from '../saveXml';
 import type { ProjectContext } from '../project/projectContext';
@@ -134,6 +145,8 @@ export function createExplorer(
   const importFilesBtn = makeBtn('explorer-import-files-button');
   const importZipBtn = makeBtn('explorer-import-zip-button');
   const exportZipBtn = makeBtn('explorer-export-zip-button');
+  const openFolderBtn = makeBtn('explorer-open-folder-button');
+  const reconnectBtn = makeBtn('explorer-reconnect-folder-button');
   const profileSelect = createEl('select', {
     className: 'tb-select',
     attrs: { id: 'explorer-profile-select' },
@@ -153,6 +166,8 @@ export function createExplorer(
     importFilesBtn,
     importZipBtn,
     exportZipBtn,
+    openFolderBtn,
+    reconnectBtn,
     deleteProjectBtn,
   );
 
@@ -263,9 +278,18 @@ export function createExplorer(
 
   const currentProject = (): ProjectInfo | undefined => projects.find((p) => p.id === currentId);
 
-  const fsFor = (id: string): IndexedDbFs => {
+  /** Folder Projects (File System Access) whose handle permission is currently granted. */
+  const folderFs = new Map<string, FsaFs>();
+  const unavailableFs = new UnavailableFs();
+  const isFolderProject = (id: string | null): boolean =>
+    id !== null && projects.find((p) => p.id === id)?.storage === 'fsa';
+
+  const fsFor = (id: string): ProjectFileSystem => {
     if (!db) {
       throw new Error('Project database is not open');
+    }
+    if (isFolderProject(id)) {
+      return folderFs.get(id) ?? unavailableFs;
     }
     return new IndexedDbFs(db, id);
   };
@@ -324,6 +348,14 @@ export function createExplorer(
     }
     exportZipBtn.disabled = busy || !hasProject || entries.length === 0;
     exportZipBtn.hidden = !hasProject;
+    openFolderBtn.hidden = !isFsaSupported();
+    openFolderBtn.disabled = busy;
+    reconnectBtn.hidden = !(
+      hasProject &&
+      isFolderProject(currentId) &&
+      !folderFs.has(currentId ?? '')
+    );
+    reconnectBtn.disabled = busy;
     addProfileBtn.disabled = busy || profiles.length === 0;
     profileRow.hidden = profiles.length === 0;
     projectSelect.disabled = busy || projects.length === 0;
@@ -350,8 +382,18 @@ export function createExplorer(
     }
     confirmText.textContent =
       pendingConfirm.type === 'project'
-        ? t('explorer.confirm.deleteProject', { name: currentProject()?.name ?? '' })
-        : t('explorer.confirm.removeFile', { path: pendingConfirm.path });
+        ? t(
+            isFolderProject(currentId)
+              ? 'explorer.confirm.forgetFolder'
+              : 'explorer.confirm.deleteProject',
+            { name: currentProject()?.name ?? '' },
+          )
+        : t(
+            isFolderProject(currentId)
+              ? 'explorer.confirm.removeDiskFile'
+              : 'explorer.confirm.removeFile',
+            { path: pendingConfirm.path },
+          );
   };
 
   const visibleRows = (): readonly ExplorerRow[] =>
@@ -469,13 +511,67 @@ export function createExplorer(
     }
   };
 
+  /** Restores a folder Project's handle; `interactive` may show the browser permission prompt. */
+  const connectFolder = async (id: string, interactive: boolean): Promise<boolean> => {
+    if (!db) {
+      return false;
+    }
+    if (folderFs.has(id)) {
+      return true;
+    }
+    const stored = (await loadDirectoryHandle(db, id)) as FsaDirectoryHandle | undefined;
+    if (!stored || !(await ensureReadWrite(stored, interactive))) {
+      return false;
+    }
+    folderFs.set(id, new FsaFs(stored));
+    return true;
+  };
+
   const selectProject = async (id: string | null): Promise<void> => {
     currentId = id;
     selectedPath = null;
     collapsed.clear();
     pendingConfirm = null;
     writeStorage(STORAGE_LAST_PROJECT_KEY, id);
+    if (id !== null && isFolderProject(id) && !(await connectFolder(id, false))) {
+      setStatus({ key: 'explorer.status.folderNeedsPermission', kind: 'warning' });
+    }
     await reloadEntries();
+  };
+
+  const openFolderLive = async (): Promise<void> => {
+    if (!db) {
+      return;
+    }
+    const handle = await pickDirectory();
+    if (!handle) {
+      return;
+    }
+    const info: ProjectInfo = {
+      id: generateProjectId(),
+      name: handle.name,
+      createdAt: Date.now(),
+      storage: 'fsa',
+    };
+    await saveDirectoryHandle(db, info.id, handle);
+    await createProject(db, info);
+    folderFs.set(info.id, new FsaFs(handle));
+    projects = await listProjects(db);
+    await selectProject(info.id);
+    setStatus({ key: 'explorer.status.folderOpened', params: { name: info.name }, kind: 'info' });
+  };
+
+  const reconnectFolder = async (): Promise<void> => {
+    const id = currentId;
+    if (id === null || !isFolderProject(id)) {
+      return;
+    }
+    if (await connectFolder(id, true)) {
+      await selectProject(id);
+      setStatus({ key: 'explorer.status.folderReconnected', kind: 'info' });
+    } else {
+      setStatus({ key: 'explorer.status.folderNeedsPermission', kind: 'warning' });
+    }
   };
 
   const persistManifest = async (next: ProjectManifest): Promise<boolean> => {
@@ -955,6 +1051,20 @@ export function createExplorer(
     });
   });
 
+  openFolderBtn.addEventListener('click', () => {
+    void guarded(async () => {
+      await ensureInitialized();
+      await openFolderLive();
+      renderAll();
+    });
+  });
+  reconnectBtn.addEventListener('click', () => {
+    void guarded(async () => {
+      await reconnectFolder();
+      renderAll();
+    });
+  });
+
   addProfileBtn.addEventListener('click', () => {
     void guarded(async () => {
       await ensureInitialized();
@@ -1148,6 +1258,8 @@ export function createExplorer(
     importFilesBtn.textContent = t('explorer.action.importFiles');
     importZipBtn.textContent = t('explorer.action.importZip');
     exportZipBtn.textContent = t('explorer.action.exportZip');
+    openFolderBtn.textContent = t('explorer.action.openFolder');
+    reconnectBtn.textContent = t('explorer.action.reconnectFolder');
     profileLabel.textContent = t('explorer.profileLabel');
     addProfileBtn.textContent = t('explorer.action.addProfile');
     renderProfileSelect();

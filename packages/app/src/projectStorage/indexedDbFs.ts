@@ -20,10 +20,11 @@ import {
  *    after delete + recreate (avoids ABA with `ifVersion`).
  */
 export const PROJECT_DB_NAME = 'xmlens-projects';
-const DB_VERSION = 1;
+const DB_VERSION = 2;
 const STORE_PROJECTS = 'projects';
 const STORE_FILES = 'files';
 const STORE_COUNTERS = 'counters';
+const STORE_HANDLES = 'handles';
 
 interface FileRecord {
   readonly projectId: string;
@@ -37,6 +38,8 @@ export interface ProjectInfo {
   readonly id: string;
   readonly name: string;
   readonly createdAt: number;
+  /** `'fsa'` Projects live in a user-picked folder (File System Access API), not in IndexedDB. */
+  readonly storage?: 'fsa';
 }
 
 /** Subset of `IDBFactory` used here, injectable for tests. */
@@ -71,6 +74,9 @@ export function openProjectDb(factory: IdbFactoryLike = indexedDB): Promise<IDBD
       }
       if (!db.objectStoreNames.contains(STORE_COUNTERS)) {
         db.createObjectStore(STORE_COUNTERS);
+      }
+      if (!db.objectStoreNames.contains(STORE_HANDLES)) {
+        db.createObjectStore(STORE_HANDLES);
       }
     };
     request.onsuccess = (): void => resolve(request.result);
@@ -268,18 +274,46 @@ export async function listProjects(db: IDBDatabase): Promise<ProjectInfo[]> {
 export async function createProject(db: IDBDatabase, info: ProjectInfo): Promise<void> {
   const tx = db.transaction(STORE_PROJECTS, 'readwrite');
   const done = transactionDone(tx);
-  tx.objectStore(STORE_PROJECTS).put({ id: info.id, name: info.name, createdAt: info.createdAt });
+  tx.objectStore(STORE_PROJECTS).put(
+    info.storage === undefined
+      ? { id: info.id, name: info.name, createdAt: info.createdAt }
+      : { id: info.id, name: info.name, createdAt: info.createdAt, storage: info.storage },
+  );
   await done;
 }
 
 /** Deletes a Project registration and all of its files and counter. */
 export async function deleteProject(db: IDBDatabase, projectId: string): Promise<void> {
-  const tx = db.transaction([STORE_PROJECTS, STORE_FILES, STORE_COUNTERS], 'readwrite');
+  const tx = db.transaction(
+    [STORE_PROJECTS, STORE_FILES, STORE_COUNTERS, STORE_HANDLES],
+    'readwrite',
+  );
   const done = transactionDone(tx);
   tx.objectStore(STORE_PROJECTS).delete(projectId);
   tx.objectStore(STORE_FILES).delete(IDBKeyRange.bound([projectId, ''], [projectId, '\uffff']));
   tx.objectStore(STORE_COUNTERS).delete(projectId);
+  tx.objectStore(STORE_HANDLES).delete(projectId);
   await done;
+}
+
+/** Remembers a picked directory handle (structured-cloneable) for an `'fsa'` Project. */
+export async function saveDirectoryHandle(
+  db: IDBDatabase,
+  projectId: string,
+  handle: unknown,
+): Promise<void> {
+  const tx = db.transaction(STORE_HANDLES, 'readwrite');
+  const done = transactionDone(tx);
+  tx.objectStore(STORE_HANDLES).put(handle, projectId);
+  await done;
+}
+
+export async function loadDirectoryHandle(
+  db: IDBDatabase,
+  projectId: string,
+): Promise<unknown | undefined> {
+  const tx = db.transaction(STORE_HANDLES, 'readonly');
+  return requestToPromise(tx.objectStore(STORE_HANDLES).get(projectId));
 }
 
 /**
