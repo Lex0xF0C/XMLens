@@ -29,6 +29,7 @@ export type ReferenceKind =
   | 'xs-redefine'
   | 'xsl-import'
   | 'xsl-include'
+  | 'xsl-document'
   | 'sch-include';
 
 /**
@@ -171,6 +172,31 @@ function getPlainAttr(tag: SaxesTagNS, local: string): string | undefined {
   return getAttr(tag, '', local);
 }
 
+/** XSLT attributes whose XPath expressions can call `document()`. */
+const XSLT_XPATH_ATTRIBUTES = ['select', 'test', 'match', 'use', 'value', 'group-by'] as const;
+
+/** A `document()` call whose first argument is a bare string literal (static, so bundle-able). */
+const DOCUMENT_CALL_RE = /(?<![\w.:-])document\s*\(\s*(?:'([^']*)'|"([^"]*)")\s*[,)]/g;
+
+/**
+ * Extracts the string-literal first arguments of `document()` calls in an XPath expression.
+ * Computed arguments cannot be known before the run and are not extracted (`ADR-0019`).
+ */
+export function extractDocumentLiterals(expression: string): string[] {
+  const out: string[] = [];
+  DOCUMENT_CALL_RE.lastIndex = 0;
+  let m = DOCUMENT_CALL_RE.exec(expression);
+  while (m !== null) {
+    const literal = (m[1] ?? m[2] ?? '').trim();
+    // `document('')` denotes the stylesheet itself, which is always available.
+    if (literal.length > 0) {
+      out.push(literal);
+    }
+    m = DOCUMENT_CALL_RE.exec(expression);
+  }
+  return out;
+}
+
 function splitTokens(value: string): string[] {
   return value.split(/[\t\n\r ]+/).filter((t) => t.length > 0);
 }
@@ -178,7 +204,8 @@ function splitTokens(value: string): string[] {
 /**
  * Creates the generic extractor covering `DOCTYPE`, `xml-model`, `xsi:schemaLocation`,
  * `xsi:noNamespaceSchemaLocation`, `xs:import` / `xs:include` / `xs:redefine`,
- * `xsl:import` / `xsl:include`, and `sch:include` (`ADR-0009` §7).
+ * `xsl:import` / `xsl:include`, literal `document('…')` arguments in XSLT expressions
+ * (`xsl-document`, `ADR-0019`), and `sch:include` (`ADR-0009` §7).
  *
  * Elements and attributes are recognized by namespace URI, never by prefix. The document is
  * parsed with `saxes`; external DTD subsets and entities are never fetched or expanded
@@ -312,6 +339,18 @@ export function createGenericReferenceExtractor(): ReferenceExtractor {
             ref: noNsLocation.trim(),
             range,
           });
+        }
+
+        if (tag.uri === XSLT_NAMESPACE) {
+          for (const attrName of XSLT_XPATH_ATTRIBUTES) {
+            const expr = getPlainAttr(tag, attrName);
+            if (expr === undefined || !expr.includes('document')) {
+              continue;
+            }
+            for (const literal of extractDocumentLiterals(expr)) {
+              add({ kind: 'xsl-document', nature: 'xml', ref: literal, range });
+            }
+          }
         }
 
         if (tag.uri === XSD_NAMESPACE) {

@@ -1167,17 +1167,21 @@ select {
 
 .xsd-dialog,
 .dtd-dialog,
-.schematron-dialog {
+.schematron-dialog,
+.xslt-dialog {
   max-width: 560px;
 }
 
-.xsd-row {
+.xsd-row,
+.xslt-row {
   display: flex;
   flex-wrap: wrap;
   gap: 6px;
 }
 
-.xsd-file-list {
+.xsd-file-list,
+.xslt-file-list,
+.xslt-diagnostics {
   margin: 0;
   padding: 2px 6px 2px 20px;
   max-height: 140px;
@@ -1185,6 +1189,20 @@ select {
   border: 1px solid var(--border-subtle);
   font-family: var(--font-mono);
   font-size: 11px;
+}
+
+.xslt-diagnostics {
+  list-style: none;
+  padding: 2px 6px;
+  font-family: var(--font-sans, inherit);
+  white-space: pre-wrap;
+}
+
+.xslt-params {
+  width: 100%;
+  box-sizing: border-box;
+  font-family: var(--font-mono);
+  font-size: 12px;
 }
 
 /* Project Explorer (left pane, toggled from the toolbar) */

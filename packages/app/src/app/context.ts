@@ -14,6 +14,7 @@ import {
   createWellFormednessWorkerClient,
   createXPathWorkerClient,
   createXsdWorkerClient,
+  createXsltWorkerClient,
 } from '@xmlens/workers';
 import type { EncodingOverride } from '../decodeXml';
 import type { XmlEditor, XmlEditorState } from '../editor/xmlEditor';
@@ -91,6 +92,11 @@ export interface AppState {
   /** Last Schematron run per tab; cleared when the tab's text is edited. */
   readonly schematronResults: Map<string, SchematronTabResult>;
   readonly schematronRunSeq: Map<string, number>;
+  /** Files picked in the XSLT dialog (stylesheet, includes, data), kept in memory for the session. */
+  readonly xsltFiles: Map<string, Uint8Array>;
+  xsltRootPath: string | null;
+  xsltSource: 'files' | 'project';
+  xsltProjectPath: string | null;
   /** Tabs opened from or saved into a Project file, by tab id. */
   readonly projectBindings: Map<string, ProjectBinding>;
 
@@ -171,6 +177,9 @@ export interface AppActions {
   applySchematronLocale(): void;
   clearSchematronResultForTab(tabId: string): void;
   runSchematronValidation(): Promise<boolean>;
+  // xsltTransform.ts
+  applyXsltLocale(): void;
+  runXsltTransform(): Promise<boolean>;
   // tabActions.ts
   switchToTab(targetTabId: string): void;
   createAndActivateBlankTab(): void;
@@ -187,6 +196,7 @@ export interface AppClients {
   readonly xsdWorkerClient: ReturnType<typeof createXsdWorkerClient>;
   readonly dtdWorkerClient: ReturnType<typeof createDtdWorkerClient>;
   readonly schematronWorkerClient: ReturnType<typeof createSchematronWorkerClient>;
+  readonly xsltWorkerClient: ReturnType<typeof createXsltWorkerClient>;
 }
 
 export interface AppStores {
@@ -246,6 +256,10 @@ export function createAppContext(): AppContext {
     schematronPhase: '',
     schematronResults: new Map(),
     schematronRunSeq: new Map(),
+    xsltFiles: new Map(),
+    xsltRootPath: null,
+    xsltSource: 'files',
+    xsltProjectPath: null,
     projectBindings: new Map(),
     pendingCloseTabId: null,
     pendingCloseReturnFocusEl: null,
@@ -279,6 +293,13 @@ export function createAppContext(): AppContext {
     schematronWorkerClient: createSchematronWorkerClient(
       () =>
         new Worker(new URL('../../../workers/src/schematronWorker.ts', import.meta.url), {
+          type: 'module',
+        }),
+    ),
+    // One short-lived worker per run; the libxslt WASM is only loaded inside it (ADR-0019).
+    xsltWorkerClient: createXsltWorkerClient(
+      () =>
+        new Worker(new URL('../../../workers/src/xsltWorker.ts', import.meta.url), {
           type: 'module',
         }),
     ),

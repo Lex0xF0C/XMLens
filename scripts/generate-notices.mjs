@@ -146,6 +146,21 @@ function readPackageMetadataFromDisk(rootDir, pkgPath, lockMeta) {
 
   const name =
     (pkgJson && typeof pkgJson.name === 'string' && pkgJson.name) || extractPackageName(pkgPath);
+
+  // Some npm tarballs bundle compiled third-party code without shipping its license text. The
+  // maintainers keep verbatim upstream copies in `scripts/notice-supplements/<name>/LICENSE.*`
+  // (`/` in the package name becomes `__`); they are appended as additional license texts.
+  const supplementDir = join(rootDir, 'scripts', 'notice-supplements', name.replace(/\//g, '__'));
+  if (existsSync(supplementDir)) {
+    for (const file of readdirSync(supplementDir).sort()) {
+      if (/^license\.[a-z0-9_-]+$/i.test(file)) {
+        extraLicenses.push({
+          fileName: file,
+          text: readFileSync(join(supplementDir, file), 'utf8').replace(/\r\n/g, '\n').trim(),
+        });
+      }
+    }
+  }
   const version =
     (pkgJson && typeof pkgJson.version === 'string' && pkgJson.version) ||
     (lockMeta && typeof lockMeta.version === 'string' && lockMeta.version) ||

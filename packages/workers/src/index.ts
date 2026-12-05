@@ -110,3 +110,33 @@ export {
   type SchematronValidateSuccessResponse,
   type SchematronValidationOutput,
 } from './schematronProtocol';
+// The XSLT engine (`xsltEngine.ts`) is deliberately not exported: only `xsltWorker.ts` imports it,
+// so the libxslt WASM stays out of the main bundle (ADR-0019).
+export {
+  createXsltWorkerClient,
+  DEFAULT_XSLT_TIMEOUT_MS,
+  type XsltCallResult,
+  type XsltTransformInput,
+  type XsltWorkerClient,
+  type XsltWorkerClientOptions,
+} from './xsltClient';
+export {
+  isXsltOutcome,
+  isXsltResponse,
+  isXsltTransformRequest,
+  XSLT_PROTOCOL_VERSION,
+  type XsltErrorCode,
+  type XsltErrorResponse,
+  type XsltOutcome,
+  type XsltOutputMethod,
+  type XsltResponse,
+  type XsltTransformRequest,
+  type XsltTransformResult,
+  type XsltTransformSuccessResponse,
+} from './xsltProtocol';
+export {
+  parseXsltStderr,
+  stderrEntriesToDiagnostics,
+  XSLT_DIAGNOSTIC_KEYS,
+  type StderrEntry,
+} from './xsltDiagnostics';

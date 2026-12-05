@@ -7,6 +7,25 @@ This changelog separates **development changelog versions** (`DEV-NNNN`, monoton
 
 (none)
 
+## [DEV-0066] - 2026-12-05
+
+- **Sync:** direct
+- **Tool:** Claude Code
+- **Refs:** packages/workers/src/xsltProtocol.ts, packages/workers/src/xsltEngine.ts, packages/workers/src/xsltWorker.ts, packages/workers/src/xsltClient.ts, packages/workers/src/xsltDiagnostics.ts, packages/app/src/app/xsltDialogDom.ts, packages/app/src/app/bindXsltDialog.ts, packages/app/src/app/xsltTransform.ts, packages/app/src/xslt/xsltSummary.ts, packages/project/src/referenceExtractor.ts, scripts/generate-notices.mjs, scripts/notice-supplements/@pretextbook__libxslt-wasm/, tests/e2e/xslt.spec.ts, docs/adr/0019-xslt-1-engine-spike-s2.md, docs/feature-matrix.md
+
+### Added
+
+- **XSLT 1.0 transformation (`ADR-0019`):** `@pretextbook/libxslt-wasm` 0.1.1 (MIT, exact pin in `@xmlens/workers`, about 520 KB gzip, lazy in a per-run Worker with a 30 s terminate-on-timeout). Versioned RPC (`XSLT_PROTOCOL_VERSION`), engine adapter (bundle-only `fetch` and console capture installed before the module loads, EXSLT modules, XPath-literal parameters, `xsl:output` method detection, `unsupported` outcome where JSPI is missing), and stderr-to-`Diagnostic` parsing (`source: 'xslt'`, localized wrappers with raw engine text in `detail`). The `Diagnostic.source` union gained `'xslt'`.
+- **XSLT dialog (toolbar "XSLT transform…"):** stylesheet from selected files/folder or from the Project, `name=value` parameters, diagnostics list inside the dialog, and the result opened in a new tab (marked modified so closing asks first). Dialog ids and classes are `xslt-` prefixed. Browsers without JSPI see a localized notice in this dialog only.
+- **`document()` literal extraction (`@xmlens/project`):** `ReferenceExtractor` emits `xsl-document` references (`extractDocumentLiterals`) so the `ResourceBundle` contains data files that a stylesheet loads with `document('file.xml')`.
+- **Tests:** unit tests for the extractor, protocol, client, engine adapter (fake library), stderr parser, and dialog helpers; Playwright `xslt.spec.ts` (selected files with include, `document()`, apostrophe/CJK parameter, a failing stylesheet, Project source, axe, `en`/`ja`).
+
+### Changed
+
+- **Third-party notices (`scripts/generate-notices.mjs`, `scripts/notice-supplements/`):** the generator appends verbatim license texts kept under `scripts/notice-supplements/<package>/LICENSE.*` for packages whose tarball omits them; the libxslt and libxml2 texts for `@pretextbook/libxslt-wasm` come from the upstream GNOME `Copyright` file and the existing `libxml2-wasm` notice. `THIRD_PARTY_NOTICES.md` regenerated.
+- **Localization (`locales/en.json`, `locales/ja.json`):** added `toolbar.xslt`, `xslt.*`, and `diagnostics.xslt.*` (Japanese wording flagged `needs-ja-review`).
+- **Documentation (`docs/adr/0019-xslt-1-engine-spike-s2.md`, `docs/feature-matrix.md`):** recorded the implementation and remaining gaps (HTML preview in a sandboxed iframe, computed `document()` arguments, Project transformation scenarios, diagnostic columns).
+
 ## [DEV-0065] - 2026-12-05
 
 - **Sync:** direct

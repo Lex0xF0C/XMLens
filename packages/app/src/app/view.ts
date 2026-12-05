@@ -492,6 +492,7 @@ export function createView(
     actions.applyXsdLocale();
     actions.applyDtdLocale();
     actions.applySchematronLocale();
+    actions.applyXsltLocale();
     actions.applySaveProjectLocale();
 
     updateStatusViews();

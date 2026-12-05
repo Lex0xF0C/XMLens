@@ -18,7 +18,7 @@ export interface Diagnostic {
   readonly params?: Readonly<Record<string, string | number>>;
   readonly range?: SourceRange;
   readonly xpath?: string;
-  readonly source: 'parser' | 'xsd' | 'dtd' | 'schematron' | 'core' | 'resolver';
+  readonly source: 'parser' | 'xsd' | 'dtd' | 'xslt' | 'schematron' | 'core' | 'resolver';
 }
 
 export const DTD_DIAGNOSTIC_KEYS = {

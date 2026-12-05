@@ -1,6 +1,6 @@
 # ADR-0019: Spike S2 — Default XSLT 1.0 Engine
 
-- **Status:** Accepted (2026-12-05, maintainer): adopt `@pretextbook/libxslt-wasm` (about 520 KB gzip, lazy Worker), JSPI browser floor accepted (Chrome/Edge 137+, Firefox 153+, Safari 27+ per caniuse, unverified here), no CSP change. The dependency is **not yet added**; it arrives with the M4 XSLT work.
+- **Status:** Accepted (2026-12-05, maintainer): adopt `@pretextbook/libxslt-wasm` (about 520 KB gzip, lazy Worker), JSPI browser floor accepted (Chrome/Edge 137+, Firefox 153+, Safari 27+ per caniuse, unverified here), no CSP change. Implemented in `DEV-0066`: the dependency is pinned exactly in `packages/workers`, the engine runs in a lazy per-run Worker, and `scripts/notice-supplements/@pretextbook__libxslt-wasm/` carries the verbatim libxml2 and libxslt license texts that the npm tarball omits (appended to `THIRD_PARTY_NOTICES.md`).
 - **Date:** 2026-12-05
 - **Related:** `docs/IMPLEMENTATION_PLAN.md` §5.5 / §8 (Spike S2) / §10 Open decision #9, `ADR-0002`, `ADR-0009`, `ADR-0018`, `AGENTS.md` §4.1.3, §4.2, §8, §11
 
@@ -112,3 +112,11 @@ The two WASM candidates exceed the 100 KB gzip threshold of `AGENTS.md` §11 (as
 - **`xslt-polyfill` / `polyxslt` / `xslt-bridge`:** DOM-bound main-thread polyfills, not Worker-friendly, internals or feature coverage unsuitable.
 - **Compiling libxslt ourselves:** would give structured error callbacks and smaller output, but adds a native toolchain and maintenance burden; revisit only if the fork stalls.
 - **SaxonJS for XSLT 1.0 too:** violates the default-build rule of `ADR-0002`.
+
+## Implementation notes (DEV-0066)
+
+- `packages/workers/src/xslt{Protocol,Engine,Worker,Client,Diagnostics}.ts` mirror the XSD/DTD workers. The engine installs the bundle-only `fetch` and the console capture **before** the dynamic import, answers `unsupported` without importing the module when `WebAssembly.Suspending` is missing, and deletes every WASM object in `finally`.
+- Observed libxslt stderr shapes (Chromium 158, package 0.1.1): `FILE:LINE: parser error : MSG` plus two context lines; `compilation error: file F line N element E` plus detail lines; `XPath error : MSG` before `runtime error: file F line N element E`; `xsl:message` text as bare lines. `parseXsltStderr` covers exactly these (fixtures in `xsltDiagnostics.test.ts`); any error line makes the run a failure because libxslt otherwise continues after compile errors.
+- Parameters are passed as XPath string literals (`xpathStringLiteral`), because the package evaluates parameter values as XPath expressions.
+- `ReferenceExtractor` gained `xsl-document` (string-literal first argument of `document()` in `select`, `test`, `match`, `use`, `value`, `group-by` of XSLT elements); `toEngineFileMap` already aliases the literal resolved against the including document.
+- The engine cannot run in Node 22 (no JSPI), so unit tests use a fake library and the real engine is covered by Playwright (`tests/e2e/xslt.spec.ts`, Chromium; the transform flows skip where JSPI is missing and assert the unsupported notice instead).

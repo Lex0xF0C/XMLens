@@ -18,9 +18,11 @@ import { bindDtdDialog } from './app/bindDtdDialog';
 import { bindSchematronDialog } from './app/bindSchematronDialog';
 import { createSchematronValidation } from './app/schematronValidation';
 import { bindXsdDialog } from './app/bindXsdDialog';
+import { bindXsltDialog } from './app/bindXsltDialog';
 import { createDtdValidation } from './app/dtdValidation';
 import { createSaveProject } from './app/saveProject';
 import { createXsdValidation } from './app/xsdValidation';
+import { createXsltTransform } from './app/xsltTransform';
 
 function mountApp(): void {
   const root = document.getElementById('app');
@@ -40,6 +42,7 @@ function mountApp(): void {
     createXsdValidation(ctx),
     createDtdValidation(ctx),
     createSchematronValidation(ctx),
+    createXsltTransform(ctx),
     createExplorer(ctx),
     createSaveProject(ctx),
     createXPathPanel(ctx),
@@ -56,6 +59,7 @@ function mountApp(): void {
   bindXsdDialog(ctx);
   bindDtdDialog(ctx);
   bindSchematronDialog(ctx);
+  bindXsltDialog(ctx);
 
   ctx.actions.applyLocale();
 }

@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import {
   createGenericReferenceExtractor,
+  extractDocumentLiterals,
   REFERENCE_DIAGNOSTIC_KEYS,
   XSD_NAMESPACE,
 } from './referenceExtractor';
@@ -150,5 +151,30 @@ describe('createGenericReferenceExtractor', () => {
   it('handles CRLF line endings in positions', () => {
     const r = run(`<s xmlns="${XSD_NAMESPACE}">\r\n<include schemaLocation="a.xsd"/></s>`);
     expect(r.references[0]?.range).toMatchObject({ line: 2, column: 1 });
+  });
+});
+
+describe('document() literal extraction (ADR-0019)', () => {
+  it('extracts string-literal first arguments from XSLT expressions only', () => {
+    const r = run(`<xsl:stylesheet version="1.0" xmlns:xsl="http://www.w3.org/1999/XSL/Transform">
+  <xsl:variable name="d" select="document('data/a.xml')"/>
+  <xsl:template match="x">
+    <xsl:for-each select='document("b.xml", .)//item[document("c.xml")/k]'/>
+    <xsl:value-of select="document(@href)"/>
+    <xsl:value-of select="document('')/xsl:stylesheet"/>
+    <out select="document('literal-result.xml')"/>
+  </xsl:template>
+</xsl:stylesheet>`);
+    expect(r.references.map((x) => [x.kind, x.nature, x.ref])).toEqual([
+      ['xsl-document', 'xml', 'data/a.xml'],
+      ['xsl-document', 'xml', 'b.xml'],
+      ['xsl-document', 'xml', 'c.xml'],
+    ]);
+  });
+
+  it('does not match look-alike function names or computed arguments', () => {
+    expect(extractDocumentLiterals("my:document('x.xml') + xdocument('y.xml')")).toEqual([]);
+    expect(extractDocumentLiterals("document(concat('a', '.xml'))")).toEqual([]);
+    expect(extractDocumentLiterals('document ( "日本語.xml" )')).toEqual(['日本語.xml']);
   });
 });
