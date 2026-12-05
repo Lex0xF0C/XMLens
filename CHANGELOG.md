@@ -7,6 +7,23 @@ This changelog separates **development changelog versions** (`DEV-NNNN`, monoton
 
 (none)
 
+## [DEV-0055] - 2026-12-05
+
+- **Sync:** direct
+- **Tool:** AI Studio
+- **Refs:** locales/ja.json, docs/i18n-guide.md, package-lock.json, CHANGELOG.md
+
+### Changed
+
+- **Japanese UI terminology (`locales/ja.json`, `docs/i18n-guide.md`):**
+  - Replaced `整形` with `フォーマット` across the 8 pretty-print Format keys in `locales/ja.json` (`toolbar.format`, `preview.formatInvalid`, `preview.formatOutputTooLarge`, `preview.formatError`, `statusBar.formatFailed`, `diagnostics.xml.formatInternalError`, `diagnostics.xml.formatOutputTooLarge`, `diagnostics.xml.formatOutputTooLargeBytes`) per the 2026-12-05 glossary decision (`docs/i18n-guide.md`, `docs/IMPLEMENTATION_PLAN.md` §10 item 7).
+  - Left all `整形式` (`well-formed` / `well-formedness`) wording completely unchanged. Checked `README.ja.md` and `docs/` (`docs/ja/` is not present; historical references in `docs/IMPLEMENTATION_PLAN.md` §10 item 7 were left untouched).
+  - Updated the `Format` row and notes in `docs/i18n-guide.md` to reflect that the `locales/ja.json` replacement is complete.
+
+### Fixed
+
+- **Pre-implementation lockfile sync (`package-lock.json`):** Refreshed `package-lock.json` via `npm install --package-lock-only` so `fake-indexeddb@6.2.9` (`DEV-0046`), `libxml2-wasm@0.7.2` (`DEV-0049`), and `@xmlens/project` workspace links in `packages/app` and `packages/workers` (already present in `package.json`, `packages/*/package.json`, `node_modules/`, and `THIRD_PARTY_NOTICES.md`) match the committed runtime notices and restore passing `npm run notices:check` in `npm run check`.
+
 ## [DEV-0054] - 2026-12-05
 
 - **Sync:** direct
