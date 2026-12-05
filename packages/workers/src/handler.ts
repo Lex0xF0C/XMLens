@@ -2,6 +2,7 @@ import {
   buildOutline,
   checkWellFormedness,
   computeXmlStats,
+  evaluateXPath,
   formatXml,
   getXPathAtOffset,
   type FormatXmlOptions,
@@ -9,6 +10,7 @@ import {
   type OutlineOptions,
   type WellFormednessOptions,
   type XmlStatsOptions,
+  type XPathEvalOptions,
 } from '@xmlens/core';
 import { isRecord, WORKER_PROTOCOL_VERSION, type WorkerResponse } from './protocol';
 
@@ -188,6 +190,52 @@ function parseOutlineOptionsStrict(raw: unknown): ParsedOutlineOptions {
   const options: OutlineOptions = {
     ...(maxNodes !== undefined ? { maxNodes } : {}),
     ...(assumedEncoding !== undefined ? { assumedEncoding } : {}),
+  };
+  return { ok: true, options };
+}
+
+type ParsedXPathOptions =
+  | { readonly ok: true; readonly options?: XPathEvalOptions }
+  | { readonly ok: false; readonly message: string };
+
+function parseXPathEvalOptionsStrict(raw: unknown): ParsedXPathOptions {
+  if (raw === undefined) {
+    return { ok: true };
+  }
+  if (!isRecord(raw)) {
+    return { ok: false, message: 'Payload "options" must be an object when provided.' };
+  }
+  let namespaces: Record<string, string> | undefined;
+  if (raw.namespaces !== undefined) {
+    if (!isRecord(raw.namespaces)) {
+      return { ok: false, message: 'Option "namespaces" must be an object.' };
+    }
+    namespaces = {};
+    for (const [prefix, uri] of Object.entries(raw.namespaces)) {
+      if (typeof uri !== 'string') {
+        return { ok: false, message: 'Option "namespaces" values must be strings.' };
+      }
+      namespaces[prefix] = uri;
+    }
+  }
+  const numbers: { maxResults?: number; maxNodes?: number; maxOps?: number; timeoutMs?: number } =
+    {};
+  for (const key of ['maxResults', 'maxNodes', 'maxOps', 'timeoutMs'] as const) {
+    const v = raw[key];
+    if (v !== undefined) {
+      if (typeof v !== 'number' || !Number.isFinite(v) || v < 1) {
+        return { ok: false, message: `Option "${key}" must be a finite number >= 1.` };
+      }
+      numbers[key] = Math.floor(v);
+    }
+  }
+  if (raw.assumedEncoding !== undefined && typeof raw.assumedEncoding !== 'string') {
+    return { ok: false, message: 'Option "assumedEncoding" must be a string.' };
+  }
+  const options: XPathEvalOptions = {
+    ...numbers,
+    ...(namespaces !== undefined ? { namespaces } : {}),
+    ...(typeof raw.assumedEncoding === 'string' ? { assumedEncoding: raw.assumedEncoding } : {}),
   };
   return { ok: true, options };
 }
@@ -380,6 +428,46 @@ export function handleWorkerRequest(rawRequest: unknown): WorkerResponse {
         id: rawRequest.id,
         ok: true,
         type: 'buildOutline',
+        result,
+      };
+    } catch (err: unknown) {
+      return {
+        protocolVersion: WORKER_PROTOCOL_VERSION,
+        id: rawRequest.id,
+        ok: false,
+        error: {
+          code: 'INTERNAL_ERROR',
+          message: err instanceof Error ? err.message : String(err),
+        },
+      };
+    }
+  }
+
+  if (rawRequest.type === 'evaluateXPath') {
+    if (
+      typeof rawRequest.payload.xml !== 'string' ||
+      typeof rawRequest.payload.expression !== 'string'
+    ) {
+      return invalidRequestResponse(
+        rawRequest.id,
+        'Payload "xml" and "expression" must be strings.',
+      );
+    }
+    const parsedOptions = parseXPathEvalOptionsStrict(rawRequest.payload.options);
+    if (!parsedOptions.ok) {
+      return invalidRequestResponse(rawRequest.id, parsedOptions.message);
+    }
+    try {
+      const result = evaluateXPath(
+        rawRequest.payload.xml,
+        rawRequest.payload.expression,
+        parsedOptions.options,
+      );
+      return {
+        protocolVersion: WORKER_PROTOCOL_VERSION,
+        id: rawRequest.id,
+        ok: true,
+        type: 'evaluateXPath',
         result,
       };
     } catch (err: unknown) {

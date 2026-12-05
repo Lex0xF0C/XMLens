@@ -7,6 +7,8 @@ import type {
   XmlStatsOptions,
   XmlStatsResult,
   XPathAtOffsetResult,
+  XPathEvalOptions,
+  XPathEvalResult,
 } from '@xmlens/core';
 import {
   isWorkerResponse,
@@ -14,6 +16,7 @@ import {
   type BuildOutlineRequest,
   type CheckWellFormednessRequest,
   type ComputeXmlStatsRequest,
+  type EvaluateXPathRequest,
   type FormatXmlRequest,
   type FormatXmlWorkerOptions,
   type GetXPathAtOffsetRequest,
@@ -70,6 +73,12 @@ export type WorkerOutlineCallResult =
   | { readonly status: 'timeout' }
   | { readonly status: 'error'; readonly message: string };
 
+export type WorkerXPathEvalCallResult =
+  | { readonly status: 'ok'; readonly result: XPathEvalResult }
+  | { readonly status: 'cancelled' }
+  | { readonly status: 'timeout' }
+  | { readonly status: 'error'; readonly message: string };
+
 export interface WorkerFormatCallOptions {
   readonly timeoutMs?: number;
 }
@@ -115,6 +124,17 @@ export interface XPathWorkerClient {
   dispose(): void;
 }
 
+export interface XPathQueryWorkerClient {
+  evaluate(
+    xml: string,
+    expression: string,
+    options?: XPathEvalOptions,
+    callOptions?: WorkerXPathCallOptions,
+  ): Promise<WorkerXPathEvalCallResult>;
+  cancel(): void;
+  dispose(): void;
+}
+
 export interface AnalysisWorkerClient {
   computeStats(
     xml: string,
@@ -140,6 +160,7 @@ interface WorkerResultByType {
   readonly getXPathAtOffset: XPathAtOffsetResult;
   readonly computeXmlStats: XmlStatsResult;
   readonly buildOutline: XmlOutlineResult;
+  readonly evaluateXPath: XPathEvalResult;
 }
 
 type RpcOutcome<TResult> =
@@ -489,6 +510,53 @@ export function createAnalysisWorkerClient(
       runner.cancel();
     },
 
+    dispose(): void {
+      runner.dispose();
+    },
+  };
+}
+
+/** Default client-side budget for user-run XPath queries (the worker is terminated on expiry). */
+export const DEFAULT_XPATH_QUERY_TIMEOUT_MS = 10_000;
+
+/**
+ * Creates a dedicated single-flight client for user-run XPath 1.0 queries. Cancelling or timing
+ * out terminates the worker, so a runaway expression can never block the UI.
+ */
+export function createXPathQueryWorkerClient(
+  spawnWorker: () => WorkerLike,
+  clientOptions?: XPathWorkerClientOptions,
+): XPathQueryWorkerClient {
+  const runner = createSingleFlightRpcRunner(
+    spawnWorker,
+    clientOptions?.timeoutMs ?? DEFAULT_XPATH_QUERY_TIMEOUT_MS,
+  );
+  return {
+    evaluate(
+      xml: string,
+      expression: string,
+      options?: XPathEvalOptions,
+      callOptions?: WorkerXPathCallOptions,
+    ): Promise<WorkerXPathEvalCallResult> {
+      const payload: {
+        readonly xml: string;
+        readonly expression: string;
+        readonly options?: XPathEvalOptions;
+      } = options !== undefined ? { xml, expression, options } : { xml, expression };
+      return runner.send(
+        'evaluateXPath',
+        (id): EvaluateXPathRequest => ({
+          protocolVersion: WORKER_PROTOCOL_VERSION,
+          id,
+          type: 'evaluateXPath',
+          payload,
+        }),
+        callOptions?.timeoutMs,
+      );
+    },
+    cancel(): void {
+      runner.cancel();
+    },
     dispose(): void {
       runner.dispose();
     },

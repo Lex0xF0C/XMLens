@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import {
   createAnalysisWorkerClient,
   createWellFormednessWorkerClient,
+  createXPathQueryWorkerClient,
   createXPathWorkerClient,
   DEFAULT_ANALYSIS_TIMEOUT_MS,
   DEFAULT_FORMAT_TIMEOUT_MS,
@@ -316,6 +317,69 @@ describe('worker protocol and handler', () => {
         expect(res.error.code).toBe('INVALID_REQUEST');
       }
     }
+  });
+
+  it('handles evaluateXPath requests and strictly validates payloads', () => {
+    const res = handleWorkerRequest({
+      protocolVersion: WORKER_PROTOCOL_VERSION,
+      id: 40,
+      type: 'evaluateXPath',
+      payload: {
+        xml: '<a xmlns:p="urn:p"><p:b/><p:b/></a>',
+        expression: 'count(//q:b)',
+        options: { namespaces: { q: 'urn:p' } },
+      },
+    });
+    expect(isWorkerResponse(res)).toBe(true);
+    expect(res).toMatchObject({
+      ok: true,
+      type: 'evaluateXPath',
+      result: { ok: true, kind: 'number', value: 2 },
+    });
+
+    const failing = handleWorkerRequest({
+      protocolVersion: WORKER_PROTOCOL_VERSION,
+      id: 41,
+      type: 'evaluateXPath',
+      payload: { xml: '<a/>', expression: '//[' },
+    });
+    expect(failing).toMatchObject({ ok: true, result: { ok: false, code: 'XPATH_SYNTAX' } });
+
+    const badPayloads: readonly unknown[] = [
+      { type: 'evaluateXPath', payload: { xml: 1, expression: '/a' } },
+      { type: 'evaluateXPath', payload: { xml: '<a/>', expression: 2 } },
+      { type: 'evaluateXPath', payload: { xml: '<a/>', expression: '/a', options: 'x' } },
+      {
+        type: 'evaluateXPath',
+        payload: { xml: '<a/>', expression: '/a', options: { namespaces: { p: 1 } } },
+      },
+      {
+        type: 'evaluateXPath',
+        payload: { xml: '<a/>', expression: '/a', options: { maxOps: 0 } },
+      },
+    ];
+    for (const bad of badPayloads) {
+      const r = handleWorkerRequest({
+        protocolVersion: WORKER_PROTOCOL_VERSION,
+        id: 42,
+        ...(bad as Record<string, unknown>),
+      });
+      expect(r).toMatchObject({ ok: false, error: { code: 'INVALID_REQUEST' } });
+    }
+  });
+
+  it('terminates the XPath query worker when a query is cancelled', async () => {
+    const workers: FakeWorker[] = [];
+    const client = createXPathQueryWorkerClient(() => {
+      const w = new FakeWorker();
+      workers.push(w);
+      return w;
+    });
+    const pending = client.evaluate('<a/>', '/a');
+    client.cancel();
+    await expect(pending).resolves.toEqual({ status: 'cancelled' });
+    expect(requireWorker(workers, 0).terminated).toBe(true);
+    client.dispose();
   });
 
   it('handles getXPathAtOffset requests and strictly validates payloads', () => {

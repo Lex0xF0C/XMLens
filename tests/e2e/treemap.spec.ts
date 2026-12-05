@@ -35,6 +35,8 @@ for (const locale of LOCALES) {
       // Switch to Treemap via keyboard (End -> #side-tab-treemap) while empty
       await diagTab.focus();
       await page.keyboard.press('End');
+      await expect(page.locator('#side-tab-xpath')).toBeFocused();
+      await page.keyboard.press('ArrowLeft');
       await expect(treemapTab).toBeFocused();
       await expect(treemapTab).toHaveAttribute('aria-selected', 'true');
       await expect(treemapPanel).toBeVisible();

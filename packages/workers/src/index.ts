@@ -1,7 +1,9 @@
 export {
   createAnalysisWorkerClient,
   createWellFormednessWorkerClient,
+  createXPathQueryWorkerClient,
   createXPathWorkerClient,
+  DEFAULT_XPATH_QUERY_TIMEOUT_MS,
   DEFAULT_ANALYSIS_TIMEOUT_MS,
   DEFAULT_FORMAT_TIMEOUT_MS,
   type AnalysisWorkerClient,
@@ -19,6 +21,8 @@ export {
   type WorkerStatsCallResult,
   type WorkerXPathCallOptions,
   type WorkerXPathCallResult,
+  type WorkerXPathEvalCallResult,
+  type XPathQueryWorkerClient,
   type XPathWorkerClient,
   type XPathWorkerClientOptions,
 } from './client';
@@ -35,6 +39,8 @@ export {
   type FormatXmlRequest,
   type FormatXmlSuccessResponse,
   type FormatXmlWorkerOptions,
+  type EvaluateXPathRequest,
+  type EvaluateXPathSuccessResponse,
   type GetXPathAtOffsetRequest,
   type GetXPathAtOffsetSuccessResponse,
   type WorkerErrorCode,

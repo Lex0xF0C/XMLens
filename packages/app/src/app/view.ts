@@ -456,6 +456,7 @@ export function createView(
     statsStore.setLocale(state.locale);
     treemapStore.setLocale(state.locale);
     actions.applyExplorerLocale();
+    actions.applyXPathLocale();
 
     statusBar.setAttribute('aria-label', t('statusBar.label'));
     statusLangField.textContent = t('statusBar.language');

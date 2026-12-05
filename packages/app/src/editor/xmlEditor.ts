@@ -42,6 +42,8 @@ export interface XmlEditor {
   insertSnippetUndoable(snippet: XmlSnippetDefinition): void;
   headOffset(): number;
   setSelection(offset: number, options?: XmlEditorSelectionOptions): void;
+  /** Selects `[from, to)`; the caret head sits at `from` so the start of the range is scrolled into view. */
+  setSelectionRange(from: number, to: number, options?: XmlEditorSelectionOptions): void;
   focus(): void;
   isComposing(): boolean;
   setAriaLabel(label: string): void;
@@ -287,6 +289,23 @@ export function mountXmlEditor(options: MountXmlEditorOptions): XmlEditor {
       }
       view.dispatch({
         selection: { anchor: clamped },
+        scrollIntoView: selectionOptions?.scrollIntoView ?? true,
+      });
+    },
+
+    setSelectionRange(
+      from: number,
+      to: number,
+      selectionOptions?: XmlEditorSelectionOptions,
+    ): void {
+      const docLength = view.state.doc.length;
+      const head = clampEditorOffset(from, docLength);
+      const anchor = clampEditorOffset(to, docLength);
+      if (selectionOptions?.focus) {
+        view.focus();
+      }
+      view.dispatch({
+        selection: { anchor, head },
         scrollIntoView: selectionOptions?.scrollIntoView ?? true,
       });
     },

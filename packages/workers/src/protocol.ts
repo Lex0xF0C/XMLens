@@ -8,6 +8,8 @@ import type {
   XmlStatsOptions,
   XmlStatsResult,
   XPathAtOffsetResult,
+  XPathEvalOptions,
+  XPathEvalResult,
 } from '@xmlens/core';
 
 export const WORKER_PROTOCOL_VERSION = 1 as const;
@@ -68,12 +70,24 @@ export interface BuildOutlineRequest {
   };
 }
 
+export interface EvaluateXPathRequest {
+  readonly protocolVersion: typeof WORKER_PROTOCOL_VERSION;
+  readonly id: number;
+  readonly type: 'evaluateXPath';
+  readonly payload: {
+    readonly xml: string;
+    readonly expression: string;
+    readonly options?: XPathEvalOptions;
+  };
+}
+
 export type WorkerRequest =
   | CheckWellFormednessRequest
   | FormatXmlRequest
   | GetXPathAtOffsetRequest
   | ComputeXmlStatsRequest
-  | BuildOutlineRequest;
+  | BuildOutlineRequest
+  | EvaluateXPathRequest;
 
 export type WorkerErrorCode = 'INVALID_REQUEST' | 'UNSUPPORTED_PROTOCOL' | 'INTERNAL_ERROR';
 
@@ -117,12 +131,21 @@ export interface BuildOutlineSuccessResponse {
   readonly result: XmlOutlineResult;
 }
 
+export interface EvaluateXPathSuccessResponse {
+  readonly protocolVersion: typeof WORKER_PROTOCOL_VERSION;
+  readonly id: number;
+  readonly ok: true;
+  readonly type: 'evaluateXPath';
+  readonly result: XPathEvalResult;
+}
+
 export type WorkerSuccessResponse =
   | CheckWellFormednessSuccessResponse
   | FormatXmlSuccessResponse
   | GetXPathAtOffsetSuccessResponse
   | ComputeXmlStatsSuccessResponse
-  | BuildOutlineSuccessResponse;
+  | BuildOutlineSuccessResponse
+  | EvaluateXPathSuccessResponse;
 
 export interface WorkerErrorResponse {
   readonly protocolVersion: typeof WORKER_PROTOCOL_VERSION;
@@ -154,6 +177,9 @@ export function isWorkerResponse(value: unknown): value is WorkerResponse {
   if (value.ok === true) {
     if (value.type === 'checkWellFormedness') {
       return isRecord(value.result);
+    }
+    if (value.type === 'evaluateXPath') {
+      return isRecord(value.result) && typeof value.result.ok === 'boolean';
     }
     if (value.type === 'formatXml' || value.type === 'getXPathAtOffset') {
       return isRecord(value.result) && typeof value.result.ok === 'boolean';

@@ -114,3 +114,11 @@ export {
   type XmlOutlineData,
   type XmlOutlineResult,
 } from './outline';
+
+export {
+  evaluateXPath,
+  type XPathEvalOptions,
+  type XPathEvalResult,
+  type XPathResultNode,
+  type XPathRootNamespace,
+} from './xpath/evaluateXPath';

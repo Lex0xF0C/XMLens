@@ -4,6 +4,7 @@ import { SAVE_ENCODING_OPTIONS } from '../saveXml';
 import { BASIC_XML_SNIPPETS, type BasicSnippetId } from '../snippets';
 import { createEl } from './dom';
 import { buildSaveProjectDom } from './saveProjectDom';
+import { buildXPathDom } from './xpathPanelDom';
 import { buildXsdDom } from './xsdDialogDom';
 import type { EncodingOverride } from '../decodeXml';
 import type { ThemeMode } from './prefs';
@@ -322,7 +323,14 @@ export function buildWorkbenchDom(init: WorkbenchInitialValues) {
       'aria-controls': 'treemap-tabpanel',
     },
   });
-  sideTabList.append(diagSideTabBtn, outlineSideTabBtn, statsSideTabBtn, treemapSideTabBtn);
+  const xpath = buildXPathDom();
+  sideTabList.append(
+    diagSideTabBtn,
+    outlineSideTabBtn,
+    statsSideTabBtn,
+    treemapSideTabBtn,
+    xpath.tabBtn,
+  );
   sideTabBar.appendChild(sideTabList);
   diagnosticsPane.appendChild(sideTabBar);
 
@@ -371,7 +379,7 @@ export function buildWorkbenchDom(init: WorkbenchInitialValues) {
   });
   treemapBody.hidden = true;
 
-  diagnosticsPane.append(diagnosticsBody, outlineBody, statsBody, treemapBody);
+  diagnosticsPane.append(diagnosticsBody, outlineBody, statsBody, treemapBody, xpath.body);
 
   const explorerPane = createEl('section', {
     className: 'pane explorer-pane',
@@ -728,6 +736,7 @@ export function buildWorkbenchDom(init: WorkbenchInitialValues) {
     closeTabDiscardBtn,
     xsd,
     saveProject,
+    xpath,
   };
 }
 

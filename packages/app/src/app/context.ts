@@ -124,6 +124,8 @@ export interface AppActions {
   applySaveProjectLocale(): void;
   prepareSaveProjectField(): void;
   saveToProject(bytes: Uint8Array, rawPath: string): Promise<boolean>;
+  // bindXPath.ts
+  applyXPathLocale(): void;
   // checkPipeline.ts
   runWorkerCheckForTab(
     tabId: string,

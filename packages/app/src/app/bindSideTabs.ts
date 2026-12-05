@@ -19,15 +19,23 @@ export function bindSideTabs(ctx: AppContext): void {
     outlineBody,
     statsBody,
     treemapBody,
+    xpath,
   } = ctx.dom;
   const { outlineStore, statsStore, treemapStore } = ctx.stores;
 
-  const sideTabsOrder: readonly SideInspectorTab[] = ['diagnostics', 'outline', 'stats', 'treemap'];
+  const sideTabsOrder: readonly SideInspectorTab[] = [
+    'diagnostics',
+    'outline',
+    'stats',
+    'treemap',
+    'xpath',
+  ];
   const sideTabButtons: Readonly<Record<SideInspectorTab, HTMLButtonElement>> = {
     diagnostics: diagSideTabBtn,
     outline: outlineSideTabBtn,
     stats: statsSideTabBtn,
     treemap: treemapSideTabBtn,
+    xpath: xpath.tabBtn,
   };
 
   const switchSideTab = (nextTab: SideInspectorTab): void => {
@@ -36,6 +44,7 @@ export function bindSideTabs(ctx: AppContext): void {
     const isOutline = nextTab === 'outline';
     const isStats = nextTab === 'stats';
     const isTreemap = nextTab === 'treemap';
+    const isXPath = nextTab === 'xpath';
 
     diagSideTabBtn.classList.toggle('is-active', isDiag);
     diagSideTabBtn.setAttribute('aria-selected', isDiag ? 'true' : 'false');
@@ -53,10 +62,15 @@ export function bindSideTabs(ctx: AppContext): void {
     treemapSideTabBtn.setAttribute('aria-selected', isTreemap ? 'true' : 'false');
     treemapSideTabBtn.tabIndex = isTreemap ? 0 : -1;
 
+    xpath.tabBtn.classList.toggle('is-active', isXPath);
+    xpath.tabBtn.setAttribute('aria-selected', isXPath ? 'true' : 'false');
+    xpath.tabBtn.tabIndex = isXPath ? 0 : -1;
+
     diagnosticsBody.hidden = !isDiag;
     outlineBody.hidden = !isOutline;
     statsBody.hidden = !isStats;
     treemapBody.hidden = !isTreemap;
+    xpath.body.hidden = !isXPath;
 
     if (isOutline) {
       const activeTab = actions.getCurrentTab();
@@ -135,6 +149,10 @@ export function bindSideTabs(ctx: AppContext): void {
     switchSideTab('treemap');
   });
 
+  xpath.tabBtn.addEventListener('click', () => {
+    switchSideTab('xpath');
+  });
+
   sideTabList.addEventListener('keydown', (event) => {
     if (
       event.key === 'ArrowLeft' ||
@@ -149,7 +167,7 @@ export function bindSideTabs(ctx: AppContext): void {
         event.key === 'Home'
           ? 'diagnostics'
           : event.key === 'End'
-            ? 'treemap'
+            ? 'xpath'
             : event.key === 'ArrowRight'
               ? (sideTabsOrder[(safeIndex + 1) % sideTabsOrder.length] ?? 'diagnostics')
               : (sideTabsOrder[(safeIndex - 1 + sideTabsOrder.length) % sideTabsOrder.length] ??

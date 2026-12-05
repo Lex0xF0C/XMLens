@@ -21,7 +21,7 @@ import {
   type VisibleOutlineRow,
 } from './outlineTreeModel';
 
-export type SideInspectorTab = 'diagnostics' | 'outline' | 'stats' | 'treemap';
+export type SideInspectorTab = 'diagnostics' | 'outline' | 'stats' | 'treemap' | 'xpath';
 
 export interface OutlineStoreOptions {
   readonly initialTabId?: string;

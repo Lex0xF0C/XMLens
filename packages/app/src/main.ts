@@ -2,6 +2,7 @@ import './styles.css';
 import { createCheckPipeline } from './app/checkPipeline';
 import { bindAboutDialog } from './app/bindAboutDialog';
 import { createExplorer } from './app/bindExplorer';
+import { createXPathPanel } from './app/bindXPath';
 import { bindEditor } from './app/bindEditor';
 import { bindFormat } from './app/bindFormat';
 import { bindLifecycle } from './app/bindLifecycle';
@@ -35,6 +36,7 @@ function mountApp(): void {
     createXsdValidation(ctx),
     createExplorer(ctx),
     createSaveProject(ctx),
+    createXPathPanel(ctx),
   );
 
   bindEditor(ctx);
