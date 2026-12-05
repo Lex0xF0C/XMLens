@@ -7,6 +7,25 @@ This changelog separates **development changelog versions** (`DEV-NNNN`, monoton
 
 (none)
 
+## [DEV-0053] - 2026-12-05
+
+- **Sync:** direct
+- **Tool:** Claude Code
+- **Refs:** packages/core/src/xpath/xmlTree.ts, packages/core/src/xpath/xpath1Parser.ts, packages/core/src/xpath/xpath1Eval.ts, packages/core/src/xpath/evaluateXPath.ts, packages/core/src/xpath/evaluateXPath.test.ts, packages/core/src/index.ts, packages/workers/src/protocol.ts, packages/workers/src/handler.ts, packages/workers/src/client.ts, packages/workers/src/index.ts, packages/workers/src/workers.test.ts, packages/app/src/app/bindXPath.ts, packages/app/src/app/xpathPanelDom.ts, packages/app/src/app/bindSideTabs.ts, packages/app/src/app/workbenchDom.ts, packages/app/src/app/context.ts, packages/app/src/app/view.ts, packages/app/src/main.ts, packages/app/src/outline/outlineStore.ts, packages/app/src/editor/xmlEditor.ts, packages/app/src/xpath/namespaceBindings.ts, packages/app/src/xpath/namespaceBindings.test.ts, packages/app/src/styles.css, locales/en.json, locales/ja.json, tests/e2e/xpath.spec.ts, tests/e2e/treemap.spec.ts, docs/feature-matrix.md, CHANGELOG.md
+
+### Added
+
+- **XPath 1.0 engine (`@xmlens/core`, M4, P0):** `evaluateXPath(xml, expression, options)` in `packages/core/src/xpath/`. It is a self-written, DOM-free implementation (no new dependency): `xmlTree.ts` builds a data model over the shared tokenizer with UTF-16 source spans (merged text/CDATA, attributes, comments, processing instructions, namespace nodes), `xpath1Parser.ts` is a full XPath 1.0 lexer/parser (axes, node tests, predicates, unions, operator/name disambiguation, depth limit), and `xpath1Eval.ts` evaluates all 13 axes and the complete core function library with XPath 1.0 comparison and conversion rules. Unprefixed names match no-namespace nodes only; prefixes come from the root element and from caller bindings. Limits: node count, operation count, cooperative time budget, and result count (`total` still reports the full size). Results carry kind, name, preview, source range, and a positional path. DTD-declared entities are not expanded (references stay literal). 29 unit tests.
+- **Worker RPC:** `evaluateXPath` request/response in `@xmlens/workers` (strict payload validation) and `createXPathQueryWorkerClient` (single-flight; cancel and the 10 s timeout terminate the worker). 2 new tests.
+- **XPath panel (`packages/app/src/app/bindXPath.ts`, `xpathPanelDom.ts`):** a fifth side-inspector tab with expression field, Evaluate/Cancel, collapsible namespace bindings (`prefix=uri` lines, parsed by `xpath/namespaceBindings.ts`, 2 tests), localized status and error messages with the raw engine message in a collapsible detail, scalar results, and a keyboard-navigable result list. Choosing a result selects its source range in the editor (new `XmlEditor.setSelectionRange`); results from an edited document or another tab are refused as stale.
+- **i18n:** `sideTabs.xpath` and `xpath.*` keys in `locales/en.json` and `locales/ja.json`.
+- **E2E (`tests/e2e/xpath.spec.ts`):** evaluate, namespace binding, navigation, errors, not-well-formed, and stale-result flows in `en` and `ja` with axe checks. Chromium only was run locally; Firefox and WebKit run in CI.
+
+### Changed
+
+- **`SideInspectorTab`, `bindSideTabs.ts`, `workbenchDom.ts`, `context.ts`, `view.ts`, `main.ts`:** `xpath` added as the last inspector tab (so `End` now focuses it); `applyXPathLocale` action and `createXPathPanel(ctx)` registration. `tests/e2e/treemap.spec.ts` follows the new tab order (`End` reaches XPath, `ArrowLeft` reaches Treemap).
+- **`docs/feature-matrix.md`:** XPath 1.0 row set to Partial with limitations (no tree/outline highlighting, variables, `id()`, or XPath 3.1 yet).
+
 ## [DEV-0052] - 2026-12-05
 
 - **Sync:** direct
