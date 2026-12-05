@@ -2,7 +2,9 @@ import { expect, test, type Page } from '@playwright/test';
 import {
   assertCleanPage,
   attachDiagnosticsCollectors,
+  detectPlatformShortcuts,
   expectNoAxeViolations,
+  readEditorCaretOffset,
   t,
   type LocaleCode,
 } from './helpers';
@@ -71,6 +73,57 @@ for (const locale of LOCALES) {
       if (browserName !== 'firefox') {
         await expectNoAxeViolations(page, `${locale}:large-tier`);
       }
+      await assertCleanPage(collectors);
+    });
+
+    test('keeps the outline tree and editor caret in sync on a 5 MiB document (M2 acceptance)', async ({
+      page,
+    }) => {
+      test.setTimeout(120_000);
+      const collectors = await attachDiagnosticsCollectors(page);
+      await page.goto(`./?lang=${locale}`);
+      const shortcuts = await detectPlatformShortcuts(page);
+
+      await openPayload(page, buildCatalogPayload('five-mib.xml', 5.5 * MIB));
+      await expect(page.locator('footer.status-bar')).toContainText(
+        t(locale, 'statusBar.wellFormed'),
+        { timeout: 90_000 },
+      );
+
+      await page.locator('#side-tab-outline').click();
+      const tree = page
+        .locator('#outline-tabpanel')
+        .getByRole('tree', { name: t(locale, 'outline.treeLabel') });
+      await expect(tree).toBeVisible({ timeout: 90_000 });
+
+      // Tree -> editor: Enter on the first child of <catalog> moves the caret to its start offset.
+      const firstChild = tree.locator('[data-node-id="1"]');
+      await expect(firstChild).toBeVisible();
+      await tree.locator('[data-node-id="0"]').focus();
+      await page.keyboard.press('Home');
+      await page.keyboard.press('ArrowDown');
+      await expect(firstChild).toBeFocused();
+      const firstOffset = Number(await firstChild.getAttribute('data-start-offset'));
+      await page.keyboard.press('Enter');
+      await expect.poll(() => readEditorCaretOffset(page)).toBe(firstOffset);
+      await expect(firstChild).toHaveAttribute('aria-selected', 'true');
+
+      // Editor -> tree: moving the caret to the last item selects (and scrolls to) that node.
+      await page.locator('#cm-host .cm-content').click();
+      await page.keyboard.press(`${shortcuts.mod}+End`);
+      // Move from the trailing newline onto the last <item> line (past </catalog>).
+      await page.keyboard.press('ArrowUp');
+      await page.keyboard.press('ArrowUp');
+      // Column 0 is indentation owned by <catalog>; step into the <item> start tag.
+      for (let i = 0; i < 4; i += 1) {
+        await page.keyboard.press('ArrowRight');
+      }
+      const selected = tree.locator('[role="treeitem"][aria-selected="true"]');
+      await expect
+        .poll(async () => Number(await selected.first().getAttribute('data-start-offset')), {
+          timeout: 30_000,
+        })
+        .toBeGreaterThan(firstOffset + 4 * MIB);
       await assertCleanPage(collectors);
     });
 

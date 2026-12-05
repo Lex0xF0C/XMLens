@@ -462,7 +462,9 @@ export function handleWorkerRequest(rawRequest: unknown): WorkerResponse {
         decodeBytesInChunks(bytes, decoder, (err) => {
           decodeError = err;
         }),
-        parsedOptions.options,
+        // Streaming memory does not grow with element count, so the 500,000-element cap of the
+        // whole-string path is lifted here unless the caller sets one (`ADR-0017` follow-up).
+        { maxElements: Number.MAX_SAFE_INTEGER, ...parsedOptions.options },
       );
       if (decodeError !== undefined) {
         throw decodeError;

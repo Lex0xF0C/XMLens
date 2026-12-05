@@ -1043,3 +1043,24 @@ describe('computeXmlStatsFromBytes', () => {
     }
   });
 });
+
+describe('computeXmlStatsFromBytes element cap', () => {
+  it('counts past 500,000 elements unless the caller sets maxElements', () => {
+    const bytes = new TextEncoder().encode(`<r>${'<a/>'.repeat(500_050)}</r>`);
+    const req = (id: number, options?: { maxElements: number }) =>
+      handleWorkerRequest({
+        protocolVersion: WORKER_PROTOCOL_VERSION,
+        id,
+        type: 'computeXmlStatsFromBytes',
+        payload: { bytes, encoding: 'UTF-8', ...(options ? { options } : {}) },
+      });
+    const full = req(1);
+    expect(full.ok && full.result).toMatchObject({
+      status: 'ok',
+      elementCount: 500_051,
+      truncated: false,
+    });
+    const capped = req(2, { maxElements: 1000 });
+    expect(capped.ok && capped.result).toMatchObject({ truncated: true, elementCount: 1000 });
+  });
+});

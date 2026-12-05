@@ -7,6 +7,18 @@ This changelog separates **development changelog versions** (`DEV-NNNN`, monoton
 
 (none)
 
+## [DEV-0073] - 2026-12-05
+
+- **Sync:** direct
+- **Tool:** Claude Code
+- **Refs:** packages/workers/src/handler.ts, packages/workers/src/workers.test.ts, tests/e2e/large-files.spec.ts, docs/adr/0017-large-document-tiers.md
+
+### Changed
+
+- **Streaming statistics (`computeXmlStatsFromBytes`):** the `500,000`-element cap no longer applies by default (callers can still pass `maxElements`), so Huge files report complete statistics; whole-string statistics, outline, and treemap keep the cap. Test added in `workers.test.ts`.
+- **E2E (`tests/e2e/large-files.spec.ts`):** M2 acceptance check for outline tree <-> editor caret sync on a ~5.5 MiB document (`en`/`ja`).
+- **Documentation (`docs/adr/0017-large-document-tiers.md`):** recorded the maintainer's approval of lifting the cap for streaming only and of keeping Huge files without a text preview.
+
 ## [DEV-0072] - 2026-12-05
 
 - **Sync:** direct
