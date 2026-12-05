@@ -80,6 +80,8 @@ This changelog separates **development changelog versions** (`DEV-NNNN`, monoton
 
 - **Offline support (M7, `ADR-0021`):** build-time generated `sw.js` (`createOfflineServiceWorkerPlugin` / `buildServiceWorkerSource` in `vite.config.ts`) precaches all build outputs with a content-hash cache name, serves same-origin GETs cache-first with an app-shell fallback for navigations, removes old caches on activate, and never lists or caches `plugins/`. `registerOfflineSupport()` registers it in production builds (skipped for automated browsers unless `?sw=1`); `manifest.webmanifest` and `icon.svg` make the app installable. CSP unchanged. Tests: `tests/offlineServiceWorker.test.mjs`, Chromium offline reload in `tests/e2e/offline.spec.ts`.
 
+- **M7 documentation and review:** `CONTRIBUTING.ja.md` (Japanese contributor guide), refreshed `README.md`/`README.ja.md` status and feature summary, `SECURITY.md` notes on the offline service worker and diagram rendering, `docs/security-review-v1.md` (checklist of the repository-level review), and `robots.txt`. Lighthouse (local, simulated throttling) on the production build: accessibility 100, best-practices 100, performance 94, SEO 91 before adding `robots.txt`.
+
 ### Changed
 
 - **Localization:** added `toolbar.diagram` and `diagram.*` (Japanese wording flagged `needs-ja-review`).

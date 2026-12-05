@@ -1,6 +1,6 @@
 # Contributing to XMLens
 
-> **Draft (English only) — `needs-ja-review`:** Japanese translation (`CONTRIBUTING.ja.md` or bilingual section) is pending.
+> Japanese translation: [`CONTRIBUTING.ja.md`](./CONTRIBUTING.ja.md) (`needs-ja-review`).
 
 Thank you for contributing to XMLens! Please read [`AGENTS.md`](./AGENTS.md) and [`docs/IMPLEMENTATION_PLAN.md`](./docs/IMPLEMENTATION_PLAN.md) before opening an issue or pull request.
 

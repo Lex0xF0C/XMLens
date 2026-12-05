@@ -1,6 +1,6 @@
 # XMLens
 
-> **状態:** マイルストーン M0 完了（捨てブランチによるリポジトリガード手動検証済み：[`docs/legal/guard-verification.md`](./docs/legal/guard-verification.md)、M1 進行中）— MIT ライセンスのブラウザ完結型 XML 開発・構造可視化ワークベンチ
+> **状態:** v1.0 前・開発中（M7 の仕上げ作業中。詳細は [`docs/feature-matrix.md`](./docs/feature-matrix.md) を参照）— MIT ライセンスのブラウザ完結型 XML 開発・構造可視化ワークベンチ
 
 [English README (README.md)](./README.md)
 
@@ -9,6 +9,16 @@
 XMLens は、XML 文書の編集・検証・クエリ・変換・比較・構造可視化を行う、インストール不要の静的 Web アプリケーションです。LegalDocML (Akoma Ntoso)、LegalRuleML、CVRF、XLIFF などの XML 仕様を扱う OSS コミュニティや個人利用者を主な対象としています。
 
 全体の計画と現在の実装状況は [`docs/IMPLEMENTATION_PLAN.md`](./docs/IMPLEMENTATION_PLAN.md) および [`docs/feature-matrix.md`](./docs/feature-matrix.md) を参照してください。
+
+## 現在できること
+
+- **編集**: CodeMirror 6 ベースのエディタ（入力中の整形式チェック、フォーマット、スニペット、文字エンコーディング、大きなファイル向けの段階制御）。
+- **検証**: XSD 1.0、DTD、Schematron（独自インタプリタ、フェーズ、`sch:include`、SVRL 出力）。診断をクリックすると該当位置へ移動します。
+- **クエリ・変換・比較**: XPath 1.0、XSLT 1.0、2 つの文書の構造比較。
+- **可視化**: アウトライン、統計、ツリーマップ、XSD 構造図、プロジェクト依存グラフ、ID 参照グラフ（いずれもテキスト版を併記。SVG/PNG で保存可能）。
+- **整理**: プロジェクト（カタログ、検証・変換シナリオの保存、堅牢化した ZIP の取り込み・書き出し）。
+- **オフライン利用**: 初回アクセス後はオフラインでも動作します（service worker。外部サービスへの通信はありません）。
+- 英語・日本語 UI。
 
 ## プライバシー方針
 

@@ -1,6 +1,6 @@
 # XMLens
 
-> **Status:** Milestone M0 completed (throwaway-branch repository guard verification completed; see [`docs/legal/guard-verification.md`](./docs/legal/guard-verification.md); M1 in progress). — MIT-licensed, browser-only XML development and visualization workbench.
+> **Status:** Pre-1.0, under active development (M7 hardening under way; see [`docs/feature-matrix.md`](./docs/feature-matrix.md)). — MIT-licensed, browser-only XML development and visualization workbench.
 
 [日本語版 README (README.ja.md)](./README.ja.md)
 
@@ -9,6 +9,16 @@
 XMLens is a static, zero-install web application for editing, validating, querying, transforming, comparing, and visualizing XML documents. It is designed for open-source communities and individuals working with standards such as LegalDocML (Akoma Ntoso), LegalRuleML, CVRF, and XLIFF.
 
 See [`docs/IMPLEMENTATION_PLAN.md`](./docs/IMPLEMENTATION_PLAN.md) and [`docs/feature-matrix.md`](./docs/feature-matrix.md) for the roadmap and current implementation status.
+
+## What it does today
+
+- **Edit** XML with a CodeMirror 6 editor (well-formedness checking while you type, formatting, snippets, encodings, large-file tiers).
+- **Validate** against XSD 1.0, DTD, and Schematron (own interpreter, phases, `sch:include`, SVRL export), with diagnostics you can click to jump to.
+- **Query and transform** with XPath 1.0 and XSLT 1.0; **compare** two documents structurally.
+- **Visualize** with outline, statistics, treemap, an XSD structure diagram, a Project dependency graph, and an ID reference graph (all with text alternatives; SVG/PNG export).
+- **Organize** files as Projects (catalogs, saved validation and transformation scenarios, hardened ZIP import/export).
+- **Work offline** after the first visit (service worker, no third-party requests).
+- English and Japanese UI.
 
 ## Privacy Policy
 
