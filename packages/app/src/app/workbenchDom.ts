@@ -6,6 +6,7 @@ import { createEl } from './dom';
 import { buildSaveProjectDom } from './saveProjectDom';
 import { buildXPathDom } from './xpathPanelDom';
 import { buildDtdDom } from './dtdDialogDom';
+import { buildSchematronDom } from './schematronDialogDom';
 import { buildXsdDom } from './xsdDialogDom';
 import type { EncodingOverride } from '../decodeXml';
 import type { ThemeMode } from './prefs';
@@ -79,6 +80,7 @@ export function buildWorkbenchDom(init: WorkbenchInitialValues) {
 
   const xsd = buildXsdDom();
   const dtd = buildDtdDom();
+  const schematron = buildSchematronDom();
   const saveProject = buildSaveProjectDom();
 
   const snippetGroup = createEl('div', { className: 'control-group snippet-group' });
@@ -131,7 +133,7 @@ export function buildWorkbenchDom(init: WorkbenchInitialValues) {
     createEl('span', { className: 'toolbar-sep', attrs: { 'aria-hidden': 'true' } }),
     aboutBtn,
   );
-  checkBtn.after(xsd.openBtn, dtd.openBtn);
+  checkBtn.after(xsd.openBtn, dtd.openBtn, schematron.openBtn);
 
   const settingsGroup = createEl('div', {
     className: 'toolbar-settings',
@@ -459,6 +461,7 @@ export function buildWorkbenchDom(init: WorkbenchInitialValues) {
   workbench.appendChild(aboutDialog);
   workbench.appendChild(xsd.dialog);
   workbench.appendChild(dtd.dialog);
+  workbench.appendChild(schematron.dialog);
 
   const saveDialog = createEl('dialog', {
     className: 'about-dialog save-dialog',
@@ -739,6 +742,7 @@ export function buildWorkbenchDom(init: WorkbenchInitialValues) {
     closeTabDiscardBtn,
     xsd,
     dtd,
+    schematron,
     saveProject,
     xpath,
   };

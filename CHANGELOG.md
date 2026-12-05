@@ -7,6 +7,23 @@ This changelog separates **development changelog versions** (`DEV-NNNN`, monoton
 
 (none)
 
+## [DEV-0065] - 2026-12-05
+
+- **Sync:** direct
+- **Tool:** Claude Code
+- **Refs:** packages/workers/src/schematronProtocol.ts, packages/workers/src/schematronEngine.ts, packages/workers/src/schematronClient.ts, packages/workers/src/schematronWorker.ts, packages/app/src/app/schematronDialogDom.ts, packages/app/src/app/bindSchematronDialog.ts, packages/app/src/app/schematronValidation.ts, packages/app/src/schematron/schematronSummary.ts, tests/e2e/schematron.spec.ts, locales/en.json, locales/ja.json, docs/feature-matrix.md
+
+### Added
+
+- **Schematron Worker + RPC (`packages/workers/src/schematron*.ts`):** versioned protocol (`SCHEMATRON_PROTOCOL_VERSION`), a pure engine adapter over the `@xmlens/core` interpreter (`validateWithSchematron`, outcomes `valid`/`invalid`/`schema-error`/`instance-error`/`limit`/`engine-error`; schema-originated diagnostics drop their schema coordinates so click-to-jump only targets instance positions), a single-flight short-lived worker client (10 s timeout, cancel), and the lazy `schematronWorker.ts` entry (separate chunk, not in the main bundle). Unit tests in `schematronEngine.test.ts` and `schematronClient.test.ts`.
+- **Schematron validation dialog (`packages/app/src/app/schematron*.ts`, `bindSchematronDialog.ts`, `packages/app/src/schematron/schematronSummary.ts`):** toolbar button and `<dialog>` with a picked `.sch`/`.schematron` file or a Project file, phase selection read from the schema, per-tab results shown in the status summary and diagnostics panel, cleared on edit. `combineValidationExtras` now also merges Schematron results. Unique `schematron-*` element ids and class (no reuse of `xsd-dialog`/`dtd-dialog` selectors).
+- **E2E (`tests/e2e/schematron.spec.ts`):** local-file and Project flows in `en` and `ja` with axe checks, diagnostic jump, phase switching, and stale-result clearing.
+
+### Changed
+
+- **Localization (`locales/en.json`, `locales/ja.json`):** added `toolbar.schematron`, `schematron.*`, and `diagnostics.schematron.timeout`/`engineError` (Japanese wording flagged `needs-ja-review`).
+- **Documentation (`docs/feature-matrix.md`):** Schematron row updated; SVRL serialization/viewer, `sch:include` resolution, and Project scenarios remain open.
+
 ## [DEV-0064] - 2026-12-05
 
 - **Sync:** direct

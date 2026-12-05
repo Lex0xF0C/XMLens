@@ -103,6 +103,7 @@ export function bindToolbar(ctx: AppContext): void {
     const activeId = state.tabsManager.activeTabId;
     actions.clearXsdResultForTab(activeId);
     actions.clearDtdResultForTab(activeId);
+    actions.clearSchematronResultForTab(activeId);
     state.staleStatsTabIds.add(activeId);
     state.staleTreemapTabIds.add(activeId);
     const sampleXml = t('preview.sampleXml');

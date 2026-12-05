@@ -88,3 +88,25 @@ export {
   type DtdValidateSuccessResponse,
   type DtdValidationResult,
 } from './dtdProtocol';
+// The Schematron engine (`schematronEngine.ts`) is only imported by `schematronWorker.ts`, so the
+// interpreter stays out of the main bundle.
+export {
+  createSchematronWorkerClient,
+  DEFAULT_SCHEMATRON_TIMEOUT_MS,
+  type SchematronCallResult,
+  type SchematronWorkerClient,
+  type SchematronWorkerClientOptions,
+} from './schematronClient';
+export {
+  isSchematronOutcome,
+  isSchematronResponse,
+  isSchematronValidateRequest,
+  SCHEMATRON_PROTOCOL_VERSION,
+  type SchematronErrorCode,
+  type SchematronErrorResponse,
+  type SchematronOutcome,
+  type SchematronResponse,
+  type SchematronValidateRequest,
+  type SchematronValidateSuccessResponse,
+  type SchematronValidationOutput,
+} from './schematronProtocol';

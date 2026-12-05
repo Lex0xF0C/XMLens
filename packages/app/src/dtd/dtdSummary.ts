@@ -2,6 +2,7 @@ import { DTD_DIAGNOSTIC_KEYS, type Diagnostic } from '@xmlens/core';
 import { BUNDLE_HARD_LIMITS, normalizeProjectPath } from '@xmlens/project';
 import type { DtdCallResult, DtdOutcome } from '@xmlens/workers';
 import type { ValidationMessageKey } from '../validationView';
+import { schematronSummaryKey, type SchematronRunOutcome } from '../schematron/schematronSummary';
 import { xsdSummaryKey, type XsdRunOutcome } from '../xsd/xsdSummary';
 
 /** Outcome of the last DTD run on a tab (`timeout` is added by the app when the worker stops). */
@@ -119,6 +120,7 @@ export function combineValidationExtras(
   baseDiagnostics: readonly Diagnostic[],
   xsdResult: ExtraValidationSummaryInput<XsdRunOutcome> | undefined,
   dtdResult: ExtraValidationSummaryInput<DtdRunOutcome> | undefined,
+  schematronResult?: ExtraValidationSummaryInput<SchematronRunOutcome>,
 ): CombinedValidationExtras {
   const extraSummaryKeys: ValidationMessageKey[] = [];
   if (xsdResult !== undefined) {
@@ -127,15 +129,22 @@ export function combineValidationExtras(
   if (dtdResult !== undefined) {
     extraSummaryKeys.push(dtdSummaryKey(dtdResult.outcome));
   }
+  if (schematronResult !== undefined) {
+    extraSummaryKeys.push(schematronSummaryKey(schematronResult.outcome));
+  }
   const allValid =
     (xsdResult === undefined || xsdResult.outcome === 'valid') &&
-    (dtdResult === undefined || dtdResult.outcome === 'valid');
+    (dtdResult === undefined || dtdResult.outcome === 'valid') &&
+    (schematronResult === undefined || schematronResult.outcome === 'valid');
   const diagnostics: Diagnostic[] = [...baseDiagnostics];
   if (xsdResult !== undefined) {
     diagnostics.push(...xsdResult.diagnostics);
   }
   if (dtdResult !== undefined) {
     diagnostics.push(...dtdResult.diagnostics);
+  }
+  if (schematronResult !== undefined) {
+    diagnostics.push(...schematronResult.diagnostics);
   }
   return { extraSummaryKeys, allValid, diagnostics };
 }

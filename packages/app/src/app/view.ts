@@ -278,7 +278,13 @@ export function createView(
     statusCountField.textContent = t('statusBar.elements', { count: viewModel.elementCount });
     const xsdResult = state.xsdResults.get(activeTab.id);
     const dtdResult = state.dtdResults.get(activeTab.id);
-    const extras = combineValidationExtras(viewModel.diagnostics, xsdResult, dtdResult);
+    const schematronResult = state.schematronResults.get(activeTab.id);
+    const extras = combineValidationExtras(
+      viewModel.diagnostics,
+      xsdResult,
+      dtdResult,
+      schematronResult,
+    );
     for (const key of extras.extraSummaryKeys) {
       resultBox.textContent += ` / ${t(key)}`;
     }
@@ -485,6 +491,7 @@ export function createView(
     updateCloseTabDialogLocaleText();
     actions.applyXsdLocale();
     actions.applyDtdLocale();
+    actions.applySchematronLocale();
     actions.applySaveProjectLocale();
 
     updateStatusViews();

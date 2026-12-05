@@ -10,6 +10,7 @@ import {
 import {
   createAnalysisWorkerClient,
   createDtdWorkerClient,
+  createSchematronWorkerClient,
   createWellFormednessWorkerClient,
   createXPathWorkerClient,
   createXsdWorkerClient,
@@ -30,6 +31,7 @@ import { CATALOGS } from './catalogs';
 import { detectInitialLocale, detectInitialTheme, type ThemeMode } from './prefs';
 import { buildWorkbenchDom, type WorkbenchDom } from './workbenchDom';
 import type { DtdTabResult, SelectedDtdFile } from '../dtd/dtdSummary';
+import type { SchematronTabResult, SelectedSchematronFile } from '../schematron/schematronSummary';
 import type { XsdTabResult } from './xsdValidation';
 
 /**
@@ -80,6 +82,15 @@ export interface AppState {
   /** Last DTD run per tab; cleared when the tab's text is edited. */
   readonly dtdResults: Map<string, DtdTabResult>;
   readonly dtdRunSeq: Map<string, number>;
+  /** Schematron schema picked in the Schematron dialog (kept in memory for the session only). */
+  schematronFile: SelectedSchematronFile | null;
+  schematronSource: 'files' | 'project';
+  schematronProjectPath: string | null;
+  /** Selected phase ID: `''` for the schema default, `'#ALL'`, or a declared phase. */
+  schematronPhase: string;
+  /** Last Schematron run per tab; cleared when the tab's text is edited. */
+  readonly schematronResults: Map<string, SchematronTabResult>;
+  readonly schematronRunSeq: Map<string, number>;
   /** Tabs opened from or saved into a Project file, by tab id. */
   readonly projectBindings: Map<string, ProjectBinding>;
 
@@ -156,6 +167,10 @@ export interface AppActions {
   applyDtdLocale(): void;
   clearDtdResultForTab(tabId: string): void;
   runDtdValidation(): Promise<boolean>;
+  // schematronValidation.ts
+  applySchematronLocale(): void;
+  clearSchematronResultForTab(tabId: string): void;
+  runSchematronValidation(): Promise<boolean>;
   // tabActions.ts
   switchToTab(targetTabId: string): void;
   createAndActivateBlankTab(): void;
@@ -171,6 +186,7 @@ export interface AppClients {
   readonly treemapWorkerClient: ReturnType<typeof createAnalysisWorkerClient>;
   readonly xsdWorkerClient: ReturnType<typeof createXsdWorkerClient>;
   readonly dtdWorkerClient: ReturnType<typeof createDtdWorkerClient>;
+  readonly schematronWorkerClient: ReturnType<typeof createSchematronWorkerClient>;
 }
 
 export interface AppStores {
@@ -224,6 +240,12 @@ export function createAppContext(): AppContext {
     dtdProjectPath: null,
     dtdResults: new Map(),
     dtdRunSeq: new Map(),
+    schematronFile: null,
+    schematronSource: 'files',
+    schematronProjectPath: null,
+    schematronPhase: '',
+    schematronResults: new Map(),
+    schematronRunSeq: new Map(),
     projectBindings: new Map(),
     pendingCloseTabId: null,
     pendingCloseReturnFocusEl: null,
@@ -250,6 +272,13 @@ export function createAppContext(): AppContext {
     dtdWorkerClient: createDtdWorkerClient(
       () =>
         new Worker(new URL('../../../workers/src/dtdWorker.ts', import.meta.url), {
+          type: 'module',
+        }),
+    ),
+    // One short-lived worker per run; the pure-TypeScript interpreter is only loaded inside it.
+    schematronWorkerClient: createSchematronWorkerClient(
+      () =>
+        new Worker(new URL('../../../workers/src/schematronWorker.ts', import.meta.url), {
           type: 'module',
         }),
     ),

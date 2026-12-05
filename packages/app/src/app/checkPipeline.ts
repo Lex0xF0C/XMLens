@@ -177,6 +177,7 @@ export function createCheckPipeline(
     }
     actions.clearXsdResultForTab(tabId);
     actions.clearDtdResultForTab(tabId);
+    actions.clearSchematronResultForTab(tabId);
 
     if (!decoded.ok) {
       workerClient.cancel();

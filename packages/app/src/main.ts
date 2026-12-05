@@ -15,6 +15,8 @@ import { createAppContext } from './app/context';
 import { createTabActions } from './app/tabActions';
 import { createView } from './app/view';
 import { bindDtdDialog } from './app/bindDtdDialog';
+import { bindSchematronDialog } from './app/bindSchematronDialog';
+import { createSchematronValidation } from './app/schematronValidation';
 import { bindXsdDialog } from './app/bindXsdDialog';
 import { createDtdValidation } from './app/dtdValidation';
 import { createSaveProject } from './app/saveProject';
@@ -37,6 +39,7 @@ function mountApp(): void {
     createTabActions(ctx),
     createXsdValidation(ctx),
     createDtdValidation(ctx),
+    createSchematronValidation(ctx),
     createExplorer(ctx),
     createSaveProject(ctx),
     createXPathPanel(ctx),
@@ -52,6 +55,7 @@ function mountApp(): void {
   bindAboutDialog(ctx);
   bindXsdDialog(ctx);
   bindDtdDialog(ctx);
+  bindSchematronDialog(ctx);
 
   ctx.actions.applyLocale();
 }

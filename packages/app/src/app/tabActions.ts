@@ -158,6 +158,8 @@ export function createTabActions(
     state.xsdRunSeq.delete(targetTabId);
     state.dtdResults.delete(targetTabId);
     state.dtdRunSeq.delete(targetTabId);
+    state.schematronResults.delete(targetTabId);
+    state.schematronRunSeq.delete(targetTabId);
     state.projectBindings.delete(targetTabId);
     state.pendingRecheckTabIds.delete(targetTabId);
     state.pendingOutlineTabIds.delete(targetTabId);

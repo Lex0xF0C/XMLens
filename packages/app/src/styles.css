@@ -1166,7 +1166,8 @@ select {
 }
 
 .xsd-dialog,
-.dtd-dialog {
+.dtd-dialog,
+.schematron-dialog {
   max-width: 560px;
 }
 
