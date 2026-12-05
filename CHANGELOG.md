@@ -7,6 +7,16 @@ This changelog separates **development changelog versions** (`DEV-NNNN`, monoton
 
 (none)
 
+## [DEV-0072] - 2026-12-05
+
+- **Sync:** direct
+- **Tool:** Claude Code
+- **Refs:** packages/app/src/app/diffDialog.ts, packages/app/src/app/diffDialogDom.ts, packages/app/src/diff/diffSummary.ts, tests/e2e/diff.spec.ts, locales/en.json, locales/ja.json, docs/feature-matrix.md
+
+### Added
+
+- **Compare dialog sources and view:** the right-hand document can now be another open tab, a Project file, or a file picked from disk (decoded with the shared encoding detection; 5 MB cap), and the result can be shown as the list of differences or side by side (two line columns with lines touched by a difference marked, first 2,000 lines per side; `buildLineView`). The list view stays the keyboard/screen-reader path and the only one that jumps into the editor. `diff.source.*`, `diff.view.*`, `diff.side.*` strings in en/ja (`needs-ja-review`).
+
 ## [DEV-0071] - 2026-12-05
 
 - **Sync:** direct

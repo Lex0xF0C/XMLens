@@ -1243,6 +1243,44 @@ select {
   overflow-wrap: anywhere;
 }
 
+.diff-dialog.is-wide {
+  max-width: min(1100px, 96vw);
+  width: min(1100px, 96vw);
+}
+
+.diff-cols {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 8px;
+}
+
+.diff-side-heading {
+  margin: 4px 0;
+  font-size: 12px;
+}
+
+.diff-pane {
+  margin: 0;
+  padding: 0 0 0 36px;
+  max-height: 320px;
+  overflow: auto;
+  border: 1px solid var(--border-subtle);
+  font-family: var(--font-mono);
+  font-size: 11px;
+  white-space: pre;
+}
+
+.diff-line {
+  padding: 0 4px;
+}
+
+.diff-line-removed,
+.diff-line-added,
+.diff-line-changed {
+  border-left: 3px solid currentColor;
+  font-weight: bold;
+}
+
 /* Project Explorer (left pane, toggled from the toolbar) */
 .workspace.has-explorer {
   grid-template-columns: minmax(200px, 0.8fr) minmax(0, 1.4fr) minmax(0, 1fr);

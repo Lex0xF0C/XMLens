@@ -55,3 +55,73 @@ export function mapDiffCallResult(call: DiffCallResult): DiffUiResult | null {
         : { status: call.result.reason, side: call.result.side };
   }
 }
+
+export interface LineViewRow {
+  readonly number: number;
+  readonly text: string;
+  /** `null` for unchanged lines. */
+  readonly mark: 'removed' | 'added' | 'changed' | null;
+}
+
+export interface LineView {
+  readonly rows: readonly LineViewRow[];
+  /** `true` when the document has more lines than `maxLines`. */
+  readonly truncated: boolean;
+}
+
+/**
+ * Builds the rows of one side-by-side column: every source line, marked when a difference span
+ * touches it. `side` picks the left spans (removed/changed) or the right ones (added/changed).
+ */
+export function buildLineView(
+  text: string,
+  differences: readonly XmlDifference[],
+  side: 'left' | 'right',
+  maxLines = 2000,
+): LineView {
+  const starts = [0];
+  for (let i = 0; i < text.length; i += 1) {
+    const c = text.charCodeAt(i);
+    if (c === 0x0a || (c === 0x0d && text.charCodeAt(i + 1) !== 0x0a)) {
+      starts.push(i + 1);
+    }
+  }
+  const lineOf = (offset: number): number => {
+    let lo = 0;
+    let hi = starts.length - 1;
+    while (lo < hi) {
+      const mid = (lo + hi + 1) >> 1;
+      if ((starts[mid] as number) <= offset) {
+        lo = mid;
+      } else {
+        hi = mid - 1;
+      }
+    }
+    return lo;
+  };
+  const marks = new Map<number, 'removed' | 'added' | 'changed'>();
+  for (const d of differences) {
+    const span = side === 'left' ? d.left : d.right;
+    if (span === undefined) {
+      continue;
+    }
+    const from = lineOf(span.offset);
+    const to = lineOf(Math.max(span.offset, span.endOffset - 1));
+    for (let line = from; line <= to; line += 1) {
+      const previous = marks.get(line);
+      marks.set(line, previous !== undefined && previous !== d.kind ? 'changed' : d.kind);
+    }
+  }
+  const total = starts.length;
+  const rows: LineViewRow[] = [];
+  for (let line = 0; line < Math.min(total, maxLines); line += 1) {
+    const start = starts[line] as number;
+    const end = line + 1 < total ? (starts[line + 1] as number) : text.length;
+    rows.push({
+      number: line + 1,
+      text: text.slice(start, end).replace(/[\r\n]+$/, ''),
+      mark: marks.get(line) ?? null,
+    });
+  }
+  return { rows, truncated: total > maxLines };
+}

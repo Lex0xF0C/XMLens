@@ -2,6 +2,8 @@ import { expect, test } from '@playwright/test';
 import {
   assertCleanPage,
   attachDiagnosticsCollectors,
+  buildInputFilePayload,
+  encodeUtf8Bytes,
   expectNoAxeViolations,
   readEditorCaretOffset,
   t,
@@ -59,6 +61,70 @@ for (const locale of LOCALES) {
       await page.keyboard.press('ControlOrMeta+a');
       await page.keyboard.insertText('<r><i>a</i>\n<i>b</i></r>');
       await page.locator('#diff-button').click();
+      await page.locator('#diff-run').click();
+      await expect(page.locator('#diff-dialog-status')).toContainText(
+        t(locale, 'diff.result.equal'),
+      );
+      await assertCleanPage(collectors);
+    });
+
+    test('compares with a file on disk and a Project file, and shows a side-by-side view', async ({
+      page,
+      browserName,
+    }) => {
+      test.skip(
+        browserName === 'firefox',
+        'Firefox e2e is limited to non-axe flows by maintainer approval (see xsd.spec.ts)',
+      );
+      const collectors = await attachDiagnosticsCollectors(page);
+      await page.goto(`./?lang=${locale}`);
+      await page.locator('#cm-host .cm-content').click();
+      await page.keyboard.insertText('<r a="1">\n  <i>one</i>\n  <i>two</i>\n</r>');
+
+      // File on disk.
+      await page.locator('#diff-button').click();
+      await page.locator('#diff-source-select').selectOption('file');
+      await expect(page.locator('#diff-run')).toBeDisabled();
+      await page
+        .locator('#diff-file-input')
+        .setInputFiles(
+          buildInputFilePayload('other.xml', encodeUtf8Bytes('<r a="2"><i>one</i><i>2</i></r>')),
+        );
+      await expect(page.locator('#diff-file-summary')).toContainText('other.xml');
+      await page.locator('#diff-run').click();
+      await expect(page.locator('#diff-dialog-status')).toContainText(
+        t(locale, 'diff.result.count', { count: 2 }),
+      );
+
+      // Side by side: both columns list their lines and mark the differing ones.
+      await page.locator('#diff-view-select').selectOption('side');
+      await expect(page.locator('#diff-pane-left .diff-line')).toHaveCount(4);
+      await expect(
+        page
+          .locator('#diff-pane-left .diff-line-changed, #diff-pane-left .diff-line-removed')
+          .first(),
+      ).toBeVisible();
+      await expect(page.locator('#diff-pane-right .diff-line')).toHaveCount(1);
+      await expectNoAxeViolations(page, `${locale}:diff-side-by-side`);
+      await page.locator('#diff-view-select').selectOption('list');
+      await expect(page.locator('#diff-results .diff-item')).toHaveCount(2);
+      await page.locator('#diff-close').click();
+
+      // Project file.
+      await page.locator('#project-button').click();
+      await page.locator('#explorer-new-button').click();
+      await page.locator('#explorer-name-input').fill('Demo');
+      await page.locator('#explorer-create-button').click();
+      await page
+        .locator('#explorer-files-input')
+        .setInputFiles(
+          buildInputFilePayload('p.xml', encodeUtf8Bytes('<r a="1"><i>one</i><i>two</i></r>')),
+        );
+      await expect(page.locator('.explorer-item')).toHaveCount(1);
+      await page.locator('#diff-button').click();
+      await expect(page.locator('#diff-source-select option[value="project"]')).toBeEnabled();
+      await page.locator('#diff-source-select').selectOption('project');
+      await page.locator('#diff-other-select').selectOption('p.xml');
       await page.locator('#diff-run').click();
       await expect(page.locator('#diff-dialog-status')).toContainText(
         t(locale, 'diff.result.equal'),
