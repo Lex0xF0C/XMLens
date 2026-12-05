@@ -7,6 +7,20 @@ This changelog separates **development changelog versions** (`DEV-NNNN`, monoton
 
 (none)
 
+## [DEV-0088] - 2026-12-05
+
+- **Sync:** direct
+- **Tool:** Claude Code
+- **Refs:** packages/core/src/xsdVersionDiff.ts, packages/app/src/app/schemaRef/versionsView.ts, packages/app/src/app/schemaRefDialog.ts, packages/app/src/xsd/projectSchemaTexts.ts, tests/e2e/schemaRef.spec.ts, locales/en.json, locales/ja.json, docs/feature-matrix.md
+
+### Added
+
+- **Schema version comparison:** new "Versions" tab in the schema reference compares an earlier version of the schema (a Project `.xsd` with its include/import closure, or a file plus optional included files from disk) with the schema in the active tab, declaration by declaration: added, removed, and changed declarations, with description, type, base type, content model, abstract/nillable/substitution/default/fixed, children, attributes, and restriction changes, plus a target-namespace change notice. Whitespace-only description edits are ignored; renames appear as a removal plus an addition. Core: `diffXsdVersions` (DOM-free, unit-tested). New `ref.ver.*` and `ref.tab.versions` locale keys (Japanese marked `needs-ja-review`).
+
+### Changed
+
+- **Documentation:** `docs/feature-matrix.md`, `README.md`, and `README.ja.md` now state that the XSD diagram and dependency graph expand the include/import closure of Project-bound schemas (implemented earlier and covered by `tests/e2e/diagram.spec.ts`; the matrix still said "no cross-file expansion yet").
+
 ## [DEV-0087] - 2026-12-05
 
 - **Sync:** direct

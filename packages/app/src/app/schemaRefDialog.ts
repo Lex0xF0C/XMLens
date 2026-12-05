@@ -16,7 +16,11 @@ import {
   type XsdObservations,
 } from '@xmlens/core';
 import { triggerBlobDownload } from '../saveXml';
-import { loadProjectSchemaTexts } from '../xsd/projectSchemaTexts';
+import {
+  listProjectSchemaPaths,
+  loadProjectSchemaClosure,
+  loadProjectSchemaTexts,
+} from '../xsd/projectSchemaTexts';
 import { createEl } from './dom';
 import { openGeneratedTab } from './resultTab';
 import { SCHEMA_REF_TABS, type SchemaRefTab } from './schemaRefDom';
@@ -27,6 +31,7 @@ import { createLineageView } from './schemaRef/lineageView';
 import { createNotesView } from './schemaRef/notesView';
 import { createSampleView } from './schemaRef/sampleView';
 import { createVocabularyView } from './schemaRef/vocabularyView';
+import { createVersionsView } from './schemaRef/versionsView';
 import { createWhereView } from './schemaRef/whereView';
 import type { AppActions, AppContext } from './context';
 
@@ -68,7 +73,8 @@ export function createSchemaRefDialog(ctx: AppContext): Pick<AppActions, 'applyS
       const panel = d.panels.get(tabId);
       if (panel !== undefined) panel.hidden = !on;
     }
-    if (id === 'notes' || id === 'sample' || id === 'compare') views.get(id)?.refresh();
+    if (id === 'notes' || id === 'sample' || id === 'compare' || id === 'versions')
+      views.get(id)?.refresh();
     if (options?.focus === true) d.tabButtons.get(id)?.focus();
   };
 
@@ -147,12 +153,15 @@ export function createSchemaRefDialog(ctx: AppContext): Pick<AppActions, 'applyS
       },
       say,
       requestImport,
+      listProjectSchemas: () => listProjectSchemaPaths(ctx),
+      loadProjectSchema: (path) => loadProjectSchemaClosure(ctx, path),
     };
     views = new Map<SchemaRefTab, RefView>([
       ['card', createCardView(env)],
       ['where', createWhereView(env)],
       ['lineage', createLineageView(env)],
       ['compare', createCompareView(env)],
+      ['versions', createVersionsView(env)],
       ['vocab', createVocabularyView(env)],
       ['sample', createSampleView(env)],
       ['notes', createNotesView(env)],

@@ -5,6 +5,7 @@ export const SCHEMA_REF_TABS = [
   'where',
   'lineage',
   'compare',
+  'versions',
   'vocab',
   'sample',
   'notes',

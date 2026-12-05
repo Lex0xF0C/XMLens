@@ -200,6 +200,48 @@ for (const locale of LOCALES) {
       await assertCleanPage(collectors);
     });
 
+    test('compares an earlier version of the schema from the Project and from a file', async ({
+      page,
+      browserName,
+    }) => {
+      test.skip(browserName === 'firefox', 'Firefox e2e is limited to non-axe flows (ADR-0006)');
+      const collectors = await attachDiagnosticsCollectors(page);
+      const old = XSD.replace('<xs:element name="note" type="xs:string"/>', '').replace(
+        '<xs:element ref="note" minOccurs="0"/>',
+        '<xs:element name="legacy" type="xs:string"/>',
+      );
+      await page.goto(`./?lang=${locale}`);
+      await page.locator('#project-button').click();
+      await page.locator('#explorer-new-button').click();
+      await page.locator('#explorer-name-input').fill('Demo');
+      await page.locator('#explorer-create-button').click();
+      await page
+        .locator('#explorer-files-input')
+        .setInputFiles([
+          buildInputFilePayload('v1.xsd', encodeUtf8Bytes(old)),
+          buildInputFilePayload('v2.xsd', encodeUtf8Bytes(XSD)),
+        ]);
+      await expect(page.locator('.explorer-item')).toHaveCount(2);
+      await page.locator('.explorer-item', { hasText: 'v2.xsd' }).click();
+      await page.locator('#explorer-open-file-button').click();
+
+      await page.locator('#schema-ref-open').click();
+      await page.locator('#schema-ref-tab-versions').click();
+      await page.locator('#ref-ver-project').selectOption('v1.xsd');
+      await page.locator('#ref-ver-project-run').click();
+      const panel = page.locator('#schema-ref-panel-versions');
+      await expect(panel.locator('[data-status="added"]')).toContainText('note');
+      await expect(panel.locator('[data-status="changed"]')).toContainText('legacy');
+      await expectNoAxeViolations(page, `${locale}:schema-ref-versions`);
+
+      await page
+        .locator('#ref-ver-file')
+        .setInputFiles(buildInputFilePayload('old.xsd', encodeUtf8Bytes(old)));
+      await page.locator('#ref-ver-file-run').click();
+      await expect(panel.locator('[data-status="added"]')).toContainText('note');
+      await assertCleanPage(collectors);
+    });
+
     test('reports a non-schema document with a localized message', async ({ page }) => {
       const collectors = await attachDiagnosticsCollectors(page);
       const shortcuts = await detectPlatformShortcuts(page);

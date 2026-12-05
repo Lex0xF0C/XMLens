@@ -293,6 +293,15 @@ export {
   type XsdComparison,
 } from './xsdCompare';
 export {
+  diffXsdVersions,
+  type VersionChangeField,
+  type VersionDiffEntry,
+  type VersionDiffStatus,
+  type VersionFieldChange,
+  type VersionMemberChange,
+  type XsdVersionDiff,
+} from './xsdVersionDiff';
+export {
   renderReferenceHtml,
   renderReferenceMarkdown,
   type ReferenceLabels,

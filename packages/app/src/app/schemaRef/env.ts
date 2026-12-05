@@ -107,6 +107,12 @@ export interface RefEnv {
   /** Localized description of where notes are stored (this browser, or a Project file). */
   readonly notesLocation: string;
   readonly requestImport: () => Promise<string | undefined>;
+  /** Paths of `.xsd` files in the current Project, for choosing an earlier version. */
+  readonly listProjectSchemas: () => Promise<string[]>;
+  /** Text of a Project schema and its include/import closure. */
+  readonly loadProjectSchema: (
+    path: string,
+  ) => Promise<{ text: string; additional: string[] } | undefined>;
 }
 
 export interface RefView {
