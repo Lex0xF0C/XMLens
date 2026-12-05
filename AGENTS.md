@@ -77,6 +77,18 @@ packages/project/  Pure TypeScript. No DOM (@xmlens/project). RFC 3986 URI resol
 packages/workers/  Web Worker entrypoints and typed RPC layer.
 packages/viz/      Visualization components (tree, treemap, graphs).
 packages/app/      Vite app: UI, routing, i18n wiring, browser storage adapters (IndexedDB, FSA).
+  src/main.ts      Thin entry point only (mounts the app). Do NOT add feature code here.
+  src/app/         Controller modules for the main screen (split from the former monolithic main.ts):
+                     context.ts            AppState (mutable UI state), AppActions (cross-module function table), AppContext, createAppContext()
+                     workbenchDom.ts       builds the whole workbench DOM once (add new panes/buttons/dialog elements here)
+                     view.ts               status bar, diagnostics list, tab bar, applyLocale() (all locale-dependent text)
+                     analysisScheduling.ts debounced/cancellable XPath, outline, stats, treemap worker scheduling
+                     checkPipeline.ts      decode -> well-formedness check -> status/store updates; openXmlFile
+                     tabActions.ts         switch/create/close tabs
+                     bind*.ts              event wiring per area (Editor, SideTabs, TabEvents, Toolbar, Format, SaveDialog, AboutDialog, Lifecycle)
+                     prefs.ts, constants.ts, catalogs.ts, dom.ts   preferences, constants, message catalogs, createEl
+  src/<feature>/   Feature folders (editor/, outline/, stats/, treemap/); pure models stay DOM-free and unit-tested.
+  Adding a feature: put pure logic in its own module with tests; add DOM in workbenchDom.ts, text in view.applyLocale(), wiring in a new or existing bind*.ts / create*.ts, and register it in main.ts. Cross-module calls go through `ctx.actions` (declare the signature in AppActions); shared mutable state goes in AppState.
 profiles/<id>/     Profile packs: profile.json, catalog, schemas, Schematron, samples, PROVENANCE.md.
 plugins/          Metadata ONLY (saxonjs/pinned.json, saxonjs/APPROVED_LICENSE.sha256). Plugin binaries must never exist in git or in the AI Studio workspace.
 locales/           en.json (source of truth), ja.json.

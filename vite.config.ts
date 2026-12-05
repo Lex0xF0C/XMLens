@@ -66,6 +66,18 @@ export function createXmlensViteConfig(env: Pick<ConfigEnv, 'command'>): UserCon
     build: {
       outDir: '../../dist',
       emptyOutDir: true,
+      rollupOptions: {
+        output: {
+          // Keep the editor stack in a long-cacheable vendor chunk so app-code edits do not
+          // invalidate it and the entry chunk stays under the size warning limit.
+          manualChunks(id: string): string | undefined {
+            if (id.includes('/node_modules/@codemirror/') || id.includes('/node_modules/@lezer/')) {
+              return 'vendor-codemirror';
+            }
+            return undefined;
+          },
+        },
+      },
     },
     server: {
       host: '0.0.0.0',

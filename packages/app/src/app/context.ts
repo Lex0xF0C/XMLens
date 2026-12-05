@@ -1,0 +1,210 @@
+import {
+  formatMessage,
+  type Diagnostic,
+  type IndentStyle,
+  type LocaleCode,
+  type LoneSurrogateLocation,
+  type SaveEncoding,
+  type XmlDeclarationSaveCheck,
+} from '@xmlens/core';
+import {
+  createAnalysisWorkerClient,
+  createWellFormednessWorkerClient,
+  createXPathWorkerClient,
+} from '@xmlens/workers';
+import type { EncodingOverride } from '../decodeXml';
+import type { XmlEditor, XmlEditorState } from '../editor/xmlEditor';
+import { createOutlineStore } from '../outline/outlineStore';
+import { createStatsStore } from '../stats/statsStore';
+import {
+  createInitialTabsManager,
+  type DocumentTabState,
+  type TabsManagerState,
+} from '../tabsModel';
+import { createTreemapStore } from '../treemap/treemapStore';
+import type { ValidationMessageKey } from '../validationView';
+import { CATALOGS } from './catalogs';
+import { detectInitialLocale, detectInitialTheme, type ThemeMode } from './prefs';
+import { buildWorkbenchDom, type WorkbenchDom } from './workbenchDom';
+
+/**
+ * Mutable application state shared by the controller modules in this folder.
+ * UI state lives here (app package only); engines never see it.
+ */
+export interface AppState {
+  locale: LocaleCode;
+  theme: ThemeMode;
+  encodingOverride: EncodingOverride;
+  indentStyle: IndentStyle;
+  tabsManager: TabsManagerState<XmlEditorState>;
+  editor: XmlEditor | null;
+
+  readonly pendingRecheckTabIds: Set<string>;
+  readonly pendingOutlineTabIds: Set<string>;
+  readonly pendingStatsTabIds: Set<string>;
+  readonly staleStatsTabIds: Set<string>;
+  readonly pendingTreemapTabIds: Set<string>;
+  readonly staleTreemapTabIds: Set<string>;
+  debounceTimer: ReturnType<typeof setTimeout> | null;
+  xpathDebounceTimer: ReturnType<typeof setTimeout> | null;
+  outlineDebounceTimer: ReturnType<typeof setTimeout> | null;
+  statsDebounceTimer: ReturnType<typeof setTimeout> | null;
+  treemapDebounceTimer: ReturnType<typeof setTimeout> | null;
+
+  activeSaveLegacyEncoding: string | undefined;
+  activeSaveDeclCheck: XmlDeclarationSaveCheck | null;
+  activeSaveSelectedEncoding: SaveEncoding;
+  activeSaveLoneSurrogate: LoneSurrogateLocation | null;
+
+  pendingCloseTabId: string | null;
+  pendingCloseReturnFocusEl: HTMLElement | null;
+  pendingCloseTabName: string;
+  restoreFocusOnCloseCancel: boolean;
+}
+
+/**
+ * Cross-module function table. Each controller module returns the slice it owns
+ * (see `Pick<AppActions, ...>` in its factory) and `createApp` merges them, so modules call each
+ * other through `actions.*` without circular imports.
+ */
+export interface AppActions {
+  // view.ts
+  applyDocumentAttributes(): void;
+  getCurrentTab(): DocumentTabState<XmlEditorState>;
+  saveActiveEditorSnapshot(): void;
+  updateXPathStatusView(): void;
+  clearXPathStatusForTab(tabId: string): void;
+  updateStatusViews(): void;
+  setTabCheckingState(tabId: string): void;
+  renderTabBar(): void;
+  updateCloseTabDialogLocaleText(): void;
+  updateSaveDynamicLocaleText(): void;
+  updateSaveDeclarationLocaleText(): void;
+  applyLocale(): void;
+  // analysisScheduling.ts
+  clearDebounce(): void;
+  clearXPathDebounce(): void;
+  clearOutlineDebounce(): void;
+  clearStatsDebounce(): void;
+  clearTreemapDebounce(): void;
+  scheduleXPathLookupForTab(tabId: string, delayMs?: number): void;
+  scheduleOutlineBuildForTab(tabId: string, xmlText: string, delayMs?: number): void;
+  scheduleStatsBuildForTab(tabId: string, xmlText: string, delayMs?: number): void;
+  scheduleTreemapBuildForTab(tabId: string, xmlText: string, delayMs?: number): void;
+  suspendPendingTimersForTab(tabId: string): void;
+  // checkPipeline.ts
+  runWorkerCheckForTab(
+    tabId: string,
+    xmlText: string,
+    checkOptions?: {
+      readonly assumedEncoding?: string;
+      readonly preDiagnostics?: readonly Diagnostic[];
+    },
+  ): Promise<void>;
+  decodeAndCheckLoadedBytesForTab(tabId: string, bytes: Uint8Array): Promise<void>;
+  openXmlFile(file: File): Promise<void>;
+  // tabActions.ts
+  switchToTab(targetTabId: string): void;
+  createAndActivateBlankTab(): void;
+  performCloseTab(targetTabId: string): void;
+  requestCloseTab(targetTabId: string, returnFocusEl?: HTMLElement | null): void;
+}
+
+export interface AppClients {
+  readonly workerClient: ReturnType<typeof createWellFormednessWorkerClient>;
+  readonly xpathWorkerClient: ReturnType<typeof createXPathWorkerClient>;
+  readonly analysisWorkerClient: ReturnType<typeof createAnalysisWorkerClient>;
+  readonly statsWorkerClient: ReturnType<typeof createAnalysisWorkerClient>;
+  readonly treemapWorkerClient: ReturnType<typeof createAnalysisWorkerClient>;
+}
+
+export interface AppStores {
+  readonly outlineStore: ReturnType<typeof createOutlineStore>;
+  readonly statsStore: ReturnType<typeof createStatsStore>;
+  readonly treemapStore: ReturnType<typeof createTreemapStore>;
+}
+
+export interface AppContext {
+  readonly state: AppState;
+  readonly dom: WorkbenchDom;
+  readonly clients: AppClients;
+  readonly stores: AppStores;
+  readonly actions: AppActions;
+  t(key: ValidationMessageKey, params?: Readonly<Record<string, string | number>>): string;
+  severityLabel(severity: Diagnostic['severity']): string;
+}
+
+/** Creates state, worker clients, stores, and the workbench DOM (not yet attached to the page). */
+export function createAppContext(): AppContext {
+  const state: AppState = {
+    locale: detectInitialLocale(),
+    theme: detectInitialTheme(),
+    encodingOverride: 'auto',
+    indentStyle: 'spaces-2',
+    tabsManager: createInitialTabsManager<XmlEditorState>(),
+    editor: null,
+    pendingRecheckTabIds: new Set(),
+    pendingOutlineTabIds: new Set(),
+    pendingStatsTabIds: new Set(),
+    staleStatsTabIds: new Set(),
+    pendingTreemapTabIds: new Set(),
+    staleTreemapTabIds: new Set(),
+    debounceTimer: null,
+    xpathDebounceTimer: null,
+    outlineDebounceTimer: null,
+    statsDebounceTimer: null,
+    treemapDebounceTimer: null,
+    activeSaveLegacyEncoding: undefined,
+    activeSaveDeclCheck: null,
+    activeSaveSelectedEncoding: 'UTF-8',
+    activeSaveLoneSurrogate: null,
+    pendingCloseTabId: null,
+    pendingCloseReturnFocusEl: null,
+    pendingCloseTabName: '',
+    restoreFocusOnCloseCancel: false,
+  };
+
+  const spawnXmlWorker = (): Worker =>
+    new Worker(new URL('../../../workers/src/xmlWorker.ts', import.meta.url), { type: 'module' });
+  const clients: AppClients = {
+    workerClient: createWellFormednessWorkerClient(spawnXmlWorker),
+    xpathWorkerClient: createXPathWorkerClient(spawnXmlWorker),
+    analysisWorkerClient: createAnalysisWorkerClient(spawnXmlWorker),
+    statsWorkerClient: createAnalysisWorkerClient(spawnXmlWorker),
+    treemapWorkerClient: createAnalysisWorkerClient(spawnXmlWorker),
+  };
+  const storeInit = { initialTabId: state.tabsManager.activeTabId, initialLocale: state.locale };
+  const stores: AppStores = {
+    outlineStore: createOutlineStore(storeInit),
+    statsStore: createStatsStore(storeInit),
+    treemapStore: createTreemapStore(storeInit),
+  };
+
+  const t: AppContext['t'] = (key, params) =>
+    formatMessage(CATALOGS[state.locale], CATALOGS.en, key, params);
+  const severityLabel: AppContext['severityLabel'] = (severity) => {
+    if (severity === 'error') {
+      return t('severity.error');
+    }
+    if (severity === 'warning') {
+      return t('severity.warning');
+    }
+    return t('severity.info');
+  };
+
+  return {
+    state,
+    dom: buildWorkbenchDom({
+      locale: state.locale,
+      theme: state.theme,
+      encodingOverride: state.encodingOverride,
+      indentStyle: state.indentStyle,
+    }),
+    clients,
+    stores,
+    // Filled by createApp() before any handler can run.
+    actions: {} as AppActions,
+    t,
+    severityLabel,
+  };
+}
