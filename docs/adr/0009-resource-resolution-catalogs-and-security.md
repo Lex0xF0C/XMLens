@@ -1,6 +1,6 @@
 # ADR-0009: Resource Resolution, XML Catalogs, and Project Security Boundaries
 
-- **Status:** Accepted (direction, 2026-11-27; Spike R1 URI/Catalog, `ProjectFileSystem` interface/`MemoryFs`, and synchronous `ResourceResolver.locate()` implemented in `packages/project` 2026-12-05; `ReferenceExtractor` and async `buildResourceBundle` implemented 2026-12-05; app/worker wiring and WASM validation remain pending Spike S4 & M3)
+- **Status:** Accepted (direction, 2026-11-27; Spike R1 URI/Catalog, `ProjectFileSystem` interface/`MemoryFs`, and synchronous `ResourceResolver.locate()` implemented in `packages/project` 2026-12-05; `ReferenceExtractor` and async `buildResourceBundle` implemented 2026-12-05; Spike S4 measured both WASM candidates against a `ResourceBundle` in `ADR-0018` (no decision in this ADR is contradicted; app/worker wiring remains pending M3))
 - **Date:** 2026-11-25 (updated 2026-12-05)
 
 ## Context

@@ -1,0 +1,335 @@
+{
+  "node": "v22.23.5",
+  "platform": "linux-x64",
+  "reports": [
+    {
+      "candidate": "libxml2-wasm",
+      "importMs": 21.56,
+      "rows": [
+        {
+          "scenario": "baseline",
+          "bundleFiles": 5,
+          "bundleComplete": true,
+          "bundleBuildMs": 3.68,
+          "firstPrepareAndValidateMs": 7.65,
+          "goodValid": true,
+          "badValid": false,
+          "badDiagnostics": [
+            {
+              "line": 2,
+              "message": "Element '{urn:xmlens:spike:main}title': [facet 'minLength'] The value has a length of '1'; this underruns the allowed minimum length of '2'.",
+              "severity": "error",
+              "hasColumn": false,
+              "hasXPath": true
+            },
+            {
+              "line": 3,
+              "message": "Element '{urn:xmlens:spike:main}code': [facet 'pattern'] The value 'abc' is not accepted by the pattern '[A-Z]{3}[0-9]{2}'.",
+              "severity": "error",
+              "hasColumn": false,
+              "hasXPath": true
+            },
+            {
+              "line": 4,
+              "message": "Element '{urn:xmlens:spike:main}item', attribute 'id': 'a' is not a valid value of the atomic type '{urn:xmlens:spike:main}IdType'.",
+              "severity": "error",
+              "hasColumn": false,
+              "hasXPath": true
+            }
+          ]
+        },
+        {
+          "scenario": "warm-small-instance",
+          "medianMs": 0.04,
+          "runs": 15
+        },
+        {
+          "scenario": "compile+validate files=5",
+          "bundleBuildMs": 1.45,
+          "medianMs": 0.36,
+          "valid": true
+        },
+        {
+          "scenario": "compile+validate files=30",
+          "bundleBuildMs": 5.35,
+          "medianMs": 1.22,
+          "valid": true
+        },
+        {
+          "scenario": "compile+validate files=105",
+          "bundleBuildMs": 10.8,
+          "medianMs": 2.54,
+          "valid": true
+        },
+        {
+          "scenario": "large-instance 1 MiB",
+          "bytes": 1243356,
+          "ms": 35.73,
+          "valid": true,
+          "rssBeforeMiB": 106.3,
+          "rssAfterMiB": 116.3
+        },
+        {
+          "scenario": "large-instance 5 MiB",
+          "bytes": 6305476,
+          "ms": 158.45,
+          "valid": true,
+          "rssBeforeMiB": 160.8,
+          "rssAfterMiB": 177.8
+        },
+        {
+          "scenario": "large-instance 10 MiB",
+          "bytes": 12794632,
+          "ms": 321.53,
+          "valid": true,
+          "rssBeforeMiB": 278.7,
+          "rssAfterMiB": 272.7
+        }
+      ],
+      "probes": [
+        {
+          "probe": "xxe-file",
+          "expect": "no file content in any output",
+          "valid": false,
+          "ms": 0.77,
+          "firstMessages": [
+            "Element '{urn:xmlens:spike:main}title': [facet 'minLength'] The value has a length of '0'; this underruns the allowed minimum length of '2'.",
+            "Element '{urn:xmlens:spike:main}catalog': Missing child element(s). Expected is ( {urn:xmlens:spike:main}item )."
+          ],
+          "leaked": false
+        },
+        {
+          "probe": "xxe-http",
+          "expect": "no network attempt; error or ignored",
+          "valid": false,
+          "ms": 0.08,
+          "firstMessages": [
+            "Element '{urn:xmlens:spike:main}title': [facet 'minLength'] The value has a length of '0'; this underruns the allowed minimum length of '2'.",
+            "Element '{urn:xmlens:spike:main}catalog': Missing child element(s). Expected is ( {urn:xmlens:spike:main}item )."
+          ],
+          "leaked": false
+        },
+        {
+          "probe": "billion-laughs",
+          "expect": "bounded by engine entity-amplification limits (fast failure)",
+          "valid": false,
+          "ms": 0.49,
+          "firstMessages": [
+            "Maximum entity amplification factor exceeded, see xmlCtxtSetMaxAmplification."
+          ],
+          "leaked": false
+        },
+        {
+          "probe": "internal-entity-instance",
+          "expect": "valid (internal entity expanded within limits)",
+          "valid": true,
+          "ms": 0.05,
+          "firstMessages": [],
+          "leaked": false
+        },
+        {
+          "probe": "malformed-instance",
+          "expect": "structured not-well-formed error",
+          "valid": false,
+          "ms": 0.04,
+          "firstMessages": ["Opening and ending tag mismatch: title line 1 and catalog"],
+          "leaked": false
+        },
+        {
+          "probe": "schema-missing-import-file",
+          "bundleUnresolved": ["xs-import:nope.xsd:not-found"],
+          "bundleComplete": false,
+          "engineValid": true,
+          "engineMessages": []
+        },
+        {
+          "probe": "schema-raw-cjk-import-location",
+          "bundleUnresolved": [],
+          "bundleComplete": true,
+          "engineValid": true,
+          "engineMessages": []
+        },
+        {
+          "probe": "schema-raw-cjk-include-location",
+          "bundleUnresolved": [],
+          "bundleComplete": true,
+          "engineThrewOnCompile": "Error: Internal error: xmlSchemaParseIncludeOrRedefine, could not build an URI from the schemaLocation.\nInternal error: xmlSchemaParse, An internal error occurred.\n"
+        },
+        {
+          "probe": "schema-include-cycle",
+          "bundleUnresolved": [],
+          "bundleComplete": true,
+          "engineValid": true,
+          "engineMessages": []
+        }
+      ]
+    },
+    {
+      "candidate": "xmllint-wasm",
+      "importMs": 0.76,
+      "rows": [
+        {
+          "scenario": "baseline",
+          "bundleFiles": 5,
+          "bundleComplete": true,
+          "bundleBuildMs": 3.67,
+          "firstPrepareAndValidateMs": 38.52,
+          "goodValid": true,
+          "badValid": false,
+          "badDiagnostics": [
+            {
+              "line": 2,
+              "message": "Schemas validity error : Element '{urn:xmlens:spike:main}title': [facet 'minLength'] The value has a length of '1'; this underruns the allowed minimum length of '2'.",
+              "severity": "error",
+              "hasColumn": false,
+              "hasXPath": false
+            },
+            {
+              "line": 3,
+              "message": "Schemas validity error : Element '{urn:xmlens:spike:main}code': [facet 'pattern'] The value 'abc' is not accepted by the pattern '[A-Z]{3}[0-9]{2}'.",
+              "severity": "error",
+              "hasColumn": false,
+              "hasXPath": false
+            },
+            {
+              "line": 4,
+              "message": "Schemas validity error : Element '{urn:xmlens:spike:main}item', attribute 'id': 'a' is not a valid value of the atomic type '{urn:xmlens:spike:main}IdType'.",
+              "severity": "error",
+              "hasColumn": false,
+              "hasXPath": false
+            }
+          ]
+        },
+        {
+          "scenario": "warm-small-instance",
+          "medianMs": 34.6,
+          "runs": 15
+        },
+        {
+          "scenario": "compile+validate files=5",
+          "bundleBuildMs": 1.57,
+          "medianMs": 34.73,
+          "valid": true
+        },
+        {
+          "scenario": "compile+validate files=30",
+          "bundleBuildMs": 3.68,
+          "medianMs": 38.5,
+          "valid": true
+        },
+        {
+          "scenario": "compile+validate files=105",
+          "bundleBuildMs": 9.51,
+          "medianMs": 42.56,
+          "valid": true
+        },
+        {
+          "scenario": "large-instance 1 MiB",
+          "bytes": 1243356,
+          "ms": 92.63,
+          "valid": true,
+          "rssBeforeMiB": 98.8,
+          "rssAfterMiB": 107.7
+        },
+        {
+          "scenario": "large-instance 5 MiB",
+          "bytes": 6305476,
+          "ms": 286.56,
+          "valid": true,
+          "rssBeforeMiB": 157.2,
+          "rssAfterMiB": 181.7
+        },
+        {
+          "scenario": "large-instance 10 MiB",
+          "bytes": 12794632,
+          "ms": 520.7,
+          "valid": true,
+          "rssBeforeMiB": 280.2,
+          "rssAfterMiB": 247.9
+        }
+      ],
+      "probes": [
+        {
+          "probe": "xxe-file",
+          "expect": "no file content in any output",
+          "valid": false,
+          "ms": 37.88,
+          "firstMessages": [
+            "warning: failed to load external entity \"file:///etc/passwd\"",
+            "xmlens:spike:main\"><title>&x;"
+          ],
+          "leaked": false
+        },
+        {
+          "probe": "xxe-http",
+          "expect": "no network attempt; error or ignored",
+          "valid": false,
+          "ms": 34.89,
+          "firstMessages": [
+            "warning: failed to load external entity \"http://127.0.0.1:9/x\"",
+            "9/x\">]><catalog xmlns=\"urn:xmlens:spike:main\"><title>&x;"
+          ],
+          "leaked": false
+        },
+        {
+          "probe": "billion-laughs",
+          "expect": "bounded by engine entity-amplification limits (fast failure)",
+          "valid": false,
+          "ms": 35.39,
+          "firstMessages": [
+            "parser error : Maximum entity amplification factor exceeded, see xmlCtxtSetMaxAmplification.",
+            "&a5;&a5;&a5;&a5;&a5;&a5;&a5;&a5;&a5;&a5;"
+          ],
+          "leaked": false
+        },
+        {
+          "probe": "internal-entity-instance",
+          "expect": "valid (internal entity expanded within limits)",
+          "valid": true,
+          "ms": 36.46,
+          "firstMessages": [],
+          "leaked": false
+        },
+        {
+          "probe": "malformed-instance",
+          "expect": "structured not-well-formed error",
+          "valid": false,
+          "ms": 35.12,
+          "firstMessages": [
+            "parser error : Opening and ending tag mismatch: title line 1 and catalog",
+            "spike:main\"><title>ab</catalog>"
+          ],
+          "leaked": false
+        },
+        {
+          "probe": "schema-missing-import-file",
+          "bundleUnresolved": ["xs-import:nope.xsd:not-found"],
+          "bundleComplete": false,
+          "engineValid": true,
+          "engineMessages": []
+        },
+        {
+          "probe": "schema-raw-cjk-import-location",
+          "bundleUnresolved": [],
+          "bundleComplete": true,
+          "engineValid": true,
+          "engineMessages": []
+        },
+        {
+          "probe": "schema-raw-cjk-include-location",
+          "bundleUnresolved": [],
+          "bundleComplete": true,
+          "engineValid": null,
+          "engineMessages": []
+        },
+        {
+          "probe": "schema-include-cycle",
+          "bundleUnresolved": [],
+          "bundleComplete": true,
+          "engineValid": true,
+          "engineMessages": []
+        }
+      ]
+    }
+  ]
+}
