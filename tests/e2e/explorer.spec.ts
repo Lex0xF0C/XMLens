@@ -82,6 +82,8 @@ for (const locale of LOCALES) {
       await page.locator('#explorer-open-file-button').click();
       await expect(page.locator('[data-tab-id][aria-selected="true"]')).toContainText('doc.xml');
 
+      await assertCleanPage(collectors);
+
       // Persist across reload.
       await page.reload();
       await expect(page.locator('#explorer-pane')).toBeVisible();
@@ -97,7 +99,11 @@ for (const locale of LOCALES) {
         t(locale, 'explorer.empty.noProject'),
       );
 
-      await assertCleanPage(collectors);
+      // Firefox reports aborted worker loads from the reload itself as console errors; the page
+      // was already asserted clean before the reload.
+      if (browserName !== 'firefox') {
+        await assertCleanPage(collectors);
+      }
     });
 
     test('imports a folder, drops ignored directories, and collapses folders by keyboard', async ({

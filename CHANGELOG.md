@@ -18,7 +18,7 @@ This changelog separates **development changelog versions** (`DEV-NNNN`, monoton
 - **Project Explorer (M3, P1):** a toolbar **Project** button toggles a left pane (`bindExplorer.ts`) wired to `IndexedDbFs` and `xmlens.project.json`. It creates, selects, and deletes Projects (inline confirmation); imports a folder through `<input webkitdirectory>` or individual files; lists files as an ARIA tree (roving focus, arrow/Home/End/Enter keys, collapsible folders); opens a file in an editor tab; shows file kinds (XML, XSD, XSLT, Schematron, catalog) and lets the user mark roots and catalogs, which are saved to the manifest. The last Project and the open/closed pane state persist in `localStorage`; Project data persists in IndexedDB.
 - **Pure helpers with tests (`packages/app/src/project/`, 21 tests):** `projectModel.ts` (kind inference, manifest role helpers, explorer row building) and `importEntries.ts` (`planImport`: shared-root stripping, `normalizeProjectPath` validation, ignored `.git`/`node_modules`, 5000-file / 16 MiB-per-file / 256 MiB-total caps, case-collision count).
 - **i18n:** `toolbar.project` and `explorer.*` keys in `locales/en.json` and `locales/ja.json`.
-- **E2E (`tests/e2e/explorer.spec.ts`):** create, import, mark root, open in tab, reload persistence, delete, folder import, and keyboard collapse in `en` and `ja`, with axe checks (skipped on Firefox as elsewhere).
+- **E2E (`tests/e2e/explorer.spec.ts`):** create, import, mark root, open in tab, reload persistence, delete, folder import, and keyboard collapse in `en` and `ja`, with axe checks (skipped on Firefox as elsewhere). The post-reload clean-page assertion is skipped on Firefox because the reload itself logs `NS_BINDING_ABORTED` worker errors.
 
 ### Changed
 
