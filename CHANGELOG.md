@@ -7,6 +7,26 @@ This changelog separates **development changelog versions** (`DEV-NNNN`, monoton
 
 (none)
 
+## [DEV-0067] - 2026-12-05
+
+- **Sync:** direct
+- **Tool:** Claude Code
+- **Refs:** packages/core/src/documentTier.ts, packages/core/src/xmlStats.ts, packages/workers/src/protocol.ts, packages/workers/src/handler.ts, packages/workers/src/client.ts, packages/app/src/app/constants.ts, packages/app/src/app/checkPipeline.ts, packages/app/src/decodeXml.ts, tests/e2e/large-files.spec.ts, docs/adr/0017-large-document-tiers.md, locales/en.json, locales/ja.json
+
+### Added
+
+- **Document size tiers (`ADR-0017`, `packages/core/src/documentTier.ts`):** `classifyDocumentTier`, `classifyDocumentText`, `estimateElementCount`, and allocation-free `utf8ByteLengthOfString`; `normal` (`< 5 MiB`, `<= 150,000` elements), `large` (`5-20 MiB` or denser), `huge` (`> 20 MiB`), `refused` (`> 50 MiB`).
+- **Streaming statistics:** `computeXmlStatsStreaming` in `@xmlens/core` (chunk-boundary-safe, absolute UTF-16 hot-spot offsets, results identical to `computeXmlStats`) and the worker request `computeXmlStatsFromBytes` / `AnalysisWorkerClient.computeStatsFromBytes` decoding with `TextDecoder {stream: true}` in 1 MiB chunks (`LARGE_TIER_TIMEOUT_MS = 30 s`).
+- **Huge tier in the app:** files `> 20 MiB` up to `50 MiB` open read-only with an empty editor and streaming statistics only (`ValidationStatus` `huge`, `DocumentTabState.hugeFileBytes`, `XmlEditor.createEmptyState(text, { readOnly })`); Save/Format/Check/Snippet/XSD/DTD/Schematron buttons are disabled for such tabs. Files `> 50 MiB` are refused.
+- **Tests:** unit tests for tiers, streaming parity, the worker request, app tier policy, view models, and the file loader; `tests/e2e/large-files.spec.ts` (Large, Huge, hard-cap refusal; `en`/`ja`).
+- **Localization:** `preview.hugeReadOnly`, `statusBar.hugeReadOnly` (Japanese wording flagged `needs-ja-review`).
+
+### Changed
+
+- **Limits:** `MAX_PREVIEW_BYTES` (1 MiB) replaced by `MAX_EDITABLE_BYTES` (20 MiB) and `MAX_FILE_BYTES` (50 MiB); `loadAndDecodeXmlFile` now takes `{ maxEditableBytes, maxFileBytes }` and returns `huge` instead of `too-large` for oversized-but-acceptable files. Large documents use `30 s` worker timeouts (`WellFormednessWorkerClient.check` gained `callOptions`), an `800 ms` typing debounce, and a `32 MiB` Format output cap (normal `8 MiB`; `format-failed` now carries `limitMb`).
+- **E2E (`tests/e2e/app.spec.ts`):** the former "rejects >1 MiB files" assertion now expects such a file to open as a normal document.
+- **Documentation (`docs/adr/0017-large-document-tiers.md`, `docs/feature-matrix.md`):** ADR-0017 marked implemented with implementation notes (including the retained `500,000`-element cap on streamed statistics); feature matrix updated.
+
 ## [DEV-0066] - 2026-12-05
 
 - **Sync:** direct

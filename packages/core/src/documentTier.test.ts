@@ -33,10 +33,20 @@ describe('classifyDocumentTier', () => {
 });
 
 describe('utf8ByteLengthOfString', () => {
-  it('matches TextEncoder for ASCII, CJK, astral, and lone surrogates', () => {
-    const samples = ['', 'abc', '日本語', 'a𠮷b', '\uD800', '\uD800x', 'x\uDC00', 'é€'];
-    for (const sample of samples) {
-      expect(utf8ByteLengthOfString(sample)).toBe(new TextEncoder().encode(sample).byteLength);
+  it('counts UTF-8 bytes like TextEncoder for ASCII, CJK, astral, and lone surrogates', () => {
+    // Expected values are TextEncoder results (lone surrogates encode as U+FFFD = 3 bytes).
+    const samples: readonly (readonly [string, number])[] = [
+      ['', 0],
+      ['abc', 3],
+      ['日本語', 9],
+      ['a\u{20BB7}b', 6],
+      ['\uD800', 3],
+      ['\uD800x', 4],
+      ['x\uDC00', 4],
+      ['\u00e9\u20ac', 5],
+    ];
+    for (const [sample, bytes] of samples) {
+      expect(utf8ByteLengthOfString(sample)).toBe(bytes);
     }
   });
 });

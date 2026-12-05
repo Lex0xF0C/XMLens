@@ -1,6 +1,6 @@
 # ADR-0017: Spike S5 — Large Document Performance Measurements & Size-Tier Proposal
 
-- **Status:** Accepted (open decisions 1–6 decided by the maintainer on 2026-12-05; implementation pending)
+- **Status:** Accepted and implemented (open decisions 1–6 decided by the maintainer on 2026-12-05; implemented in `DEV-0067`)
 - **Date:** 2026-12-03
 - **Related:** `docs/IMPLEMENTATION_PLAN.md` §5.4 / §7 / §8 (Spike S5, M2), `docs/feature-matrix.md` §5, `ADR-0003`, `ADR-0012`, `ADR-0014`, `ADR-0015`
 
@@ -146,7 +146,7 @@ Two candidate tier models are presented for maintainer selection before M2 large
 
 ## Decisions (Maintainer, 2026-12-05)
 
-The maintainer accepted the recommended option for each former open decision. Implementation is not done yet.
+The maintainer accepted the recommended option for each former open decision. Implemented in `DEV-0067` (see "Implementation notes").
 
 1. **Tier boundaries — Option B:** Normal is `< 5 MiB` and `<= 150,000` elements; Large is `5–20 MiB` or more than `150,000` elements up to `500,000`; Huge is `> 20 MiB`. Both byte size and element count gate the tier.
 2. **`MAX_PREVIEW_BYTES`:** stays `1 MiB` until the tier mechanism lands, and is raised together with it (not before).
@@ -155,6 +155,16 @@ The maintainer accepted the recommended option for each former open decision. Im
 5. **Element cap and timeouts:** keep `DEFAULT_MAX_NODES = DEFAULT_MAX_ELEMENTS = 500_000` as the hard boundary; raise worker timeouts (about `30 s`) only for Large/Huge requests.
 6. **`20 MB` statistics:** implement true chunked streaming (`TextDecoder` `{ stream: true }` + `SaxesParser.write(chunk)` in the worker) so peak memory stays bounded.
 7. **Huge tier behavior (added):** read-only view plus streaming statistics; reject files above a hard cap (for example `50 MiB`, exact value set at implementation).
+
+## Implementation notes (`DEV-0067`)
+
+- **Policy:** `@xmlens/core` `documentTier.ts` (`classifyDocumentTier`, `classifyDocumentText`, `estimateElementCount`, allocation-free `utf8ByteLengthOfString`). Constants: normal `< 5 MiB` and `<= 150,000` elements, editable up to `20 MiB`, hard cap `50 MiB`. The element count is a cheap `<`-name-start estimate (comments/CDATA can over-count slightly, which only promotes to `large`) and is only computed when it can change the result.
+- **Limits replaced:** `MAX_PREVIEW_BYTES` (1 MiB) is gone. `packages/app/src/app/constants.ts` holds `MAX_EDITABLE_BYTES` (20 MiB), `MAX_FILE_BYTES` (50 MiB) and `policyForText`/`policyForTier`.
+- **Large:** worker timeout `LARGE_TIER_TIMEOUT_MS = 30 s` for well-formedness, outline, treemap, stats, cursor XPath and Format (`WellFormednessWorkerClient.check` gained `callOptions`); typing debounce `800 ms`; Format output cap `32 MiB` (normal `8 MiB`). Because `ADR-0012` Format output can expand a lot for deep documents, the cap still rejects those with `preview.formatOutputTooLarge` carrying the tier limit.
+- **Huge (decision 7):** files `> 20 MiB` (raw size, or decoded size for expanded legacy encodings) and `<= 50 MiB` open in a read-only, empty editor (no text preview: a partial text would make Format/Save/validation/XPath operate on the wrong content). The raw bytes stay in `tab.loadedFileBytes` (`hugeFileBytes` marks the tab), Save/Format/Check/Snippet/XSD/DTD/Schematron buttons are disabled, Outline/Treemap show the size-limit message, and Statistics stream through `computeXmlStatsFromBytes` (`1 MiB` decode chunks, bounded transient memory). Files `> 50 MiB` are refused.
+- **Decision 5 caveat:** the `500,000`-element cap still applies to streamed statistics (they report `truncated`). Streaming memory does not grow with element count, so a maintainer may later lift the cap for the streaming path only.
+- **Streaming parity:** `computeXmlStatsStreaming` produces results identical to `computeXmlStats` (tests split input at arbitrary chunk boundaries); malformed streamed input yields a single `XML_SYNTAX_ERROR` diagnostic with the parser message because the whole-string fallback diagnostics need the full text.
+- **Verification:** unit tests (core tiers, streaming parity, worker request, app policy/view model, file loader) and `tests/e2e/large-files.spec.ts` (Large 6 MiB opens and shows statistics, Huge 21 MiB read-only streaming statistics, 51 MiB refusal; `en`/`ja`, axe outside Firefox). Chromium headless shell measured `~2 s` for Large open + stats and `~4 s` for the 21 MiB Huge flow in the CI-like container.
 
 ## Unverified (Out of Scope for Node Spike S5)
 

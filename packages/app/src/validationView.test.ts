@@ -465,7 +465,9 @@ describe('huge tier status (ADR-0017)', () => {
   });
 
   it('hides the cursor XPath breadcrumb', () => {
-    expect(resolveEffectiveXPathStatus(huge, { kind: 'path', breadcrumb: '/a' })).toEqual({
+    expect(
+      resolveEffectiveXPathStatus(huge, { kind: 'path', breadcrumb: '/a', xpath: '/a' }),
+    ).toEqual({
       kind: 'none',
     });
   });
