@@ -1,0 +1,15 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<xliff xmlns="urn:oasis:names:tc:xliff:document:1.2" version="1.2">
+  <file original="sample.txt" source-language="en" target-language="ja" datatype="plaintext">
+    <body>
+      <trans-unit id="1">
+        <source>Hello</source>
+        <target>こんにちは</target>
+      </trans-unit>
+      <trans-unit id="2">
+        <source>Goodbye</source>
+        <target>さようなら</target>
+      </trans-unit>
+    </body>
+  </file>
+</xliff>

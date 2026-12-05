@@ -1,0 +1,42 @@
+{
+  "schemaVersion": 1,
+  "id": "xliff",
+  "name": {
+    "en": "XLIFF 1.2 / 2.x",
+    "ja": "XLIFF 1.2 / 2.x"
+  },
+  "standard": "XLIFF (OASIS)",
+  "namespaces": ["urn:oasis:names:tc:xliff:document:1.2", "urn:oasis:names:tc:xliff:document:2.0"],
+  "userSuppliedSchemas": [
+    {
+      "fileName": "xliff-core-1.2-strict.xsd",
+      "noteKey": "profile.schemaNote.xliff12"
+    },
+    {
+      "fileName": "xliff_core_2.0.xsd",
+      "noteKey": "profile.schemaNote.xliff2"
+    }
+  ],
+  "files": [
+    {
+      "path": "schematron/xliff12-checks.sch",
+      "role": "schematron"
+    },
+    {
+      "path": "schematron/xliff2-checks.sch",
+      "role": "schematron"
+    },
+    {
+      "path": "samples/sample-1.2.xlf",
+      "role": "sample"
+    },
+    {
+      "path": "samples/sample-2.0.xlf",
+      "role": "sample"
+    },
+    {
+      "path": "PROVENANCE.md",
+      "role": "provenance"
+    }
+  ]
+}

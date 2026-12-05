@@ -7,8 +7,10 @@ import {
   createEmptyManifest,
   loadProjectManifest,
   PROJECT_MANIFEST_PATH,
+  profileProjectFolder,
   saveProjectManifest,
   type FileStat,
+  type ProfileManifest,
   type ProjectManifest,
 } from '@xmlens/project';
 import {
@@ -21,6 +23,7 @@ import {
   type ProjectInfo,
 } from '../projectStorage/indexedDbFs';
 import { planImport, totalSkipped } from '../project/importEntries';
+import { loadProfileFiles, listProfiles } from '../profiles/registry';
 import { triggerBlobDownload } from '../saveXml';
 import type { ProjectContext } from '../project/projectContext';
 import {
@@ -110,6 +113,7 @@ export function createExplorer(
   let pendingConfirm: PendingConfirm | null = null;
   let status: StatusMessage | null = null;
   let busy = false;
+  let profiles: readonly ProfileManifest[] = [];
 
   // ---- static DOM ----
   const projectField = createEl('div', { className: 'control-group explorer-project-field' });
@@ -130,6 +134,17 @@ export function createExplorer(
   const importFilesBtn = makeBtn('explorer-import-files-button');
   const importZipBtn = makeBtn('explorer-import-zip-button');
   const exportZipBtn = makeBtn('explorer-export-zip-button');
+  const profileSelect = createEl('select', {
+    className: 'tb-select',
+    attrs: { id: 'explorer-profile-select' },
+  });
+  const profileLabel = createEl('label', {
+    className: 'control-label',
+    attrs: { for: 'explorer-profile-select' },
+  });
+  const addProfileBtn = makeBtn('explorer-add-profile-button');
+  const profileRow = createEl('div', { className: 'explorer-row' });
+  profileRow.append(profileLabel, profileSelect, addProfileBtn);
   const deleteProjectBtn = makeBtn('explorer-delete-project-button');
   const actionRow = createEl('div', { className: 'explorer-row' });
   actionRow.append(
@@ -228,6 +243,7 @@ export function createExplorer(
   explorerBody.append(
     projectField,
     actionRow,
+    profileRow,
     folderInput,
     filesInput,
     zipInput,
@@ -308,6 +324,8 @@ export function createExplorer(
     }
     exportZipBtn.disabled = busy || !hasProject || entries.length === 0;
     exportZipBtn.hidden = !hasProject;
+    addProfileBtn.disabled = busy || profiles.length === 0;
+    profileRow.hidden = profiles.length === 0;
     projectSelect.disabled = busy || projects.length === 0;
     deleteProjectBtn.disabled = busy || !hasProject;
     deleteProjectBtn.hidden = !hasProject;
@@ -631,6 +649,60 @@ export function createExplorer(
     );
   };
 
+  const renderProfileSelect = (): void => {
+    profileSelect.replaceChildren(
+      ...profiles.map((p) =>
+        createEl('option', { text: p.name[ctx.state.locale], attrs: { value: p.id } }),
+      ),
+    );
+  };
+
+  /** Copies a bundled pack into the Project under `profiles/<id>/` (user-supplied schemas excluded). */
+  const addProfilePack = async (): Promise<void> => {
+    const profile = profiles.find((p) => p.id === profileSelect.value);
+    if (!profile || !db) {
+      return;
+    }
+    if (!currentId) {
+      await createNewProject(profile.name[ctx.state.locale]);
+    }
+    const id = currentId;
+    if (!id) {
+      return;
+    }
+    const fs = fsFor(id);
+    const folder = profileProjectFolder(profile.id);
+    let count = 0;
+    for (const file of await loadProfileFiles(profile)) {
+      const result = await fs.write(`${folder}/${file.path}`, file.bytes);
+      if (!result.ok) {
+        setStatus({ key: 'explorer.status.storageError', kind: 'error' });
+        return;
+      }
+      count += 1;
+    }
+    await reloadEntries();
+    const name = profile.name[ctx.state.locale];
+    if (profile.userSuppliedSchemas.length === 0) {
+      setStatus({
+        key: 'explorer.status.profileAdded',
+        params: { name, count, folder },
+        kind: 'info',
+      });
+    } else {
+      setStatus({
+        key: 'explorer.status.profileAddedSchemas',
+        params: {
+          name,
+          count,
+          folder,
+          schemas: profile.userSuppliedSchemas.map((s) => s.fileName).join(', '),
+        },
+        kind: 'info',
+      });
+    }
+  };
+
   const exportZip = async (): Promise<void> => {
     const id = currentId;
     if (!id || entries.length === 0) {
@@ -883,6 +955,14 @@ export function createExplorer(
     });
   });
 
+  addProfileBtn.addEventListener('click', () => {
+    void guarded(async () => {
+      await ensureInitialized();
+      await addProfilePack();
+      renderAll();
+    });
+  });
+
   deleteProjectBtn.addEventListener('click', () => {
     pendingConfirm = { type: 'project' };
     renderConfirm();
@@ -1068,6 +1148,9 @@ export function createExplorer(
     importFilesBtn.textContent = t('explorer.action.importFiles');
     importZipBtn.textContent = t('explorer.action.importZip');
     exportZipBtn.textContent = t('explorer.action.exportZip');
+    profileLabel.textContent = t('explorer.profileLabel');
+    addProfileBtn.textContent = t('explorer.action.addProfile');
+    renderProfileSelect();
     deleteProjectBtn.textContent = t('explorer.action.deleteProject');
     nameLabel.textContent = t('explorer.nameLabel');
     createBtn.textContent = t('explorer.action.create');
@@ -1078,6 +1161,12 @@ export function createExplorer(
     removeFileBtn.textContent = t('explorer.action.removeFile');
     renderAll();
   };
+
+  void listProfiles().then((list) => {
+    profiles = list;
+    renderProfileSelect();
+    syncDisabled();
+  });
 
   if (readStorage(STORAGE_EXPLORER_OPEN_KEY) === '1') {
     void openPane();

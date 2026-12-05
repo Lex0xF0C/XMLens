@@ -714,5 +714,14 @@
   "explorer.zipError.unsupported-entry": "暗号化・重複・未対応方式のエントリが含まれています。",
   "explorer.zipError.size-mismatch": "エントリのサイズがヘッダーと一致しません。",
   "explorer.zipError.crc-mismatch": "エントリの CRC-32 検査に失敗しました(アーカイブが破損しています)。",
-  "explorer.zipError.corrupt": "アーカイブが破損しています。"
+  "explorer.zipError.corrupt": "アーカイブが破損しています。",
+  "explorer.profileLabel": "プロファイルパック",
+  "explorer.action.addProfile": "プロファイルパックを追加",
+  "explorer.status.profileAdded": "プロファイルパック「{name}」({count} 個のファイル)を {folder} に追加しました。",
+  "explorer.status.profileAddedSchemas": "プロファイルパック「{name}」({count} 個のファイル)を {folder} に追加しました。公式スキーマで検証するには、{schemas} をご自身でプロジェクトに追加してください。XMLens はスキーマを同梱せず、ダウンロードもしません。",
+  "profile.schemaNote.akn": "OASIS が公開する Akoma Ntoso 3.0 の XML スキーマ。",
+  "profile.schemaNote.xliff12": "OASIS が公開する XLIFF 1.2 コアの XML スキーマ。",
+  "profile.schemaNote.xliff2": "OASIS が公開する XLIFF 2.x コアの XML スキーマ。",
+  "profile.schemaNote.legalruleml": "OASIS が公開する LegalRuleML コアの XML スキーマ。",
+  "profile.schemaNote.cvrf": "OASIS が公開する CVRF 1.2 の XML スキーマ。"
 }

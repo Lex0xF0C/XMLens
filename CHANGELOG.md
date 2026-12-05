@@ -7,6 +7,20 @@ This changelog separates **development changelog versions** (`DEV-NNNN`, monoton
 
 (none)
 
+## [DEV-0076] - 2026-12-05
+
+- **Sync:** direct
+- **Tool:** Claude Code
+- **Refs:** profiles/, packages/project/src/profile.ts, packages/app/src/profiles/registry.ts, packages/app/src/app/bindExplorer.ts, tests/e2e/profiles.spec.ts, docs/adr/0023-profile-pack-bundling-policy.md, locales/en.json, locales/ja.json
+
+### Added
+
+- **Profile Packs (`ADR-0023`):** `profiles/akn`, `profiles/legalruleml`, `profiles/cvrf`, `profiles/xliff` (1.2 and 2.x rules), and `profiles/generic`, each with `profile.json`, XMLens-authored Schematron convenience rules, synthetic sample documents, and a `PROVENANCE.md` stating that no third-party file is bundled. Namespaces were taken from the public OASIS namespace documents (CVRF 1.2, LegalRuleML 1.0).
+- **Manifest model (`packages/project/src/profile.ts`):** `parseProfileManifest`, `detectProfiles`, `profileProjectFolder` (pure, DOM-free, with tests).
+- **Project Explorer "Add profile pack":** a pack is loaded lazily from the app's own bundle (`packages/app/src/profiles/registry.ts`, Vite `import.meta.glob` with `?raw`) and copied into the Project under `profiles/<id>/`; the status message names the official schema file the user must add themselves. New `explorer.*` and `profile.schemaNote.*` locale keys (en/ja, Japanese marked `needs-ja-review`).
+- **Tests:** `packages/project/src/profile.test.ts`, `packages/app/src/profiles/registry.test.ts` (manifests, provenance statement, well-formed samples, Schematron parse, samples satisfy their rules, rules report realistic mistakes), and `tests/e2e/profiles.spec.ts` (`en`/`ja`, axe).
+- **Documentation:** `docs/adr/0023-profile-pack-bundling-policy.md` records the maintainer's decision (user-supplied schemas by default; bundle a file only after its license is verified); `docs/feature-matrix.md` and open decision #6 in `docs/IMPLEMENTATION_PLAN.md` updated.
+
 ## [DEV-0075] - 2026-12-05
 
 - **Sync:** direct

@@ -1,0 +1,30 @@
+{
+  "schemaVersion": 1,
+  "id": "legalruleml",
+  "name": {
+    "en": "LegalRuleML",
+    "ja": "LegalRuleML"
+  },
+  "standard": "LegalRuleML (OASIS)",
+  "namespaces": ["http://docs.oasis-open.org/legalruleml/ns/v1.0/"],
+  "userSuppliedSchemas": [
+    {
+      "fileName": "legalruleml-core.xsd",
+      "noteKey": "profile.schemaNote.legalruleml"
+    }
+  ],
+  "files": [
+    {
+      "path": "schematron/legalruleml-checks.sch",
+      "role": "schematron"
+    },
+    {
+      "path": "samples/sample-legalruleml.xml",
+      "role": "sample"
+    },
+    {
+      "path": "PROVENANCE.md",
+      "role": "provenance"
+    }
+  ]
+}

@@ -1,0 +1,4 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<lrml:LegalRuleML xmlns:lrml="http://docs.oasis-open.org/legalruleml/ns/v1.0/">
+  <lrml:Statements xml:id="statements-1"/>
+</lrml:LegalRuleML>

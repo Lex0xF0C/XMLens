@@ -714,5 +714,14 @@
   "explorer.zipError.unsupported-entry": "The archive contains an encrypted, duplicate, or unsupported entry.",
   "explorer.zipError.size-mismatch": "An entry size does not match its header.",
   "explorer.zipError.crc-mismatch": "An entry failed its CRC-32 check (corrupted archive).",
-  "explorer.zipError.corrupt": "The archive is corrupted."
+  "explorer.zipError.corrupt": "The archive is corrupted.",
+  "explorer.profileLabel": "Profile pack",
+  "explorer.action.addProfile": "Add profile pack",
+  "explorer.status.profileAdded": "Added profile pack \"{name}\" ({count} files) under {folder}.",
+  "explorer.status.profileAddedSchemas": "Added profile pack \"{name}\" ({count} files) under {folder}. To validate against the official schema, add {schemas} to the Project yourself; XMLens does not bundle or download it.",
+  "profile.schemaNote.akn": "Akoma Ntoso 3.0 XML Schema, published by OASIS.",
+  "profile.schemaNote.xliff12": "XLIFF 1.2 core XML Schema, published by OASIS.",
+  "profile.schemaNote.xliff2": "XLIFF 2.x core XML Schema, published by OASIS.",
+  "profile.schemaNote.legalruleml": "LegalRuleML core XML Schema, published by OASIS.",
+  "profile.schemaNote.cvrf": "CVRF 1.2 XML Schema, published by OASIS."
 }

@@ -1,0 +1,30 @@
+{
+  "schemaVersion": 1,
+  "id": "cvrf",
+  "name": {
+    "en": "CVRF 1.2 (XML)",
+    "ja": "CVRF 1.2(XML)"
+  },
+  "standard": "CVRF 1.2 (OASIS CSAF TC; the XML predecessor of CSAF 2.x, which is JSON)",
+  "namespaces": ["http://docs.oasis-open.org/csaf/ns/csaf-cvrf/v1.2/cvrf"],
+  "userSuppliedSchemas": [
+    {
+      "fileName": "cvrf.xsd",
+      "noteKey": "profile.schemaNote.cvrf"
+    }
+  ],
+  "files": [
+    {
+      "path": "schematron/cvrf-checks.sch",
+      "role": "schematron"
+    },
+    {
+      "path": "samples/sample-cvrf.xml",
+      "role": "sample"
+    },
+    {
+      "path": "PROVENANCE.md",
+      "role": "provenance"
+    }
+  ]
+}

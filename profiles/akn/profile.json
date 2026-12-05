@@ -1,0 +1,30 @@
+{
+  "schemaVersion": 1,
+  "id": "akn",
+  "name": {
+    "en": "Akoma Ntoso (LegalDocML)",
+    "ja": "Akoma Ntoso(LegalDocML)"
+  },
+  "standard": "LegalDocML / Akoma Ntoso (OASIS)",
+  "namespaces": ["http://docs.oasis-open.org/legaldocml/ns/akn/3.0"],
+  "userSuppliedSchemas": [
+    {
+      "fileName": "akomantoso30.xsd",
+      "noteKey": "profile.schemaNote.akn"
+    }
+  ],
+  "files": [
+    {
+      "path": "schematron/akn-checks.sch",
+      "role": "schematron"
+    },
+    {
+      "path": "samples/sample-act.xml",
+      "role": "sample"
+    },
+    {
+      "path": "PROVENANCE.md",
+      "role": "provenance"
+    }
+  ]
+}

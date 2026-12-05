@@ -144,3 +144,14 @@ export {
   type ZipInputFile,
   type ZipLimits,
 } from './zip';
+
+export {
+  detectProfiles,
+  parseProfileManifest,
+  profileProjectFolder,
+  type ParseProfileResult,
+  type ProfileFile,
+  type ProfileFileRole,
+  type ProfileManifest,
+  type ProfileSchemaRequirement,
+} from './profile';

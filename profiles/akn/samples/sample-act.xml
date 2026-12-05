@@ -1,0 +1,32 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<akomaNtoso xmlns="http://docs.oasis-open.org/legaldocml/ns/akn/3.0">
+  <act name="sample">
+    <meta>
+      <identification source="#source">
+        <FRBRWork>
+          <FRBRthis value="/akn/xx/act/2026/sample/main"/>
+          <FRBRuri value="/akn/xx/act/2026/sample"/>
+          <FRBRdate date="2026-01-01" name="enactment"/>
+          <FRBRauthor href="#source"/>
+          <FRBRcountry value="xx"/>
+        </FRBRWork>
+      </identification>
+    </meta>
+    <body>
+      <article eId="art_1">
+        <num>1</num>
+        <heading>Scope</heading>
+        <paragraph eId="art_1__para_1">
+          <content><p>This sample refers to <ref href="#art_2">the next article</ref>.</p></content>
+        </paragraph>
+      </article>
+      <article eId="art_2">
+        <num>2</num>
+        <heading>Definitions</heading>
+        <paragraph eId="art_2__para_1">
+          <content><p>A synthetic example paragraph.</p></content>
+        </paragraph>
+      </article>
+    </body>
+  </act>
+</akomaNtoso>

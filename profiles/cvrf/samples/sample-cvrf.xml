@@ -1,0 +1,21 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<cvrfdoc xmlns="http://docs.oasis-open.org/csaf/ns/csaf-cvrf/v1.2/cvrf" xmlns:vuln="http://docs.oasis-open.org/csaf/ns/csaf-cvrf/v1.2/vuln">
+  <DocumentTitle>Synthetic advisory</DocumentTitle>
+  <DocumentType>Security Advisory</DocumentType>
+  <DocumentPublisher Type="Vendor">
+    <ContactDetails>security@example.invalid</ContactDetails>
+  </DocumentPublisher>
+  <DocumentTracking>
+    <Identification><ID>XMLENS-SAMPLE-0001</ID></Identification>
+    <Status>Final</Status>
+    <Version>1.0</Version>
+    <RevisionHistory>
+      <Revision><Number>1.0</Number><Date>2026-01-01T00:00:00Z</Date><Description>Initial release</Description></Revision>
+    </RevisionHistory>
+    <InitialReleaseDate>2026-01-01T00:00:00Z</InitialReleaseDate>
+    <CurrentReleaseDate>2026-01-01T00:00:00Z</CurrentReleaseDate>
+  </DocumentTracking>
+  <vuln:Vulnerability Ordinal="1">
+    <vuln:Title>Synthetic issue</vuln:Title>
+  </vuln:Vulnerability>
+</cvrfdoc>

@@ -1,0 +1,33 @@
+{
+  "schemaVersion": 1,
+  "id": "generic",
+  "name": {
+    "en": "Generic XSD / XSLT / Schematron",
+    "ja": "汎用 XSD / XSLT / Schematron"
+  },
+  "standard": "W3C XML Schema, XSLT, and ISO Schematron (sample trio written by XMLens)",
+  "namespaces": [],
+  "userSuppliedSchemas": [],
+  "files": [
+    {
+      "path": "samples/items.xsd",
+      "role": "sample"
+    },
+    {
+      "path": "samples/items.xsl",
+      "role": "sample"
+    },
+    {
+      "path": "schematron/items.sch",
+      "role": "schematron"
+    },
+    {
+      "path": "samples/items.xml",
+      "role": "sample"
+    },
+    {
+      "path": "PROVENANCE.md",
+      "role": "provenance"
+    }
+  ]
+}
