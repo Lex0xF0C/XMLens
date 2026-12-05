@@ -264,6 +264,9 @@ export function createXmlEditorAriaAttributes(ariaLabel: string): Record<string,
   return {
     'aria-label': ariaLabel,
     spellcheck: 'false',
+    // Explicit tab stop so axe `scrollable-region-focusable` recognizes keyboard access to the
+    // scrollable `.cm-scroller` once the document is taller than the viewport.
+    tabindex: '0',
   };
 }
 

@@ -7,6 +7,18 @@ This changelog separates **development changelog versions** (`DEV-NNNN`, monoton
 
 (none)
 
+## [DEV-0040] - 2026-12-05
+
+- **Sync:** direct
+- **Tool:** Claude Code
+- **Refs:** packages/app/src/editor/xmlEditorCore.ts, packages/app/src/editor/xmlEditorCore.test.ts, tests/e2e/outline.spec.ts, CHANGELOG.md
+
+### Fixed
+
+- **CI E2E failure on `outline.spec.ts` virtualization test (introduced by DEV-0038):**
+  - Added an explicit `tabindex="0"` to the CodeMirror content attributes (`createXmlEditorAriaAttributes`) so axe `scrollable-region-focusable` passes when the editor `.cm-scroller` becomes scrollable for tall documents; updated the matching unit test.
+  - Fixed the E2E search step: CodeMirror commits a typed query on keyup, so the first `Enter` only commits it. The test now presses `Enter` twice and waits for `data-caret-offset` to move before pressing `Escape`.
+
 ## [DEV-0039] - 2026-12-05
 
 - **Sync:** direct

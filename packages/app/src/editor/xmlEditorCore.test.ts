@@ -233,6 +233,7 @@ describe('xmlEditorCore (Node / pure EditorState)', () => {
     expect(state.facet(EditorView.contentAttributes)).toContainEqual({
       'aria-label': 'XML 入力',
       spellcheck: 'false',
+      tabindex: '0',
     });
     expect(state.facet(EditorView.cspNonce)).toBe('');
 

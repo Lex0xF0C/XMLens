@@ -272,7 +272,13 @@ for (const locale of LOCALES) {
       const searchInput = page.locator('#cm-host .cm-search input[name="search"]');
       await expect(searchInput).toBeVisible();
       await searchInput.fill('target-2400');
+      // CodeMirror commits the typed query on keyup, so the first Enter only commits it and the
+      // second Enter jumps to the (unique) match.
       await searchInput.press('Enter');
+      await searchInput.press('Enter');
+      await expect
+        .poll(() => page.locator('#cm-host').getAttribute('data-caret-offset'))
+        .not.toBe('0');
       await searchInput.press('Escape');
 
       const distantItem = tree.locator('[data-node-id="2400"]');
