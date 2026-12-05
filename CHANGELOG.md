@@ -7,6 +7,20 @@ This changelog separates **development changelog versions** (`DEV-NNNN`, monoton
 
 (none)
 
+## [DEV-0083] - 2026-12-05
+
+- **Sync:** direct
+- **Tool:** Claude Code
+- **Refs:** SECURITY.md, SECURITY.ja.md
+
+### Changed
+
+- **Vulnerability reporting contact:** `SECURITY.md` now names GitHub Private Vulnerability Reporting (confirmed enabled by the maintainer) as the reporting channel, with the advisory link and no e-mail address.
+
+### Added
+
+- **`SECURITY.ja.md`:** Japanese translation of the security policy (`needs-ja-review`).
+
 ## [DEV-0082] - 2026-12-05
 
 - **Sync:** direct

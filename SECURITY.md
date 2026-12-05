@@ -1,6 +1,6 @@
 # Security Policy
 
-> **Draft (English only) — `needs-ja-review`:** Japanese translation is pending.
+Japanese version: [SECURITY.ja.md](./SECURITY.ja.md) (`needs-ja-review`).
 
 ## Security & Privacy Model
 
@@ -23,10 +23,7 @@ XMLens is currently pre-1.0. Security fixes are applied on `main` and deployed t
 
 Please **do not** open a public GitHub issue for suspected security vulnerabilities (including XSS, CSP bypasses, XXE / entity-expansion DoS, or supply-chain issues).
 
-Instead:
-
-1. Use **GitHub Private Vulnerability Reporting** (Security advisories on the repository's **Security** tab) if enabled on the repository.
-2. If private reporting is unavailable, contact the repository maintainers privately before disclosing details publicly (maintainer contact details to be finalized before v1.0).
+Instead, use **GitHub Private Vulnerability Reporting**, which is enabled on this repository: open the repository's **Security** tab and choose **Report a vulnerability**, or go directly to <https://github.com/Lex0xF0C/XMLens/security/advisories/new>. Reports stay private between you and the maintainers until a fix is ready. No e-mail address is used for reports.
 
 Please include:
 
