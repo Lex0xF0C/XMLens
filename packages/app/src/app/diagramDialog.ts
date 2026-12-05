@@ -21,6 +21,7 @@ import { checkCrossFileReferences } from '../diagram/crossFileRefs';
 import { createEl } from './dom';
 import { triggerBlobDownload } from '../saveXml';
 import { buildProjectXsdBundle } from '../xsd/xsdBundle';
+import { loadProjectSchemaTexts } from '../xsd/projectSchemaTexts';
 import type { ProjectContext } from '../project/projectContext';
 import type { AppActions, AppContext } from './context';
 
@@ -125,32 +126,6 @@ export function createDiagramDialog(ctx: AppContext): Pick<AppActions, 'applyDia
     d.textBody.replaceChildren();
   };
 
-  /** Schema documents reachable from the active Project file (include/import closure), if any. */
-  const projectSchemaTexts = async (): Promise<string[]> => {
-    const binding = state.projectBindings.get(state.tabsManager.activeTabId);
-    const ctxProject = binding === undefined ? null : await actions.loadProjectContext();
-    if (
-      binding === undefined ||
-      ctxProject === null ||
-      binding.projectId !== ctxProject.projectId
-    ) {
-      return [];
-    }
-    const built = await buildProjectXsdBundle(
-      ctxProject.fs,
-      ctxProject.manifest,
-      ctxProject.paths,
-      binding.path,
-    );
-    if (!built.ok) {
-      return [];
-    }
-    const decoder = new TextDecoder('utf-8');
-    return [...built.bundle.entries]
-      .filter(([uri]) => uri !== built.bundle.rootUri)
-      .map(([, bytes]) => decoder.decode(bytes));
-  };
-
   const renderSchema = async (): Promise<void> => {
     const seq = ++renderSeq;
     d.rootField.hidden = false;
@@ -158,7 +133,7 @@ export function createDiagramDialog(ctx: AppContext): Pick<AppActions, 'applyDia
     actions.saveActiveEditorSnapshot();
     const text = state.editor?.getText() ?? '';
     const wanted = d.rootSelect.value === '' ? undefined : d.rootSelect.value;
-    const additionalSchemas = await projectSchemaTexts();
+    const additionalSchemas = await loadProjectSchemaTexts(ctx);
     if (seq !== renderSeq) return;
     const result = buildXsdDiagram(text, {
       ...(wanted === undefined ? {} : { rootElement: wanted }),

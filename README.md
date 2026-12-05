@@ -15,7 +15,7 @@ See [`docs/IMPLEMENTATION_PLAN.md`](./docs/IMPLEMENTATION_PLAN.md) and [`docs/fe
 - **Edit** XML with a CodeMirror 6 editor (well-formedness checking while you type, formatting, snippets, encodings, large-file tiers).
 - **Validate** against XSD 1.0, DTD, and Schematron (own interpreter, phases, `sch:include`, SVRL export), with diagnostics you can click to jump to.
 - **Query and transform** with XPath 1.0 and XSLT 1.0; **compare** two documents structurally.
-- **Visualize** with outline, statistics, treemap, an XSD structure diagram, a Project dependency graph, and an ID reference graph (all with text alternatives; SVG/PNG export).
+- **Visualize** with outline, statistics, treemap, an XSD structure diagram, a Project dependency graph, and an ID reference graph (all with text alternatives; SVG/PNG export), plus a schema explorer that reads an XSD as a searchable table of types, cardinality, constraints, and descriptions.
 - **Organize** files as Projects (catalogs, saved validation and transformation scenarios, hardened ZIP import/export).
 - **Work offline** after the first visit (service worker, no third-party requests).
 - English and Japanese UI.

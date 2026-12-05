@@ -188,6 +188,8 @@ export interface AppActions {
   applyDiffLocale(): void;
   // diagramDialog.ts
   applyDiagramLocale(): void;
+  // schema explorer dialog (explorerDialog.ts)
+  applySchemaExplorerLocale(): void;
   // projectSearch.ts
   applyProjectSearchLocale(): void;
   // xsltTransform.ts
