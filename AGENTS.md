@@ -73,7 +73,7 @@ Before declaring any task done, run `npm run check` (and `npm run test:e2e` if U
 
 ```
 packages/core/     Pure TypeScript. No DOM, no UI. Parse, validate, xpath, diff, stats.
-packages/project/  Pure TypeScript. No DOM (@xmlens/project). RFC 3986 URI resolver/normalizer, OASIS XML Catalogs 1.1 parser/resolver, projectPath normalizer, ProjectFileSystem interface + MemoryFs, and synchronous ResourceResolver.locate() implemented; ResourceBundle, ReferenceExtractor, and Project manifest model planned in M3.
+packages/project/  Pure TypeScript. No DOM (@xmlens/project). RFC 3986 URI resolver/normalizer, OASIS XML Catalogs 1.1 parser/resolver, projectPath normalizer, ProjectFileSystem interface + MemoryFs, synchronous ResourceResolver.locate(), generic ReferenceExtractor, and async ResourceBundle builder implemented; Project manifest model and storage adapters planned in M3.
 packages/workers/  Web Worker entrypoints and typed RPC layer.
 packages/viz/      Visualization components (tree, treemap, graphs).
 packages/app/      Vite app: UI, routing, i18n wiring, browser storage adapters (IndexedDB, FSA).

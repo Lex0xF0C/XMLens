@@ -69,3 +69,41 @@ export {
   type ResourceRequest,
   type ResourceResolver,
 } from './resourceResolver';
+
+export {
+  createGenericReferenceExtractor,
+  REFERENCE_DIAGNOSTIC_KEYS,
+  SCHEMATRON_NAMESPACE,
+  XSD_NAMESPACE,
+  XSI_NAMESPACE,
+  XSLT_NAMESPACE,
+  type DeclaredReference,
+  type ExtractReferencesResult,
+  type ReferenceExtractor,
+  type ReferenceExtractorInput,
+  type ReferenceKind,
+} from './referenceExtractor';
+
+export {
+  decodeDocumentBytes,
+  XML_BYTES_DIAGNOSTIC_KEYS,
+  type DecodeDocumentBytesResult,
+  type DecodeTextFn,
+} from './xmlBytes';
+
+export {
+  BUNDLE_DIAGNOSTIC_KEYS,
+  BUNDLE_HARD_LIMITS,
+  buildResourceBundle,
+  DEFAULT_BUNDLE_LIMITS,
+  projectUriForPath,
+  type AbortSignalLike,
+  type BuildResourceBundleOptions,
+  type BuildResourceBundleResult,
+  type BundleLimits,
+  type LayerBytesProvider,
+  type ResourceBundle,
+  type ResourceBundleEdge,
+  type UnresolvedReason,
+  type UnresolvedReference,
+} from './resourceBundle';

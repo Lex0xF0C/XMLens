@@ -7,6 +7,23 @@ This changelog separates **development changelog versions** (`DEV-NNNN`, monoton
 
 (none)
 
+## [DEV-0045] - 2026-12-05
+
+- **Sync:** direct
+- **Tool:** Claude Code
+- **Refs:** packages/project/src/referenceExtractor.ts, packages/project/src/referenceExtractor.test.ts, packages/project/src/resourceBundle.ts, packages/project/src/resourceBundle.test.ts, packages/project/src/xmlBytes.ts, packages/project/src/xmlBytes.test.ts, packages/project/src/testBytes.ts, packages/project/src/index.ts, docs/adr/0009-resource-resolution-catalogs-and-security.md, docs/feature-matrix.md, AGENTS.md, CHANGELOG.md
+
+### Added
+
+- **`ReferenceExtractor` (`packages/project/src/referenceExtractor.ts`):** `createGenericReferenceExtractor()` extracts declared references with the existing pinned `saxes` dependency: `DOCTYPE` `SYSTEM`/`PUBLIC` identifiers, `xml-model` processing instructions, `xsi:schemaLocation` pairs (odd token count warns), `xsi:noNamespaceSchemaLocation`, `xs:import`/`include`/`redefine`, `xsl:import`/`include`, and `sch:include`, matched by namespace URI (prefix-independent), with start-of-construct line/column/UTF-16 offset ranges and structured diagnostics. External DTD subsets and entities are never fetched or expanded. `xml:base` is not applied.
+- **Async `buildResourceBundle` (`packages/project/src/resourceBundle.ts`):** deterministic breadth-first closure from a root URI (or `rootBytes` for unsaved buffers) using the synchronous `ResourceResolver` and `ProjectFileSystem`; cycle detection (reported as `info`), `maxDepth`/`maxFiles`/`maxTotalBytes`/`maxBytesPerFile` limits that can only be lowered (`BUNDLE_HARD_LIMITS`, larger requests clamped with a diagnostic), `AbortSignalLike` cancellation (`{ ok: false, reason: 'aborted' }`), no network access (`external-network` unresolved), optional host `loadLayerBytes` for profile/attached/catalog-external layers, dependency `edges`, recorded `versions`, defensive byte copies, and `structuredClone`-safe output with a typed complete/partial/failed result.
+- **Pure UTF-8/UTF-16 document decoder (`packages/project/src/xmlBytes.ts`):** `decodeDocumentBytes` (BOM / XML-declaration aware via `detectXmlEncoding`, strict malformed-input rejection, optional host `decodeText` for other encodings) because `TextDecoder` is unavailable under `lib: ["ES2022"]`.
+- **Tests (`packages/project/src/*.test.ts`, `testBytes.ts`):** 14 extractor, 18 bundle, and 5 decoder tests (CJK names, astral characters, CRLF, UTF-16, entity-expansion attempt, cycles, every limit, abort, order stability, isolation, `structuredClone`). `@xmlens/project` now has 134 unit tests.
+
+### Changed
+
+- **Documentation (`docs/adr/0009-resource-resolution-catalogs-and-security.md`, `docs/feature-matrix.md`, `AGENTS.md` §3):** Recorded the implemented extractor and bundle builder, the backward-compatible `ResourceBundle` extension (`edges`, `versions`, typed `unresolved` reasons), limits, and remaining gaps (`xml:base`, dynamic URIs, async `load()`, WASM consumption in Spike S4). Diagnostic keys (`REFERENCE_`, `BUNDLE_`, `XML_BYTES_`) are string constants only and are not yet registered in `locales/*.json`; registration happens when the app renders them. Bundle limits are engineering estimates and remain `unverified` on real devices. A JavaScript `Map` and `Uint8Array` cannot be frozen, so bundle immutability is by contract plus `structuredClone` for workers.
+
 ## [DEV-0044] - 2026-12-05
 
 - **Sync:** direct
