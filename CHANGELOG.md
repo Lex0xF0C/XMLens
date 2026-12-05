@@ -19,7 +19,7 @@ This changelog separates **development changelog versions** (`DEV-NNNN`, monoton
 - **Worker RPC:** `evaluateXPath` request/response in `@xmlens/workers` (strict payload validation) and `createXPathQueryWorkerClient` (single-flight; cancel and the 10 s timeout terminate the worker). 2 new tests.
 - **XPath panel (`packages/app/src/app/bindXPath.ts`, `xpathPanelDom.ts`):** a fifth side-inspector tab with expression field, Evaluate/Cancel, collapsible namespace bindings (`prefix=uri` lines, parsed by `xpath/namespaceBindings.ts`, 2 tests), localized status and error messages with the raw engine message in a collapsible detail, scalar results, and a keyboard-navigable result list. Choosing a result selects its source range in the editor (new `XmlEditor.setSelectionRange`); results from an edited document or another tab are refused as stale.
 - **i18n:** `sideTabs.xpath` and `xpath.*` keys in `locales/en.json` and `locales/ja.json`.
-- **E2E (`tests/e2e/xpath.spec.ts`):** evaluate, namespace binding, navigation, errors, not-well-formed, and stale-result flows in `en` and `ja` with axe checks. Chromium only was run locally; Firefox and WebKit run in CI.
+- **E2E (`tests/e2e/xpath.spec.ts`):** evaluate, namespace binding, navigation, errors, not-well-formed, and stale-result flows in `en` and `ja` with axe checks (skipped on Firefox as in the other specs: axe crashes the page there). Chromium was run locally; Firefox and WebKit run in CI.
 
 ### Changed
 
