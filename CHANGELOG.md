@@ -7,18 +7,6 @@ This changelog separates **development changelog versions** (`DEV-NNNN`, monoton
 
 (none)
 
-## [DEV-0047] - 2026-12-05
-
-- **Sync:** direct
-- **Tool:** Claude Code
-- **Refs:** packages/app/src/main.ts, packages/app/src/app/, vite.config.ts, AGENTS.md, docs/feature-matrix.md, CHANGELOG.md
-
-### Changed
-
-- **Split the monolithic `packages/app/src/main.ts` (3,166 lines) into cohesive modules under `packages/app/src/app/` with no behavior change:** `context.ts` (`AppState`, `AppActions`, `AppContext`, `createAppContext()`), `workbenchDom.ts`, `view.ts`, `analysisScheduling.ts`, `checkPipeline.ts`, `tabActions.ts`, `bind*.ts` event wiring, plus `prefs.ts`, `constants.ts`, `catalogs.ts`, `dom.ts`. `main.ts` is now a ~45-line entry point. The code was moved mechanically (state variables became `ctx.state.*`, cross-module calls go through `ctx.actions`); Chromium e2e (35 tests), lint, typecheck, and unit tests pass unchanged. Firefox/WebKit e2e were not run locally.
-- **`vite.config.ts`:** `build.rollupOptions.output.manualChunks` moves `@codemirror/*` and `@lezer/*` into a `vendor-codemirror` chunk (entry chunk 607 kB -> 229 kB minified), which removes the 500 kB chunk-size warning. No lazy loading was introduced, so startup behavior is unchanged.
-- **Documentation (`AGENTS.md` §3, `docs/feature-matrix.md`):** documented the new `packages/app/src/app/` layout and how to add a feature.
-
 ## [DEV-0048] - 2026-12-05
 
 - **Sync:** direct
@@ -34,6 +22,18 @@ This changelog separates **development changelog versions** (`DEV-NNNN`, monoton
 
 - **`docs/adr/0018-...` status:** records the maintainer's approval (2026-12-05) of the `libxml2-wasm` size exception (lazy-loaded) and of adding `'wasm-unsafe-eval'` to `script-src`; neither is implemented yet.
 - **Documentation (`docs/IMPLEMENTATION_PLAN.md` Open decision #3, `docs/feature-matrix.md` XSD row, `docs/adr/0009-resource-resolution-catalogs-and-security.md` status line, `AGENTS.md` §2):** point to the Spike S4 result; root `tsconfig.json` excludes `spikes/wasm-xsd/**` (its candidates are installed only in that folder, so it has its own `tsconfig.json`). No decision in `ADR-0009` is contradicted. Neither candidate is added to `package.json`, and `packages/app/index.html` CSP is unchanged: both candidates need `'wasm-unsafe-eval'` under the current `script-src 'self'` (verified in Chromium) and are above the `100 KB` gzip approval threshold, so both need maintainer approval. Firefox, WebKit, and real-schema-set measurements remain `unverified`.
+
+## [DEV-0047] - 2026-12-05
+
+- **Sync:** direct
+- **Tool:** Claude Code
+- **Refs:** packages/app/src/main.ts, packages/app/src/app/, vite.config.ts, AGENTS.md, docs/feature-matrix.md, CHANGELOG.md
+
+### Changed
+
+- **Split the monolithic `packages/app/src/main.ts` (3,166 lines) into cohesive modules under `packages/app/src/app/` with no behavior change:** `context.ts` (`AppState`, `AppActions`, `AppContext`, `createAppContext()`), `workbenchDom.ts`, `view.ts`, `analysisScheduling.ts`, `checkPipeline.ts`, `tabActions.ts`, `bind*.ts` event wiring, plus `prefs.ts`, `constants.ts`, `catalogs.ts`, `dom.ts`. `main.ts` is now a ~45-line entry point. The code was moved mechanically (state variables became `ctx.state.*`, cross-module calls go through `ctx.actions`); Chromium e2e (35 tests), lint, typecheck, and unit tests pass unchanged. Firefox/WebKit e2e were not run locally.
+- **`vite.config.ts`:** `build.rollupOptions.output.manualChunks` moves `@codemirror/*` and `@lezer/*` into a `vendor-codemirror` chunk (entry chunk 607 kB -> 229 kB minified), which removes the 500 kB chunk-size warning. No lazy loading was introduced, so startup behavior is unchanged.
+- **Documentation (`AGENTS.md` §3, `docs/feature-matrix.md`):** documented the new `packages/app/src/app/` layout and how to add a feature.
 
 ## [DEV-0046] - 2026-12-05
 
