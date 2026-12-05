@@ -64,14 +64,24 @@ describe('evaluateXPath edge cases: 1. numbers and arithmetic (XPath 1.0 §3.5, 
     expect(value(evScalar('round(-1 div 0)'))).toBe(Number.NEGATIVE_INFINITY);
   });
 
-  // Spec divergence (XPath 1.0 §4.4):
-  // - Spec: `round(-0.5)` and `round(-0)` must return IEEE 754 negative zero (`-0`),
-  //   so `Object.is(round(-0.5), -0)` is `true` and `1 div round(-0.5)` is `-Infinity`.
-  // - Actual in xpathRound (`xpath1Eval.ts`): `Math.floor(n + 0.5)` yields `+0`,
-  //   making `Object.is(round(-0.5), -0)` `false` and `1 div round(-0.5)` `+Infinity`.
-  it.todo(
-    'returns negative zero (-0) for round(-0.5) and round(-0) per XPath 1.0 §4.4 (currently returns +0)',
-  );
+  // W3C XPath 1.0 §4.4: `-0.5 <= n < 0` and `-0` round to IEEE 754 negative zero (`-0`),
+  // while half-way ties round toward +Infinity.
+  it('returns negative zero (-0) for round(-0.5), round(-0.4), and round(-0) per XPath 1.0 §4.4', () => {
+    expect(Object.is(value(evScalar('round(-0.5)')), -0)).toBe(true);
+    expect(value(evScalar('1 div round(-0.5)'))).toBe(Number.NEGATIVE_INFINITY);
+    expect(Object.is(value(evScalar('round(-0.4)')), -0)).toBe(true);
+    expect(value(evScalar('1 div round(-0.4)'))).toBe(Number.NEGATIVE_INFINITY);
+    expect(Object.is(value(evScalar('round(-0)')), -0)).toBe(true);
+    expect(value(evScalar('1 div round(-0)'))).toBe(Number.NEGATIVE_INFINITY);
+    expect(Object.is(value(evScalar('round(0)')), 0)).toBe(true);
+    expect(value(evScalar('1 div round(0)'))).toBe(Number.POSITIVE_INFINITY);
+    expect(value(evScalar('round(-0.5001)'))).toBe(-1);
+    expect(value(evScalar('round(0.5)'))).toBe(1);
+    expect(value(evScalar('round(1.5)'))).toBe(2);
+    expect(value(evScalar('round(2.5)'))).toBe(3);
+    expect(value(evScalar('round(-1.5)'))).toBe(-1);
+    expect(value(evScalar('round(-2.5)'))).toBe(-2);
+  });
 
   it('computes floor() and ceiling() boundaries per XPath 1.0 §4.4', () => {
     expect(value(evScalar('floor(-1.1)'))).toBe(-2);
@@ -405,13 +415,29 @@ describe('evaluateXPath edge cases: 7. node tests and string-value (XPath 1.0 §
     expect(value(evaluateXPath(MIXED_XML, 'string(/doc/attrs/@litcrlf)'))).toBe('a\rb');
   });
 
-  // Spec divergence (XML 1.0 §2.11 + §3.3.3, referenced by XPath 1.0 §5.3):
-  // - Spec: End-of-line normalization converts literal `\r\n` to `\n` before attribute-value
-  //   normalization replaces whitespace with `#x20`, so `a="x\r\ny"` evaluates to `'x y'` (1 space).
-  // - Actual in scanTag (`xmlTree.ts`): `rawValue.replace(/[\t\n\r]/g, ' ')` replaces `\r` and `\n`
-  //   independently without `\r\n` collapsing, producing `'x  y'` (2 spaces).
+  // XML 1.0 §2.11 + §3.3.3 (referenced by XPath 1.0 §5.3):
+  // `\r\n` normalizes to `\n` before attribute-value whitespace (`\t`, `\n`, `\r`) maps to `#x20`,
+  // whereas character references (`&#13;`, `&#10;`, `&#9;`) are decoded afterward and preserved.
+  it('normalizes literal CRLF, CR, LF, and TAB in attributes to spaces while preserving char refs (XML 1.0 §2.11, §3.3.3)', () => {
+    const xmlWithEols =
+      '<r a="x\r\ny" b="x\ry" c="x\ny" d="x\ty" e="x\r\n\r\ny" f="x&#13;&#10;y"/>';
+    expect(value(evaluateXPath(xmlWithEols, 'string(/r/@a)'))).toBe('x y');
+    expect(value(evaluateXPath(xmlWithEols, 'string-length(/r/@a)'))).toBe(3);
+    expect(value(evaluateXPath(xmlWithEols, 'string(/r/@b)'))).toBe('x y');
+    expect(value(evaluateXPath(xmlWithEols, 'string(/r/@c)'))).toBe('x y');
+    expect(value(evaluateXPath(xmlWithEols, 'string(/r/@d)'))).toBe('x y');
+    expect(value(evaluateXPath(xmlWithEols, 'string(/r/@e)'))).toBe('x  y');
+    expect(value(evaluateXPath(xmlWithEols, 'string(/r/@f)'))).toBe('x\r\ny');
+  });
+
+  // Additional spec divergence discovered while verifying XML 1.0 §2.11 (kept unfixed in this task
+  // because normalizing raw input before tokenization affects UTF-16 source offsets):
+  // - Spec (XML 1.0 §2.11, referenced by XPath 1.0 §5.7): literal `\r\n` and standalone `\r` in
+  //   text and CDATA sections normalize to `#xA` (`\n`), so `<r>a\r\nb</r>` yields `'a\nb'`.
+  // - Actual in buildXmlTree (`xmlTree.ts`): `text` and `cdata` tokens keep raw `\r\n` / `\r`
+  //   verbatim (`'a\r\nb'`, `'a\rb'`).
   it.todo(
-    'normalizes literal CRLF in attributes to a single space per XML 1.0 §2.11 + §3.3.3 (currently yields two spaces)',
+    'normalizes literal CRLF and CR in text/CDATA nodes to LF per XML 1.0 §2.11 (currently preserves raw CRLF/CR; deferred for offset-safe design)',
   );
 
   it('computes empty element and mixed-content string-values excluding comments and PIs (§5.2)', () => {

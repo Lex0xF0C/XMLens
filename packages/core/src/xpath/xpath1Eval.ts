@@ -638,8 +638,11 @@ function sortUnique(nodes: XNode[]): XNode[] {
 }
 
 function xpathRound(n: number): number {
-  if (!Number.isFinite(n)) {
+  if (!Number.isFinite(n) || n === 0) {
     return n;
+  }
+  if (n >= -0.5 && n < 0) {
+    return -0;
   }
   return Math.floor(n + 0.5);
 }

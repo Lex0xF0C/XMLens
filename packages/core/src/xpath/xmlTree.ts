@@ -149,7 +149,7 @@ function scanTag(raw: string): { qname: string; attrs: RawAttr[] } {
     }
     attrs.push({
       name,
-      value: decodeEntities(rawValue.replace(/[\t\n\r]/g, ' ')),
+      value: decodeEntities(rawValue.replace(/\r\n|[\t\n\r]/g, ' ')),
       start: nameStart,
       end: i,
     });

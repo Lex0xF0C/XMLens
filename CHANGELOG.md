@@ -7,6 +7,21 @@ This changelog separates **development changelog versions** (`DEV-NNNN`, monoton
 
 (none)
 
+## [DEV-0057] - 2026-12-05
+
+- **Sync:** direct
+- **Tool:** AI Studio
+- **Refs:** packages/core/src/xpath/xpath1Eval.ts, packages/core/src/xpath/xmlTree.ts, packages/core/src/xpath/evaluateXPath.edge.test.ts, CHANGELOG.md
+
+### Changed
+
+- **XPath 1.0 edge-case test promotion (`packages/core/src/xpath/evaluateXPath.edge.test.ts`):** Promoted the 2 `DEV-0056` `it.todo` entries (`round(-0.5)`/`round(-0)` signed zero and literal attribute `\r\n` normalization) to passing `it` tests and expanded cases for `round(-0.4)`, `round(±0)`, `round(±0.5/1.5/2.5)`, `\r`/`\n`/`\t`/`\r\n\r\n`, and `&#13;&#10;` (`47` passing + `1` new `it.todo`). Added `1` new `it.todo` recording the confirmed additional `XML 1.0 §2.11` divergence in `buildXmlTree` (`packages/core/src/xpath/xmlTree.ts`), where literal `\r\n` and `\r` inside text/CDATA nodes are preserved verbatim instead of normalized to `\n` (left unfixed in this task to design offset preservation separately).
+
+### Fixed
+
+- **Signed negative zero in `xpathRound()` (`packages/core/src/xpath/xpath1Eval.ts`, W3C XPath 1.0 §4.4):** Returned `n` unchanged for `NaN`, `±Infinity`, and `±0`, and returned IEEE 754 `-0` when `-0.5 <= n < 0`, while keeping half-way ties toward `+Infinity` for all other finite values (so `1 div round(-0.5)` and `1 div round(-0)` evaluate to `-Infinity` and `substring()` behavior remains intact).
+- **Attribute value CRLF normalization in `scanTag()` (`packages/core/src/xpath/xmlTree.ts`, XML 1.0 §2.11, §3.3.3 / XPath 1.0 §5.3):** Updated attribute whitespace normalization from `/[\t\n\r]/g` to `/\r\n|[\t\n\r]/g` before `decodeEntities()`, so literal `\r\n` collapses to a single `#x20` space without shifting UTF-16 source offsets or altering character references (`&#13;`, `&#10;`, `&#9;`).
+
 ## [DEV-0056] - 2026-12-05
 
 - **Sync:** direct
