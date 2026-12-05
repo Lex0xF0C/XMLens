@@ -361,7 +361,7 @@ Grid mode, refactoring actions, RELAX NG, XSD documentation generator, sample-in
 
 1. **Project name and repository owner/org** (final name; domain/Pages path).
 2. **UI framework — Decided (provisional, 2026-11-27):** Draft `docs/adr/0015-ui-framework.md` (`Status: Proposed`) before M2 comparing Preact + signals vs. Svelte vs. current plain TypeScript DOM (maintainer provisional leaning: Preact + signals; no packages installed yet).
-3. **Which validation WASM package** (`libxml2-wasm` vs. `xmllint-wasm`) after a short spike comparing browser support, size, maintenance, and license. Spike S4 measured both (`ADR-0018`, `Proposed`): recommendation `libxml2-wasm`, with `xmllint-wasm` as fallback; awaiting maintainer approval of the dependency and of `'wasm-unsafe-eval'` in the CSP.
+3. **Which validation WASM package** (`libxml2-wasm` vs. `xmllint-wasm`) after a short spike comparing browser support, size, maintenance, and license. Spike S4 measured both (`ADR-0018`, `Proposed`): **Decided (2026-12-05):** `libxml2-wasm` (fallback `xmllint-wasm`); the maintainer approved the dependency (lazy-loaded) and `'wasm-unsafe-eval'` in the CSP; implemented in the XSD validation worker (`ADR-0018`).
 4. **SaxonJS optional plugin:** decided — bundle, off by default (§5.5); proceed without written permission per ADR-0002. Open: behavior of the license for the exact version we pin; whether in-browser compile works (spike S1).
 5. **CSAF scope — Decided (provisional, 2026-11-27):** v1 supports CVRF (XML) only; CSAF 2.x (JSON / JSON Schema) will be reconsidered post-v1 as a P3 module.
 6. **Profile redistribution:** confirm licenses of OASIS schemas (Akoma Ntoso, LegalRuleML) for bundling versus upload-only.

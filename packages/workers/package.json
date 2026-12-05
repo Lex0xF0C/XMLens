@@ -12,6 +12,8 @@
     }
   },
   "dependencies": {
-    "@xmlens/core": "*"
+    "@xmlens/core": "*",
+    "@xmlens/project": "^0.1.0",
+    "libxml2-wasm": "0.7.2"
   }
 }

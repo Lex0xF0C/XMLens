@@ -25,6 +25,7 @@ export function bindLifecycle(ctx: AppContext): void {
     analysisWorkerClient.dispose();
     statsWorkerClient.dispose();
     treemapWorkerClient.dispose();
+    ctx.clients.xsdWorkerClient.dispose();
     render(null, outlineBody);
     render(null, statsBody);
     render(null, treemapBody);

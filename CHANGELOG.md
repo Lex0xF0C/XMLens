@@ -7,6 +7,27 @@ This changelog separates **development changelog versions** (`DEV-NNNN`, monoton
 
 (none)
 
+## [DEV-0049] - 2026-12-05
+
+- **Sync:** direct
+- **Tool:** Claude Code
+- **Refs:** packages/project/src/engineFileMap.ts, packages/project/src/engineFileMap.test.ts, packages/project/src/index.ts, packages/workers/src/xsdEngine.ts, packages/workers/src/xsdEngine.test.ts, packages/workers/src/xsdProtocol.ts, packages/workers/src/xsdWorker.ts, packages/workers/src/xsdClient.ts, packages/workers/src/xsdClient.test.ts, packages/workers/src/index.ts, packages/workers/package.json, packages/app/src/xsd/xsdBundle.ts, packages/app/src/xsd/xsdBundle.test.ts, packages/app/src/xsd/xsdSummary.ts, packages/app/src/app/xsdDialogDom.ts, packages/app/src/app/xsdValidation.ts, packages/app/src/app/bindXsdDialog.ts, packages/app/src/app/context.ts, packages/app/src/app/view.ts, packages/app/src/app/workbenchDom.ts, packages/app/src/app/bindEditor.ts, packages/app/src/app/bindToolbar.ts, packages/app/src/app/bindLifecycle.ts, packages/app/src/app/checkPipeline.ts, packages/app/src/app/tabActions.ts, packages/app/src/main.ts, packages/app/src/styles.css, packages/app/index.html, vite.config.ts, scripts/csp-build.test.mjs, scripts/generate-notices.mjs, tests/e2e/xsd.spec.ts, locales/en.json, locales/ja.json, package-lock.json, THIRD_PARTY_NOTICES.md, packages/app/public/THIRD_PARTY_NOTICES.md, SECURITY.md, docs/adr/0018-wasm-xsd-validation-spike-s4.md, docs/adr/0007-dev-server-csp-and-styles.md, docs/feature-matrix.md, docs/IMPLEMENTATION_PLAN.md, CHANGELOG.md
+
+### Added
+
+- **XSD 1.0 validation in the app (`ADR-0018`):** toolbar "XSD validation…" dialog (`xsdDialogDom.ts`, `bindXsdDialog.ts`, `xsdValidation.ts`) validates the active document against user-selected `.xsd` files or a folder, with an optional `catalog*.xml` parsed as an OASIS catalog. Results are stored per tab, shown in the diagnostics list and as editor markers plus a summary in the result box, and cleared when the text changes. `packages/app/src/xsd/xsdBundle.ts` builds the `ResourceBundle` from the selection (6 tests).
+- **XSD worker (`packages/workers`):** `xsdEngine.ts` (`libxml2-wasm` adapter with `XML_PARSE_NOENT | XML_PARSE_NO_XXE`, UTF-8 instance parsing, per-call input provider with cleanup, `dispose()`, structured diagnostics with line/offset/XPath, `VALIDATION_ENGINE_ERROR` mapping, unresolved-import warnings), `xsdWorker.ts` and `xsdProtocol.ts` (own versioned RPC), `xsdClient.ts` (one short-lived Worker per run; 30 s timeout and cancel terminate it). 18 new unit tests including XXE, entity, broken-schema, and non-well-formed cases. The engine is lazy-loaded and not exported from the package barrel.
+- **`@xmlens/project`:** `toEngineFileMap(bundle)` (replaces the spike-local `engineUriMap`) and `findNonAsciiSchemaReferences(bundle)` (warning for raw non-ASCII `schemaLocation`), 3 tests.
+- **Locale keys (en/ja):** `toolbar.xsd`, `xsd.dialog.*`, `xsd.result.*`, and the previously unregistered `diagnostics.xsd.*`, `diagnostics.bundle.*`, `diagnostics.resolver.*`, `diagnostics.catalog.*`, `diagnostics.reference.*` keys (`diagnostics.manifest.*` remains unregistered until a UI shows it).
+- **E2E:** `tests/e2e/xsd.spec.ts` (en/ja, axe on the dialog and on the invalid-result state, edit clears the stale result). Chromium only was run locally; Firefox and WebKit run in CI.
+
+### Changed
+
+- **Dependency (`package.json` of `@xmlens/workers`, `package-lock.json`):** added `libxml2-wasm@0.7.2` (exact; license `MIT` verified from its `package.json`, bundled libxml2 is MIT; single maintainer, pre-1.0, last published 2026-09-07). It is about 418 KB gzip, so it needed approval under `AGENTS.md` section 11: granted by the maintainer on 2026-12-05 on condition of lazy loading, which is how it ships (separate `lib-*.js` chunk loaded only inside the XSD worker). The main entry chunk grew from 229 kB to 285 kB minified because the bundle builder and locale keys are now in it.
+- **CSP (`packages/app/index.html`, `vite.config.ts`):** `script-src 'self' 'wasm-unsafe-eval'` (production and `vite serve`), approved by the maintainer on 2026-12-05. `'wasm-unsafe-eval'` permits WebAssembly compilation only, not JS `eval`. `scripts/csp-build.test.mjs` now asserts the exact token `'unsafe-eval'` is absent. `vite.config.ts` also sets `worker.format: 'es'` so the worker can use dynamic import.
+- **Notices (`scripts/generate-notices.mjs`, `THIRD_PARTY_NOTICES.md`, `packages/app/public/THIRD_PARTY_NOTICES.md`):** the generator reproduces additional `LICENSE.<name>` files of a package (needed for the libxml2 license shipped inside `libxml2-wasm`).
+- **Documentation (`docs/adr/0018-...`, `docs/adr/0007-...`, `docs/feature-matrix.md`, `docs/IMPLEMENTATION_PLAN.md`, `SECURITY.md`):** `ADR-0018` marked implemented with implementation notes; Open decision #3 closed; CSP strings updated.
+
 ## [DEV-0048] - 2026-12-05
 
 - **Sync:** direct

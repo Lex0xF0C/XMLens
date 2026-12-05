@@ -12,6 +12,8 @@ import { createAnalysisScheduling } from './app/analysisScheduling';
 import { createAppContext } from './app/context';
 import { createTabActions } from './app/tabActions';
 import { createView } from './app/view';
+import { bindXsdDialog } from './app/bindXsdDialog';
+import { createXsdValidation } from './app/xsdValidation';
 
 function mountApp(): void {
   const root = document.getElementById('app');
@@ -28,6 +30,7 @@ function mountApp(): void {
     createAnalysisScheduling(ctx),
     createCheckPipeline(ctx),
     createTabActions(ctx),
+    createXsdValidation(ctx),
   );
 
   bindEditor(ctx);
@@ -38,6 +41,7 @@ function mountApp(): void {
   bindFormat(ctx);
   bindSaveDialog(ctx);
   bindAboutDialog(ctx);
+  bindXsdDialog(ctx);
 
   ctx.actions.applyLocale();
 }

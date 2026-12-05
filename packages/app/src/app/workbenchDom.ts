@@ -3,6 +3,7 @@ import { ENCODING_OVERRIDE_OPTIONS } from '../decodeXml';
 import { SAVE_ENCODING_OPTIONS } from '../saveXml';
 import { BASIC_XML_SNIPPETS, type BasicSnippetId } from '../snippets';
 import { createEl } from './dom';
+import { buildXsdDom } from './xsdDialogDom';
 import type { EncodingOverride } from '../decodeXml';
 import type { ThemeMode } from './prefs';
 import type { LocaleCode } from '@xmlens/core';
@@ -73,6 +74,8 @@ export function buildWorkbenchDom(init: WorkbenchInitialValues) {
     attrs: { type: 'button' },
   });
 
+  const xsd = buildXsdDom();
+
   const snippetGroup = createEl('div', { className: 'control-group snippet-group' });
   const snippetLabel = createEl('label', {
     className: 'control-label',
@@ -112,6 +115,7 @@ export function buildWorkbenchDom(init: WorkbenchInitialValues) {
     createEl('span', { className: 'toolbar-sep', attrs: { 'aria-hidden': 'true' } }),
     aboutBtn,
   );
+  checkBtn.after(xsd.openBtn);
 
   const settingsGroup = createEl('div', {
     className: 'toolbar-settings',
@@ -418,6 +422,7 @@ export function buildWorkbenchDom(init: WorkbenchInitialValues) {
   aboutFooter.appendChild(aboutCloseBtn);
   aboutDialog.append(aboutHeader, aboutBody, aboutFooter);
   workbench.appendChild(aboutDialog);
+  workbench.appendChild(xsd.dialog);
 
   const saveDialog = createEl('dialog', {
     className: 'about-dialog save-dialog',
@@ -690,6 +695,7 @@ export function buildWorkbenchDom(init: WorkbenchInitialValues) {
     closeTabDialogFooter,
     closeTabKeepBtn,
     closeTabDiscardBtn,
+    xsd,
   };
 }
 

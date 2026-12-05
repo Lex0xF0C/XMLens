@@ -43,3 +43,20 @@ export {
   type WorkerResponse,
   type WorkerSuccessResponse,
 } from './protocol';
+// The XSD engine (`xsdEngine.ts`) is deliberately not exported: only `xsdWorker.ts` imports it,
+// so the libxml2 WASM stays out of the main bundle (ADR-0018).
+export {
+  createXsdWorkerClient,
+  DEFAULT_XSD_TIMEOUT_MS,
+  type XsdCallResult,
+  type XsdWorkerClient,
+  type XsdWorkerClientOptions,
+} from './xsdClient';
+export {
+  isXsdResponse,
+  XSD_PROTOCOL_VERSION,
+  type XsdOutcome,
+  type XsdResponse,
+  type XsdValidateRequest,
+  type XsdValidationResult,
+} from './xsdProtocol';

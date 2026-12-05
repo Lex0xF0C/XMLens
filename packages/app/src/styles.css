@@ -1163,3 +1163,23 @@ select {
     animation: none !important;
   }
 }
+
+.xsd-dialog {
+  max-width: 560px;
+}
+
+.xsd-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.xsd-file-list {
+  margin: 0;
+  padding: 2px 6px 2px 20px;
+  max-height: 140px;
+  overflow: auto;
+  border: 1px solid var(--border-subtle);
+  font-family: var(--font-mono);
+  font-size: 11px;
+}

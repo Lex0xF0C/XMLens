@@ -118,6 +118,8 @@ function readPackageMetadataFromDisk(rootDir, pkgPath, lockMeta) {
 
   let licenseFileName = null;
   let licenseText = null;
+  /** Additional license files (for example `LICENSE.libxml2` for a bundled WASM build). */
+  const extraLicenses = [];
   if (existsSync(fullDir)) {
     const entries = readdirSync(fullDir);
     const byLower = new Map(entries.map((name) => [name.toLowerCase(), name]));
@@ -127,6 +129,17 @@ function readPackageMetadataFromDisk(rootDir, pkgPath, lockMeta) {
         licenseFileName = matched;
         licenseText = readFileSync(join(fullDir, matched), 'utf8').replace(/\r\n/g, '\n').trim();
         break;
+      }
+    }
+    for (const name of entries.slice().sort()) {
+      if (
+        /^(license|licence)\.[a-z0-9_-]+$/i.test(name) &&
+        !LICENSE_FILE_CANDIDATES.includes(name.toLowerCase())
+      ) {
+        extraLicenses.push({
+          fileName: name,
+          text: readFileSync(join(fullDir, name), 'utf8').replace(/\r\n/g, '\n').trim(),
+        });
       }
     }
   }
@@ -146,6 +159,7 @@ function readPackageMetadataFromDisk(rootDir, pkgPath, lockMeta) {
     repository: normalizeRepositoryField(pkgJson),
     licenseFileName,
     licenseText,
+    extraLicenses,
   };
 }
 
@@ -271,6 +285,16 @@ export function renderThirdPartyNotices(entries) {
         '```',
         '',
       );
+      for (const extra of entry.extraLicenses ?? []) {
+        lines.push(
+          `Additional license text (\`${extra.fileName}\`):`,
+          '',
+          '```text',
+          extra.text,
+          '```',
+          '',
+        );
+      }
     } else {
       lines.push(
         `No \`LICENSE\` or \`COPYING\` file is distributed inside the \`${entry.name}@${entry.version}\` npm package; license metadata above is taken from its \`package.json\`.`,

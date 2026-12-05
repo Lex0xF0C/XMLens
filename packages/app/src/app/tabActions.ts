@@ -154,6 +154,8 @@ export function createTabActions(
       statsWorkerClient.cancel();
       treemapWorkerClient.cancel();
     }
+    state.xsdResults.delete(targetTabId);
+    state.xsdRunSeq.delete(targetTabId);
     state.pendingRecheckTabIds.delete(targetTabId);
     state.pendingOutlineTabIds.delete(targetTabId);
     state.pendingStatsTabIds.delete(targetTabId);

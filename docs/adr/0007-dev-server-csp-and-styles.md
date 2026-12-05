@@ -8,7 +8,7 @@
 `packages/app/index.html` enforces a strict Content Security Policy via a `<meta http-equiv="Content-Security-Policy">` element:
 
 ```text
-default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' data:; object-src 'none'; base-uri 'self';
+default-src 'self'; script-src 'self' 'wasm-unsafe-eval'; style-src 'self'; img-src 'self' data:; object-src 'none'; base-uri 'self';
 ```
 
 In Milestone M0 closure, `styles.css` was moved from `packages/app/public/` into `packages/app/src/styles.css` and imported from `packages/app/src/main.ts` so Vite bundles it into `dist/assets/index-*.css` (`<link rel="stylesheet" href="./assets/index-*.css">`).
@@ -32,11 +32,11 @@ During M0 Task 8 and M1 preparation (`vite@7.3.8`), we inspected what both `npm 
 
 ## Candidates Compared (2026-11-27 Maintainer Review)
 
-| Candidate                                              | CSP Impact in `vite serve`                                                                                                                        | Dev HMR & Future Compatibility                                             | Decision                                  |
-| ------------------------------------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------- | ----------------------------------------- |
-| **(a) Static `<link rel="stylesheet">` for shell CSS** | Keeps `style-src 'self'` identical                                                                                                                | CSS HMR falls back to reload; fails for JS-imported styles                 | Not adopted                               |
-| **(b) Vite `html.cspNonce` (`serve` mode only)**       | Keeps `script-src 'self'`; adds per-process `style-src 'nonce-...'` + `connect-src 'self' ws: wss:`; **zero** `'unsafe-inline'` / `'unsafe-eval'` | Supports Vite CSS HMR + ErrorOverlay; cleanly isolated in `vite.config.ts` | **Adopted** (with strict constraints)     |
-| **(c) Dev-only `style-src 'unsafe-inline'` + `ws:`**   | Relaxes `style-src` in dev                                                                                                                        | Weakens dev CSP; acceptable only as last resort                            | Rejected (not needed because (b) applies) |
+| Candidate                                              | CSP Impact in `vite serve`                                                                                                                                           | Dev HMR & Future Compatibility                                             | Decision                                  |
+| ------------------------------------------------------ | -------------------------------------------------------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------- | ----------------------------------------- |
+| **(a) Static `<link rel="stylesheet">` for shell CSS** | Keeps `style-src 'self'` identical                                                                                                                                   | CSS HMR falls back to reload; fails for JS-imported styles                 | Not adopted                               |
+| **(b) Vite `html.cspNonce` (`serve` mode only)**       | Keeps `script-src 'self' 'wasm-unsafe-eval'`; adds per-process `style-src 'nonce-...'` + `connect-src 'self' ws: wss:`; **zero** `'unsafe-inline'` / `'unsafe-eval'` | Supports Vite CSS HMR + ErrorOverlay; cleanly isolated in `vite.config.ts` | **Adopted** (with strict constraints)     |
+| **(c) Dev-only `style-src 'unsafe-inline'` + `ws:`**   | Relaxes `style-src` in dev                                                                                                                                           | Weakens dev CSP; acceptable only as last resort                            | Rejected (not needed because (b) applies) |
 
 ## Decision & Constraints
 
@@ -44,13 +44,13 @@ Adopt **Candidate (b)** strictly for `vite serve`, while keeping `packages/app/i
 
 1. **Canonical source untouched:** `packages/app/index.html` retains the exact production CSP meta tag:
    ```text
-   default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' data:; object-src 'none'; base-uri 'self';
+   default-src 'self'; script-src 'self' 'wasm-unsafe-eval'; style-src 'self'; img-src 'self' data:; object-src 'none'; base-uri 'self';
    ```
 2. **Scoped strictly to `command === 'serve'`:** In `vite.config.ts` (`createXmlensViteConfig`), only when `env.command === 'serve'`:
    - Generate a fresh per-process 128-bit random Base64 nonce via Web Crypto (`globalThis.crypto.getRandomValues` + `btoa`).
    - Pass `html: { cspNonce: devNonce }` to Vite.
    - Attach `createDevCspPlugin(devNonce)` (`apply: 'serve'`, `order: 'pre'`) replacing `PRODUCTION_CSP` in served HTML with:
-     `default-src 'self'; script-src 'self'; style-src 'self' 'nonce-${nonce}'; connect-src 'self' ws: wss:; img-src 'self' data:; object-src 'none'; base-uri 'self';`
+     `default-src 'self'; script-src 'self' 'wasm-unsafe-eval'; style-src 'self' 'nonce-${nonce}'; connect-src 'self' ws: wss:; img-src 'self' data:; object-src 'none'; base-uri 'self';`
    - Never inject `'unsafe-inline'` or `'unsafe-eval'`.
 3. **Production build (`command === 'build'`) invariant:** Neither `html.cspNonce` nor `createDevCspPlugin` is registered when `command === 'build'`.
 4. **Automated regression test (`scripts/csp-build.test.mjs`):** Runs in `npm run test` / `npm run check` to verify:

@@ -126,3 +126,9 @@ export {
   type ProjectScenario,
   type ScenarioKind,
 } from './manifest';
+
+export {
+  ENGINE_FILE_MAP_DIAGNOSTIC_KEYS,
+  findNonAsciiSchemaReferences,
+  toEngineFileMap,
+} from './engineFileMap';

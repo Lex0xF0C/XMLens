@@ -174,6 +174,7 @@ export function createCheckPipeline(
     if (state.editor?.isComposing() || !findTabById(state.tabsManager, tabId)) {
       return;
     }
+    actions.clearXsdResultForTab(tabId);
 
     if (!decoded.ok) {
       workerClient.cancel();

@@ -1,7 +1,7 @@
 import { defineConfig, type ConfigEnv, type Plugin, type UserConfig } from 'vite';
 
 export const PRODUCTION_CSP =
-  "default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' data:; object-src 'none'; base-uri 'self';";
+  "default-src 'self'; script-src 'self' 'wasm-unsafe-eval'; style-src 'self'; img-src 'self' data:; object-src 'none'; base-uri 'self';";
 
 function generateDevNonce(): string {
   const bytes = new Uint8Array(16);
@@ -14,7 +14,7 @@ function generateDevNonce(): string {
 }
 
 /**
- * Builds the dev-server-only CSP string for `vite serve`: keeps `script-src 'self'`,
+ * Builds the dev-server-only CSP string for `vite serve`: keeps `script-src 'self' 'wasm-unsafe-eval'`,
  * authorizes Vite's injected `<style data-vite-dev-id>` via a per-process nonce (Option b),
  * and permits HMR WebSockets without `'unsafe-inline'` or `'unsafe-eval'`.
  */
@@ -22,7 +22,7 @@ export function buildServeCsp(nonce: string): string {
   if (!nonce || /['"\s;]/.test(nonce)) {
     throw new Error('Invalid CSP nonce value.');
   }
-  return `default-src 'self'; script-src 'self'; style-src 'self' 'nonce-${nonce}'; connect-src 'self' ws: wss:; img-src 'self' data:; object-src 'none'; base-uri 'self';`;
+  return `default-src 'self'; script-src 'self' 'wasm-unsafe-eval'; style-src 'self' 'nonce-${nonce}'; connect-src 'self' ws: wss:; img-src 'self' data:; object-src 'none'; base-uri 'self';`;
 }
 
 /**
@@ -79,6 +79,8 @@ export function createXmlensViteConfig(env: Pick<ConfigEnv, 'command'>): UserCon
         },
       },
     },
+    // ES-format workers so the XSD worker can lazy-load libxml2-wasm via dynamic import (ADR-0018).
+    worker: { format: 'es' },
     server: {
       host: '0.0.0.0',
       port: 3000,

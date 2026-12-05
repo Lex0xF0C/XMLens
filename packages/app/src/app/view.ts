@@ -17,6 +17,7 @@ import {
 } from '../validationView';
 import { CATALOGS } from './catalogs';
 import { APP_VERSION } from './constants';
+import { xsdSummaryKey } from '../xsd/xsdSummary';
 import { createEl } from './dom';
 import type { AppActions, AppContext } from './context';
 
@@ -275,8 +276,18 @@ export function createView(
     const statusStateDisplay = resolveStatusBarState(activeTab.isProcessing, viewModel);
     statusStateField.textContent = t(statusStateDisplay.key, statusStateDisplay.params);
     statusCountField.textContent = t('statusBar.elements', { count: viewModel.elementCount });
-    renderDiagnosticsList(viewModel.diagnostics, viewModel.truncatedDiagnostics);
-    state.editor?.setDiagnostics(viewModel.diagnostics, formatDiagnosticMessage);
+    const xsdResult = state.xsdResults.get(activeTab.id);
+    if (xsdResult !== undefined) {
+      resultBox.textContent += ` / ${t(xsdSummaryKey(xsdResult.outcome))}`;
+      resultBox.classList.remove('is-valid');
+      resultBox.classList.add(xsdResult.outcome === 'valid' ? 'is-valid' : 'is-invalid');
+    }
+    const allDiagnostics =
+      xsdResult === undefined
+        ? viewModel.diagnostics
+        : [...viewModel.diagnostics, ...xsdResult.diagnostics];
+    renderDiagnosticsList(allDiagnostics, viewModel.truncatedDiagnostics);
+    state.editor?.setDiagnostics(allDiagnostics, formatDiagnosticMessage);
     updateXPathStatusView();
   };
 
@@ -469,6 +480,7 @@ export function createView(
     saveConfirmBtn.textContent = t('save.confirm');
     updateSaveDynamicLocaleText();
     updateCloseTabDialogLocaleText();
+    actions.applyXsdLocale();
 
     updateStatusViews();
   };

@@ -11,6 +11,7 @@ import {
   createAnalysisWorkerClient,
   createWellFormednessWorkerClient,
   createXPathWorkerClient,
+  createXsdWorkerClient,
 } from '@xmlens/workers';
 import type { EncodingOverride } from '../decodeXml';
 import type { XmlEditor, XmlEditorState } from '../editor/xmlEditor';
@@ -26,6 +27,7 @@ import type { ValidationMessageKey } from '../validationView';
 import { CATALOGS } from './catalogs';
 import { detectInitialLocale, detectInitialTheme, type ThemeMode } from './prefs';
 import { buildWorkbenchDom, type WorkbenchDom } from './workbenchDom';
+import type { XsdTabResult } from './xsdValidation';
 
 /**
  * Mutable application state shared by the controller modules in this folder.
@@ -55,6 +57,13 @@ export interface AppState {
   activeSaveDeclCheck: XmlDeclarationSaveCheck | null;
   activeSaveSelectedEncoding: SaveEncoding;
   activeSaveLoneSurrogate: LoneSurrogateLocation | null;
+
+  /** Schema files picked in the XSD dialog (kept in memory for the session only). */
+  readonly xsdFiles: Map<string, Uint8Array>;
+  xsdRootPath: string | null;
+  /** Last XSD run per tab; cleared when the tab's text is edited. */
+  readonly xsdResults: Map<string, XsdTabResult>;
+  readonly xsdRunSeq: Map<string, number>;
 
   pendingCloseTabId: string | null;
   pendingCloseReturnFocusEl: HTMLElement | null;
@@ -103,6 +112,10 @@ export interface AppActions {
   ): Promise<void>;
   decodeAndCheckLoadedBytesForTab(tabId: string, bytes: Uint8Array): Promise<void>;
   openXmlFile(file: File): Promise<void>;
+  // xsdValidation.ts
+  applyXsdLocale(): void;
+  clearXsdResultForTab(tabId: string): void;
+  runXsdValidation(): Promise<boolean>;
   // tabActions.ts
   switchToTab(targetTabId: string): void;
   createAndActivateBlankTab(): void;
@@ -116,6 +129,7 @@ export interface AppClients {
   readonly analysisWorkerClient: ReturnType<typeof createAnalysisWorkerClient>;
   readonly statsWorkerClient: ReturnType<typeof createAnalysisWorkerClient>;
   readonly treemapWorkerClient: ReturnType<typeof createAnalysisWorkerClient>;
+  readonly xsdWorkerClient: ReturnType<typeof createXsdWorkerClient>;
 }
 
 export interface AppStores {
@@ -158,6 +172,10 @@ export function createAppContext(): AppContext {
     activeSaveDeclCheck: null,
     activeSaveSelectedEncoding: 'UTF-8',
     activeSaveLoneSurrogate: null,
+    xsdFiles: new Map(),
+    xsdRootPath: null,
+    xsdResults: new Map(),
+    xsdRunSeq: new Map(),
     pendingCloseTabId: null,
     pendingCloseReturnFocusEl: null,
     pendingCloseTabName: '',
@@ -172,6 +190,13 @@ export function createAppContext(): AppContext {
     analysisWorkerClient: createAnalysisWorkerClient(spawnXmlWorker),
     statsWorkerClient: createAnalysisWorkerClient(spawnXmlWorker),
     treemapWorkerClient: createAnalysisWorkerClient(spawnXmlWorker),
+    // One short-lived worker per run; libxml2-wasm is only loaded inside it (ADR-0018).
+    xsdWorkerClient: createXsdWorkerClient(
+      () =>
+        new Worker(new URL('../../../workers/src/xsdWorker.ts', import.meta.url), {
+          type: 'module',
+        }),
+    ),
   };
   const storeInit = { initialTabId: state.tabsManager.activeTabId, initialLocale: state.locale };
   const stores: AppStores = {

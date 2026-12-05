@@ -26,7 +26,7 @@ describe('ADR-0007 dev/prod CSP separation', () => {
     const sourceHtml = readFileSync(INDEX_HTML_PATH, 'utf8');
     expect(extractCspMetaContent(sourceHtml)).toBe(PRODUCTION_CSP);
     expect(sourceHtml).not.toContain('unsafe-inline');
-    expect(sourceHtml).not.toContain('unsafe-eval');
+    expect(sourceHtml).not.toContain("'unsafe-eval'");
     expect(sourceHtml).not.toContain('csp-nonce');
   });
 
@@ -51,7 +51,7 @@ describe('ADR-0007 dev/prod CSP separation', () => {
       const builtHtml = readFileSync(join(tempOutDir, 'index.html'), 'utf8');
       expect(extractCspMetaContent(builtHtml)).toBe(PRODUCTION_CSP);
       expect(builtHtml).not.toContain('unsafe-inline');
-      expect(builtHtml).not.toContain('unsafe-eval');
+      expect(builtHtml).not.toContain("'unsafe-eval'");
       expect(builtHtml).not.toContain('nonce-');
       expect(builtHtml).not.toContain('csp-nonce');
       expect(builtHtml).not.toContain('ws:');
@@ -84,6 +84,6 @@ describe('ADR-0007 dev/prod CSP separation', () => {
     expect(serveCsp).toContain('connect-src');
     expect(serveCsp).toContain('ws:');
     expect(serveCsp).not.toContain('unsafe-inline');
-    expect(serveCsp).not.toContain('unsafe-eval');
+    expect(serveCsp).not.toContain("'unsafe-eval'");
   });
 });
