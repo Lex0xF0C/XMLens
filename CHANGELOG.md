@@ -7,6 +7,21 @@ This changelog separates **development changelog versions** (`DEV-NNNN`, monoton
 
 (none)
 
+## [DEV-0042] - 2026-12-05
+
+- **Sync:** direct
+- **Tool:** AI Studio
+- **Refs:** docs/adr/0016-uri-resolution-spike-r1.md, docs/feature-matrix.md, CHANGELOG.md
+
+### Changed
+
+- **Accepted `ADR-0016` and recorded maintainer Decisions #1–#3 (`docs/adr/0016-uri-resolution-spike-r1.md`, `docs/feature-matrix.md`):**
+  - Updated `ADR-0016` `Status` to `Accepted (2026-12-05)` and replaced provisional defaults with maintainer-approved Decisions #1–#3:
+    1. Non-ASCII (Japanese) IRIs stay passthrough in `packages/project/src/uri.ts`; the future `ResourceResolver` matching boundary will normalize to UTF-8 `%XX` for comparison after verifying catalog-matching normalization details against the OASIS XML Catalogs 1.1 specification text (**not yet implemented**).
+    2. `resolveReference` keeps strict RFC 3986 §5.2.2/§5.2.3 behavior (`'untitled:1'` + `'schema.xsd'` → `'untitled:schema.xsd'`); the future `ResourceResolver` will reject relative-path references from `untitled:N` documents as `invalid` (`reason: 'invalid'`) with a diagnostic prompting the user to save to a Project, while permitting absolute URIs, `#fragment`-only references, and catalog `publicId` / `systemId` matches (**not yet implemented**).
+    3. `normalizeUri` stays scoped strictly to RFC 3986 §6.2.2 minimal syntax normalization (scheme/host lowercasing, userinfo case preservation, unreserved `%XX` decoding, uppercase `%XX` hex, `removeDotSegments`, empty-port removal) with §6.2.3 scheme-based normalization excluded (**already implemented** in `packages/project/src/uri.ts`).
+  - Explicitly separated implemented `packages/project/src/uri.ts` functionality from unimplemented `ResourceResolver` / OASIS XML Catalogs 1.1 follow-up tasks in `docs/adr/0016-uri-resolution-spike-r1.md` and aligned `docs/feature-matrix.md` §7 `Resource Resolver` notes with `ADR-0016` `Accepted`.
+
 ## [DEV-0041] - 2026-12-05
 
 - **Sync:** direct
