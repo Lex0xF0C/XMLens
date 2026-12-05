@@ -7,6 +7,25 @@ This changelog separates **development changelog versions** (`DEV-NNNN`, monoton
 
 (none)
 
+## [DEV-0061] - 2026-12-05
+
+- **Sync:** direct
+- **Tool:** AI Studio
+- **Refs:** packages/core/src/xpath/xpath1Parser.ts, packages/core/src/xpath/xpath1Eval.ts, packages/core/src/xpath/evaluateXPath.ts, packages/core/src/xpath/evaluateXPath.test.ts, packages/core/src/xpath/evaluateXPath.variables.test.ts, locales/en.json, locales/ja.json, docs/adr/0020-schematron-approach-spike-s3.md, docs/feature-matrix.md, CHANGELOG.md
+
+### Added
+
+- **XPath 1.0 variable bindings in `@xmlens/core` (`packages/core/src/xpath/xpath1Eval.ts`, `evaluateXPath.ts`, `xpath1Parser.ts`):**
+  - Added optional trailing parameter `variables?: ReadonlyMap<string, XValue>` to `evaluateParsed` (supporting `number`, `string`, `boolean`, and pre-sorted/deduplicated `readonly XNode[]` node-sets) and `Evaluator`.
+  - Added `readonly variables?: Readonly<Record<string, string | number | boolean>>` to `XPathEvalOptions` on `evaluateXPath`, converting own enumerable scalar properties via `Object.keys` + `Object.hasOwn` into a `Map` so prototype keys (`__proto__`, `constructor`, `toString`, `hasOwnProperty`) are never inherited and own prototype-named keys do not pollute prototypes.
+  - Added `'XPATH_UNDEFINED_VARIABLE'` to `XPathErrorCode`, thrown on unbound variables (`Variable $<name> is not defined`). **Limitation:** only unprefixed NCName variable references (`$name`) are supported; prefixed references (`$p:x`) are rejected as unsupported with `'XPATH_UNDEFINED_VARIABLE'` (even if a matching colon key exists in the map), and UI variable input (`packages/app/`) plus `key()` index support (`ADR-0020` follow-up `b`) are out of scope.
+- **Localized error key and unit tests (`locales/en.json`, `locales/ja.json`, `packages/core/src/xpath/evaluateXPath.variables.test.ts`):** Added `xpath.error.XPATH_UNDEFINED_VARIABLE` (Japanese translation flagged `needs-ja-review`) and `28` Vitest unit tests covering scalar and node-set variables, predicates, path/filter starts, unions, limits, immutability, prototype-named keys, case sensitivity, CJK names/values, bare `$` syntax errors, and unsupported prefixed variables.
+
+### Changed
+
+- **Unbound variable error code and locale wording (`packages/core/src/xpath/xpath1Eval.ts`, `evaluateXPath.test.ts`, `locales/en.json`, `locales/ja.json`):** Unbound variable references (`$x`) now fail with `'XPATH_UNDEFINED_VARIABLE'` instead of `'XPATH_UNKNOWN_FUNCTION'`, and `xpath.error.XPATH_UNKNOWN_FUNCTION` now refers strictly to unknown functions rather than variables.
+- **Documentation (`docs/adr/0020-schematron-approach-spike-s3.md`, `docs/feature-matrix.md`):** Noted `DEV-0061` completion of `ADR-0020` follow-up `2a` (Variables) and updated the XPath 1.0 evaluator row in `docs/feature-matrix.md`.
+
 ## [DEV-0060] - 2026-12-05
 
 - **Sync:** direct

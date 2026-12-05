@@ -175,7 +175,10 @@ describe('evaluateXPath: bindings, limits, and errors', () => {
     });
     expect(evaluateXPath(DOC, 'count(1)')).toMatchObject({ ok: false, code: 'XPATH_TYPE' });
     expect(evaluateXPath(DOC, '   ')).toMatchObject({ ok: false, code: 'XPATH_EMPTY' });
-    expect(evaluateXPath(DOC, '$x')).toMatchObject({ ok: false });
+    expect(evaluateXPath(DOC, '$x')).toMatchObject({
+      ok: false,
+      code: 'XPATH_UNDEFINED_VARIABLE',
+    });
     expect(evaluateXPath(DOC, '//')).toMatchObject({ ok: false, code: 'XPATH_SYNTAX' });
   });
 

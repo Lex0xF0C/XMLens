@@ -24,12 +24,15 @@ interface Ctx {
   readonly size: number;
 }
 
+const EMPTY_VARIABLES: ReadonlyMap<string, XValue> = new Map();
+
 class Evaluator {
   private ops = 0;
   constructor(
     private readonly root: XNode,
     private readonly namespaces: ReadonlyMap<string, string>,
     private readonly limits: EvalLimits,
+    private readonly variables: ReadonlyMap<string, XValue> = EMPTY_VARIABLES,
   ) {}
 
   private tick(n = 1): void {
@@ -65,12 +68,24 @@ class Evaluator {
         return expr.value;
       case 'string':
         return expr.value;
-      case 'variable':
-        throw new XPathError(
-          'XPATH_UNKNOWN_FUNCTION',
-          `Variable $${expr.name} is not defined`,
-          expr.pos,
-        );
+      case 'variable': {
+        if (expr.name.includes(':')) {
+          throw new XPathError(
+            'XPATH_UNDEFINED_VARIABLE',
+            `Variable $${expr.name} is not defined`,
+            expr.pos,
+          );
+        }
+        const value = this.variables.get(expr.name);
+        if (value === undefined) {
+          throw new XPathError(
+            'XPATH_UNDEFINED_VARIABLE',
+            `Variable $${expr.name} is not defined`,
+            expr.pos,
+          );
+        }
+        return value;
+      }
       case 'neg':
         return -toNumber(this.eval(expr.operand, ctx));
       case 'binary':
@@ -710,14 +725,19 @@ export function toNumber(v: XValue): number {
   return /^-?(?:[0-9]+(?:\.[0-9]*)?|\.[0-9]+)$/.test(t) ? Number(t) : Number.NaN;
 }
 
-/** Evaluates an XPath 1.0 expression against `contextNode`. Throws `XPathError`. */
+/**
+ * Evaluates an XPath 1.0 expression against `contextNode`. Throws `XPathError`.
+ * Callers passing node-set variables in `variables` must ensure each array is already
+ * deduplicated and sorted in document order.
+ */
 export function evaluateParsed(
   source: string,
   root: XNode,
   contextNode: XNode,
   namespaces: ReadonlyMap<string, string>,
   limits: EvalLimits,
+  variables?: ReadonlyMap<string, XValue>,
 ): XValue {
   const ast = parseXPath(source);
-  return new Evaluator(root, namespaces, limits).run(ast, contextNode);
+  return new Evaluator(root, namespaces, limits, variables).run(ast, contextNode);
 }

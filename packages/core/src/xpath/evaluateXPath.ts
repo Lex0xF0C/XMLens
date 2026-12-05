@@ -1,12 +1,17 @@
 import type { Diagnostic } from '../index';
 import { checkWellFormedness } from '../wellFormedness';
 import { buildXmlTree, stringValue, type XNode, type XNodeKind } from './xmlTree';
-import { evaluateParsed, isNodeSet, numberToString } from './xpath1Eval';
+import { evaluateParsed, isNodeSet, numberToString, type XValue } from './xpath1Eval';
 import { XPathError, type XPathErrorCode } from './xpath1Parser';
 
 export interface XPathEvalOptions {
   /** Prefix → namespace URI bindings. They override prefixes declared on the root element. */
   readonly namespaces?: Readonly<Record<string, string>>;
+  /**
+   * Optional scalar variable bindings (`$name` for unprefixed NCNames).
+   * Node-set variables are supported only via `evaluateParsed`.
+   */
+  readonly variables?: Readonly<Record<string, string | number | boolean>>;
   /** Maximum number of result nodes returned (default 2,000). `total` still reports the full count. */
   readonly maxResults?: number;
   /** Maximum number of data-model nodes built (default 1,000,000). */
@@ -182,12 +187,34 @@ export function evaluateXPath(
     bindings.set(prefix, uri);
   }
 
+  const rawVariables = options?.variables;
+  let variableMap: Map<string, XValue> | undefined;
+  if (rawVariables !== undefined) {
+    variableMap = new Map<string, XValue>();
+    for (const key of Object.keys(rawVariables)) {
+      if (!Object.hasOwn(rawVariables, key)) {
+        continue;
+      }
+      const val = rawVariables[key];
+      if (typeof val === 'string' || typeof val === 'number' || typeof val === 'boolean') {
+        variableMap.set(key, val);
+      }
+    }
+  }
+
   const timeoutMs = options?.timeoutMs ?? DEFAULT_TIMEOUT_MS;
   try {
-    const value = evaluateParsed(expression, tree.document, tree.document, bindings, {
-      maxOps: options?.maxOps ?? DEFAULT_MAX_OPS,
-      deadline: Date.now() + timeoutMs,
-    });
+    const value = evaluateParsed(
+      expression,
+      tree.document,
+      tree.document,
+      bindings,
+      {
+        maxOps: options?.maxOps ?? DEFAULT_MAX_OPS,
+        deadline: Date.now() + timeoutMs,
+      },
+      variableMap,
+    );
     if (isNodeSet(value)) {
       const maxResults = Math.max(1, options?.maxResults ?? DEFAULT_MAX_RESULTS);
       const paths = new PathBuilder();
