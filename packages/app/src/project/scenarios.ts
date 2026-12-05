@@ -1,8 +1,24 @@
 /** Pure helpers for validation scenarios stored in `xmlens.project.json`. */
 import type { ProjectManifest, ProjectScenario } from '@xmlens/project';
 
+import { isSchematronPath } from '../schematron/schematronSummary';
+
+function usesSchematron(scenario: ProjectScenario): boolean {
+  const resource = scenario.resources[0];
+  return resource !== undefined && isSchematronPath(resource);
+}
+
+/** XSD validation scenarios (validation scenarios whose root resource is not a Schematron file). */
 export function validationScenarios(manifest: ProjectManifest): readonly ProjectScenario[] {
-  return manifest.scenarios.filter((s) => s.kind === 'validation');
+  return manifest.scenarios.filter((s) => s.kind === 'validation' && !usesSchematron(s));
+}
+
+/**
+ * Schematron validation scenarios: `kind: 'validation'` whose first resource is a `.sch` /
+ * `.schematron` file. The optional `params.phase` selects the phase (no manifest schema change).
+ */
+export function schematronScenarios(manifest: ProjectManifest): readonly ProjectScenario[] {
+  return manifest.scenarios.filter((s) => s.kind === 'validation' && usesSchematron(s));
 }
 
 function nextId(manifest: ProjectManifest): string {
@@ -31,6 +47,28 @@ export function addValidationScenario(
     input: scenario.input,
     resources: [scenario.schemaPath],
     params: {},
+  };
+  return { manifest: { ...manifest, scenarios: [...manifest.scenarios, added] }, id };
+}
+
+/** Adds a Schematron scenario; an empty `phase` means the schema default. */
+export function addSchematronScenario(
+  manifest: ProjectManifest,
+  scenario: {
+    readonly name: string;
+    readonly input: string;
+    readonly schemaPath: string;
+    readonly phase: string;
+  },
+): { readonly manifest: ProjectManifest; readonly id: string } {
+  const id = nextId(manifest);
+  const added: ProjectScenario = {
+    id,
+    kind: 'validation',
+    name: scenario.name,
+    input: scenario.input,
+    resources: [scenario.schemaPath],
+    params: scenario.phase === '' ? {} : { phase: scenario.phase },
   };
   return { manifest: { ...manifest, scenarios: [...manifest.scenarios, added] }, id };
 }

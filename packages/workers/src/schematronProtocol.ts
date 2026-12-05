@@ -1,4 +1,5 @@
 import type { Diagnostic } from '@xmlens/core';
+import type { ResourceBundle } from '@xmlens/project';
 
 /** Versioned RPC envelope for the lazy Schematron validation worker (separate from XSD, DTD, and main RPC). */
 export const SCHEMATRON_PROTOCOL_VERSION = 1 as const;
@@ -8,8 +9,11 @@ export interface SchematronValidateRequest {
   readonly id: number;
   readonly type: 'validateSchematron';
   readonly payload: {
-    /** Schematron schema as UTF-8 bytes. */
-    readonly schema: Uint8Array;
+    /**
+     * Schematron schema as UTF-8 bytes, or a prebuilt `ResourceBundle` rooted at the schema whose
+     * `sch:include` targets are resolved by the app (`ADR-0009`).
+     */
+    readonly schema: Uint8Array | ResourceBundle;
     /** Instance document as UTF-8 bytes of the editor text. */
     readonly instance: Uint8Array;
     /** Phase ID to activate; omitted means the schema default (or `#ALL`). */
@@ -68,6 +72,15 @@ function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === 'object' && value !== null && !Array.isArray(value);
 }
 
+function isResourceBundleLike(value: unknown): value is ResourceBundle {
+  return (
+    isRecord(value) &&
+    typeof value['rootUri'] === 'string' &&
+    value['entries'] instanceof Map &&
+    Array.isArray(value['edges'])
+  );
+}
+
 export function isSchematronOutcome(value: unknown): value is SchematronOutcome {
   return typeof value === 'string' && OUTCOMES.has(value);
 }
@@ -86,7 +99,11 @@ export function isSchematronValidateRequest(value: unknown): value is Schematron
   if (!isRecord(payload)) {
     return false;
   }
-  if (!(payload['schema'] instanceof Uint8Array) || !(payload['instance'] instanceof Uint8Array)) {
+  const schema = payload['schema'];
+  if (
+    (!(schema instanceof Uint8Array) && !isResourceBundleLike(schema)) ||
+    !(payload['instance'] instanceof Uint8Array)
+  ) {
     return false;
   }
   return payload['phase'] === undefined || typeof payload['phase'] === 'string';

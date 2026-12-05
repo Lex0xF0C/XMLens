@@ -150,6 +150,63 @@ for (const locale of LOCALES) {
         t(locale, 'schematron.result.invalid'),
       );
 
+      // Save the current document, schema, and phase as a scenario, then run it from a clean state.
+      await page.locator('#schematron-button').click();
+      await page.locator('#schematron-source-select').selectOption('project');
+      await page.locator('#schematron-phase-select').selectOption('structure');
+      await page.locator('#schematron-scenario-name').fill('Items need ids');
+      await page.locator('#schematron-scenario-save').click();
+      await expect(page.locator('#schematron-dialog-status')).toContainText(
+        t(locale, 'schematron.scenario.saved', { name: 'Items need ids' }),
+      );
+      await expect(page.locator('#schematron-scenario-select option')).toHaveCount(1);
+      await expectNoAxeViolations(page, `${locale}:schematron-scenarios`);
+      await page.locator('#schematron-scenario-run').click();
+      await expect(page.locator('dialog.schematron-dialog')).not.toBeVisible();
+      await expect(page.locator('.diag-message')).toContainText(
+        t(locale, 'schematron.result.invalid'),
+      );
+
+      // Schematron scenarios must not appear in the XSD dialog's scenario list.
+      await page.locator('#xsd-button').click();
+      await page.locator('#xsd-source-select').selectOption('project');
+      await expect(page.locator('#xsd-scenario-select option')).toHaveText(
+        t(locale, 'xsd.scenario.none'),
+      );
+
+      await assertCleanPage(collectors);
+    });
+
+    test('expands sch:include from the Project when validating', async ({ page }) => {
+      const collectors = await attachDiagnosticsCollectors(page);
+      await page.goto(`./?lang=${locale}`);
+
+      await page.locator('#project-button').click();
+      await page.locator('#explorer-new-button').click();
+      await page.locator('#explorer-name-input').fill('SchInc');
+      await page.locator('#explorer-create-button').click();
+      const main =
+        '<sch:schema xmlns:sch="http://purl.oclc.org/dsdl/schematron"><sch:include href="item.sch"/></sch:schema>';
+      const part =
+        '<sch:pattern xmlns:sch="http://purl.oclc.org/dsdl/schematron"><sch:rule context="item"><sch:assert test="@id">Included rule: id required.</sch:assert></sch:rule></sch:pattern>';
+      await page
+        .locator('#explorer-files-input')
+        .setInputFiles([
+          file('doc.xml', '<root><item/></root>'),
+          file('main.sch', main),
+          file('item.sch', part),
+        ]);
+      await expect(page.locator('.explorer-item')).toHaveCount(3);
+      await page.locator('.explorer-item', { hasText: 'doc.xml' }).click();
+      await page.locator('#explorer-open-file-button').click();
+
+      await page.locator('#schematron-button').click();
+      await page.locator('#schematron-source-select').selectOption('project');
+      await page.locator('#schematron-project-select').selectOption('main.sch');
+      await page.locator('#schematron-validate').click();
+      await expect(page.locator('dialog.schematron-dialog')).not.toBeVisible();
+      await expect(page.locator('.diag-list')).toContainText('Included rule: id required.');
+
       await assertCleanPage(collectors);
     });
   });

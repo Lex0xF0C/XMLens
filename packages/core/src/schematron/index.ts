@@ -1,3 +1,10 @@
+export {
+  expandSchematronIncludes,
+  type ExpandSchematronIncludesOptions,
+  type ExpandSchematronIncludesResult,
+  type SchematronIncludeLoader,
+  type SchematronIncludeTarget,
+} from './expandIncludes';
 export { parseSchematron } from './parseSchematron';
 export {
   SCHEMATRON_DIAGNOSTIC_KEYS,

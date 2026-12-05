@@ -3,6 +3,9 @@ import {
   mapSchematronCallResult,
   SCHEMATRON_MAX_FILE_BYTES,
 } from '../schematron/schematronSummary';
+import { buildProjectXsdBundle } from '../xsd/xsdBundle';
+import type { ResourceBundle } from '@xmlens/project';
+import type { Diagnostic } from '@xmlens/core';
 import type { AppActions, AppContext } from './context';
 
 export function createSchematronValidation(
@@ -28,6 +31,11 @@ export function createSchematronValidation(
     d.chooseFileBtn.textContent = t('schematron.dialog.chooseFile');
     d.clearBtn.textContent = t('schematron.dialog.clear');
     d.projectSelectLabel.textContent = t('schematron.project.selectLabel');
+    d.scenarioLabel.textContent = t('schematron.scenario.label');
+    d.scenarioRunBtn.textContent = t('schematron.scenario.run');
+    d.scenarioDeleteBtn.textContent = t('schematron.scenario.delete');
+    d.scenarioNameLabel.textContent = t('schematron.scenario.nameLabel');
+    d.scenarioSaveBtn.textContent = t('schematron.scenario.save');
     d.phaseLabel.textContent = t('schematron.phase.label');
     d.closeBtn.textContent = t('schematron.dialog.close');
     d.validateBtn.textContent = t('schematron.dialog.validate');
@@ -56,7 +64,10 @@ export function createSchematronValidation(
    * Validates the active tab against the chosen Schematron schema (local selection or Project file);
    * returns whether a result was produced. Prevents concurrent double execution while in flight.
    */
-  const runSchematronValidation = async (): Promise<boolean> => {
+  const runSchematronValidation = async (run?: {
+    readonly schemaPath: string;
+    readonly phase: string;
+  }): Promise<boolean> => {
     if (running) {
       return false;
     }
@@ -71,15 +82,16 @@ export function createSchematronValidation(
     running = true;
     d.validateBtn.disabled = true;
     try {
-      let schemaBytes: Uint8Array;
+      let schema: Uint8Array | ResourceBundle;
+      let bundleDiagnostics: readonly Diagnostic[] = [];
 
-      if (state.schematronSource === 'project') {
+      if (run !== undefined || state.schematronSource === 'project') {
         const project = await actions.loadProjectContext();
         if (!project) {
           setStatus(t('schematron.dialog.noProject'));
           return false;
         }
-        const projectPath = state.schematronProjectPath;
+        const projectPath = run?.schemaPath ?? state.schematronProjectPath;
         if (projectPath === null) {
           setStatus(t('schematron.dialog.noProjectSchema'));
           return false;
@@ -97,23 +109,31 @@ export function createSchematronValidation(
           setStatus(t('schematron.dialog.tooLarge'));
           return false;
         }
-        schemaBytes = read.bytes;
+        // Resolve sch:include targets through the shared resolver/bundle layer (ADR-0009).
+        const built = await buildProjectXsdBundle(
+          project.fs,
+          project.manifest,
+          project.paths,
+          projectPath,
+        );
+        bundleDiagnostics = built.diagnostics;
+        schema = built.ok ? built.bundle : read.bytes;
       } else {
         if (state.schematronFile === null) {
           setStatus(t('schematron.dialog.noSchema'));
           return false;
         }
-        schemaBytes = state.schematronFile.bytes;
+        schema = state.schematronFile.bytes;
       }
 
       runningTabId = tab.id;
       setStatus(t('schematron.dialog.running'));
       const seq = (state.schematronRunSeq.get(tab.id) ?? 0) + 1;
       state.schematronRunSeq.set(tab.id, seq);
-      const phase = state.schematronPhase;
+      const phase = run?.phase ?? state.schematronPhase;
 
       const call = await schematronWorkerClient.validate(
-        schemaBytes,
+        schema,
         new TextEncoder().encode(text),
         phase,
       );
@@ -124,7 +144,10 @@ export function createSchematronValidation(
       if (state.schematronRunSeq.get(tab.id) !== seq) {
         return false; // The document changed or tab closed meanwhile.
       }
-      state.schematronResults.set(tab.id, mapped);
+      state.schematronResults.set(tab.id, {
+        ...mapped,
+        diagnostics: [...bundleDiagnostics, ...mapped.diagnostics],
+      });
       setStatus('');
       if (tab.id === state.tabsManager.activeTabId) {
         actions.updateStatusViews();

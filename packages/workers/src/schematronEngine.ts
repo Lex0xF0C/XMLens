@@ -5,6 +5,7 @@
  * click-to-jump limited to instance positions.
  */
 import {
+  expandSchematronIncludes,
   parseSchematron,
   SCHEMATRON_DIAGNOSTIC_KEYS,
   toSchematronDiagnostics,
@@ -12,6 +13,7 @@ import {
   type Diagnostic,
   type SchematronEngineDiagnostic,
 } from '@xmlens/core';
+import type { ResourceBundle } from '@xmlens/project';
 import type { SchematronValidationOutput } from './schematronProtocol';
 
 const INSTANCE_POSITIONED: ReadonlySet<string> = new Set([
@@ -50,24 +52,62 @@ function schemaProblem(
   return { outcome: 'schema-error', diagnostics: stripSchemaPositions(converted), fired: 0 };
 }
 
+/** Expands `sch:include` through the bundle's dependency edges; only bundled targets are read. */
+function expandFromBundle(bundle: ResourceBundle, rootText: string) {
+  const decoder = new TextDecoder('utf-8');
+  return expandSchematronIncludes(rootText, bundle.rootUri, (href, fromKey) => {
+    const edge = bundle.edges.find((e) => e.from === fromKey && e.ref === href);
+    const bytes = edge === undefined ? undefined : bundle.entries.get(edge.to);
+    return edge === undefined || bytes === undefined
+      ? undefined
+      : { key: edge.to, text: decoder.decode(bytes) };
+  });
+}
+
 export function validateWithSchematron(
-  schema: Uint8Array,
+  schema: Uint8Array | ResourceBundle,
   instance: Uint8Array,
   phase?: string,
 ): SchematronValidationOutput {
-  const schemaText = new TextDecoder('utf-8').decode(schema);
-  const instanceText = new TextDecoder('utf-8').decode(instance);
+  const decoder = new TextDecoder('utf-8');
+  const instanceText = decoder.decode(instance);
+  let schemaText: string;
+  let includeDiagnostics: readonly SchematronEngineDiagnostic[] = [];
+  if (schema instanceof Uint8Array) {
+    schemaText = decoder.decode(schema);
+  } else {
+    const rootBytes = schema.entries.get(schema.rootUri);
+    if (rootBytes === undefined) {
+      return schemaProblem([
+        {
+          severity: 'error',
+          code: 'SCHEMATRON_SCHEMA_MISSING',
+          messageKey: SCHEMATRON_DIAGNOSTIC_KEYS.SCHEMA_ERROR,
+          params: { detail: `Schema ${schema.rootUri} is not available` },
+          detail: `Schema ${schema.rootUri} is not available`,
+        },
+      ]);
+    }
+    const expanded = expandFromBundle(schema, decoder.decode(rootBytes));
+    schemaText = expanded.text;
+    includeDiagnostics = expanded.diagnostics;
+  }
 
   const parsed = parseSchematron(schemaText);
   if (!parsed.ok) {
-    return schemaProblem(parsed.diagnostics);
+    return schemaProblem([...includeDiagnostics, ...parsed.diagnostics]);
   }
   const result = validateSchematron(
     parsed.schema,
     instanceText,
     phase !== undefined && phase !== '' ? { phase } : undefined,
   );
-  const diagnostics = stripSchemaPositions(toSchematronDiagnostics(result));
+  const diagnostics = stripSchemaPositions([
+    ...toSchematronDiagnostics({
+      ...result,
+      diagnostics: [...includeDiagnostics, ...result.diagnostics],
+    }),
+  ]);
   if (!result.ok) {
     const outcome =
       result.reason === 'empty-document' || result.reason === 'not-well-formed'

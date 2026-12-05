@@ -14,6 +14,7 @@ export const SCHEMATRON_DIAGNOSTIC_KEYS = {
   EMPTY_DOCUMENT: 'diagnostics.schematron.emptyDocument',
   UNSUPPORTED_QUERY_BINDING: 'diagnostics.schematron.unsupportedQueryBinding',
   UNSUPPORTED_INCLUDE: 'diagnostics.schematron.unsupportedInclude',
+  INCLUDE_FAILED: 'diagnostics.schematron.includeFailed',
   UNSUPPORTED_CONTEXT: 'diagnostics.schematron.unsupportedContext',
   EVALUATION_ERROR: 'diagnostics.schematron.evaluationError',
   LIMIT_REACHED: 'diagnostics.schematron.limitReached',

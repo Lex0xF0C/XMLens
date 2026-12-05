@@ -176,7 +176,10 @@ export interface AppActions {
   // schematronValidation.ts
   applySchematronLocale(): void;
   clearSchematronResultForTab(tabId: string): void;
-  runSchematronValidation(): Promise<boolean>;
+  runSchematronValidation(run?: {
+    readonly schemaPath: string;
+    readonly phase: string;
+  }): Promise<boolean>;
   // xsltTransform.ts
   applyXsltLocale(): void;
   runXsltTransform(): Promise<boolean>;

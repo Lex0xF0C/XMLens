@@ -7,6 +7,7 @@ import {
   resolveSelectedProjectSchematronPath,
   SCHEMATRON_MAX_FILE_BYTES,
 } from '../schematron/schematronSummary';
+import { addSchematronScenario, removeScenario, schematronScenarios } from '../project/scenarios';
 import type { ProjectContext } from '../project/projectContext';
 import type { AppContext } from './context';
 
@@ -91,6 +92,17 @@ export function bindSchematronDialog(ctx: AppContext): void {
       }
       d.projectSelect.disabled = schemas.length === 0;
     }
+    const scenarios = project === null ? [] : schematronScenarios(project.manifest);
+    d.scenarioSelect.replaceChildren();
+    for (const scenario of scenarios) {
+      addOption(d.scenarioSelect, scenario.id, `${scenario.name} (${scenario.input})`);
+    }
+    if (scenarios.length === 0) {
+      addOption(d.scenarioSelect, '', t('schematron.scenario.none'));
+    }
+    d.scenarioSelect.disabled = scenarios.length === 0;
+    d.scenarioRunBtn.disabled = scenarios.length === 0;
+    d.scenarioDeleteBtn.disabled = scenarios.length === 0;
     void refreshPhases();
   };
 
@@ -106,6 +118,55 @@ export function bindSchematronDialog(ctx: AppContext): void {
         diagSideTabBtn.click();
       }
     }
+  };
+
+  const runScenario = async (): Promise<void> => {
+    const scenario = project?.manifest.scenarios.find((s) => s.id === d.scenarioSelect.value);
+    const schemaPath = scenario?.resources[0];
+    if (!project || !scenario || schemaPath === undefined) {
+      return;
+    }
+    say(t('schematron.dialog.running'));
+    if (!(await actions.openProjectFile(scenario.input))) {
+      say(t('schematron.scenario.inputMissing', { path: scenario.input }));
+      return;
+    }
+    finishRun(
+      await actions.runSchematronValidation({ schemaPath, phase: scenario.params['phase'] ?? '' }),
+    );
+  };
+
+  const saveScenario = async (): Promise<void> => {
+    const tab = actions.getCurrentTab();
+    const binding = state.projectBindings.get(tab.id);
+    if (!project || binding === undefined || binding.projectId !== project.projectId) {
+      say(t('schematron.scenario.needSaved'));
+      return;
+    }
+    const schemaPath = state.schematronProjectPath;
+    if (state.schematronSource !== 'project' || schemaPath === null) {
+      say(t('schematron.scenario.needSchema'));
+      return;
+    }
+    const baseName = binding.path.slice(binding.path.lastIndexOf('/') + 1);
+    const name = d.scenarioNameInput.value.trim() || baseName;
+    const phase = state.schematronPhase;
+    const ok = await actions.updateProjectManifest(
+      (m) => addSchematronScenario(m, { name, input: binding.path, schemaPath, phase }).manifest,
+    );
+    d.scenarioNameInput.value = '';
+    await reloadProject();
+    say(ok ? t('schematron.scenario.saved', { name }) : t('schematron.scenario.saveFailed'));
+  };
+
+  const deleteScenario = async (): Promise<void> => {
+    const id = d.scenarioSelect.value;
+    if (id === '') {
+      return;
+    }
+    const ok = await actions.updateProjectManifest((m) => removeScenario(m, id));
+    await reloadProject();
+    say(ok ? t('schematron.scenario.deleted') : t('schematron.scenario.saveFailed'));
   };
 
   const chooseSingleFile = async (): Promise<void> => {
@@ -172,6 +233,10 @@ export function bindSchematronDialog(ctx: AppContext): void {
     say('');
     void refreshPhases();
   });
+
+  d.scenarioRunBtn.addEventListener('click', () => void runScenario());
+  d.scenarioSaveBtn.addEventListener('click', () => void saveScenario());
+  d.scenarioDeleteBtn.addEventListener('click', () => void deleteScenario());
 
   d.closeBtn.addEventListener('click', () => d.dialog.close());
   d.dialog.addEventListener('close', () => {

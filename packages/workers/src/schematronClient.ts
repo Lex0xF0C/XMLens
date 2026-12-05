@@ -1,3 +1,4 @@
+import type { ResourceBundle } from '@xmlens/project';
 import type { WorkerLike } from './client';
 import {
   SCHEMATRON_PROTOCOL_VERSION,
@@ -19,7 +20,11 @@ export interface SchematronWorkerClientOptions {
 }
 
 export interface SchematronWorkerClient {
-  validate(schema: Uint8Array, instance: Uint8Array, phase?: string): Promise<SchematronCallResult>;
+  validate(
+    schema: Uint8Array | ResourceBundle,
+    instance: Uint8Array,
+    phase?: string,
+  ): Promise<SchematronCallResult>;
   /** Terminates the running validation (a synchronous run cannot be interrupted). */
   cancel(): void;
   dispose(): void;

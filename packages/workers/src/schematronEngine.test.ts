@@ -71,3 +71,42 @@ describe('handleSchematronRequest', () => {
     expect(res).toMatchObject({ ok: true, id: 3, result: { outcome: 'valid' } });
   });
 });
+
+describe('validateWithSchematron with a ResourceBundle', () => {
+  const NS = 'xmlns:sch="http://purl.oclc.org/dsdl/schematron"';
+  const rules = enc(
+    `<sch:pattern ${NS}><sch:rule context="item"><sch:assert test="@id">need id</sch:assert></sch:rule></sch:pattern>`,
+  );
+  const root = enc(`<sch:schema ${NS}><sch:include href="rules.sch"/></sch:schema>`);
+  const bundle = (withRules: boolean) =>
+    ({
+      rootUri: 'project:/main.sch',
+      entries: new Map([
+        ['project:/main.sch', root],
+        ...(withRules ? ([['project:/rules.sch', rules]] as const) : []),
+      ]),
+      unresolved: [],
+      edges: withRules
+        ? [
+            {
+              from: 'project:/main.sch',
+              ref: 'rules.sch',
+              to: 'project:/rules.sch',
+              kind: 'sch-include',
+            },
+          ]
+        : [],
+      versions: new Map(),
+    }) as unknown as Parameters<typeof validateWithSchematron>[0];
+
+  it('expands includes from the bundle', () => {
+    const r = validateWithSchematron(bundle(true), enc('<root><item/></root>'));
+    expect(r.outcome).toBe('invalid');
+    expect(r.diagnostics.some((d) => String(d.params?.['detail']).includes('need id'))).toBe(true);
+  });
+
+  it('warns when an include target is missing from the bundle', () => {
+    const r = validateWithSchematron(bundle(false), enc('<root><item/></root>'));
+    expect(r.diagnostics.some((d) => d.code === 'SCHEMATRON_INCLUDE_FAILED')).toBe(true);
+  });
+});

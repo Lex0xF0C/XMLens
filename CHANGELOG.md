@@ -7,6 +7,23 @@ This changelog separates **development changelog versions** (`DEV-NNNN`, monoton
 
 (none)
 
+## [DEV-0068] - 2026-12-05
+
+- **Sync:** direct
+- **Tool:** Claude Code
+- **Refs:** packages/core/src/schematron/expandIncludes.ts, packages/workers/src/schematronEngine.ts, packages/workers/src/schematronProtocol.ts, packages/app/src/project/scenarios.ts, packages/app/src/app/bindSchematronDialog.ts, packages/app/src/app/schematronValidation.ts, tests/e2e/schematron.spec.ts, locales/en.json, locales/ja.json
+
+### Added
+
+- **`sch:include` expansion (`expandSchematronIncludes` in `@xmlens/core`):** pure, loader-based replacement of `<sch:include href>` with the referenced document element (recursive, cycle/depth/count limits, fragment identifiers and unreadable targets reported as `diagnostics.schematron.includeFailed` warnings, in-scope prefixed namespace declarations carried onto the inserted element). The Schematron worker accepts a `ResourceBundle` as the schema (`SCHEMATRON_PROTOCOL_VERSION` payload `schema: Uint8Array | ResourceBundle`) and resolves includes only through bundle edges (`ADR-0009`); the app builds the bundle for Project schemas via the shared resolver/catalog layer. `xi:include` remains unsupported.
+- **Schematron validation scenarios:** the Schematron dialog saves, runs, and deletes scenarios in `xmlens.project.json` as `kind: 'validation'` scenarios whose first resource is a `.sch`/`.schematron` file and whose optional `params.phase` selects the phase (no manifest schema change; `schematronScenarios` / `addSchematronScenario` in `packages/app/src/project/scenarios.ts`).
+
+### Changed
+
+- **XSD dialog scenario list:** `validationScenarios` now excludes Schematron scenarios so they are only listed and run from the Schematron dialog.
+- **Localization:** added `schematron.scenario.*` and `diagnostics.schematron.includeFailed` (Japanese wording flagged `needs-ja-review`).
+- **Tests:** unit tests for include expansion, bundle-based validation, and scenarios; e2e covers Project includes and scenario save/run in `en` and `ja`.
+
 ## [DEV-0067] - 2026-12-05
 
 - **Sync:** direct
