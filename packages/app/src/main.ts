@@ -1,6 +1,7 @@
 import './styles.css';
 import { createCheckPipeline } from './app/checkPipeline';
 import { bindAboutDialog } from './app/bindAboutDialog';
+import { createExplorer } from './app/bindExplorer';
 import { bindEditor } from './app/bindEditor';
 import { bindFormat } from './app/bindFormat';
 import { bindLifecycle } from './app/bindLifecycle';
@@ -31,6 +32,7 @@ function mountApp(): void {
     createCheckPipeline(ctx),
     createTabActions(ctx),
     createXsdValidation(ctx),
+    createExplorer(ctx),
   );
 
   bindEditor(ctx);

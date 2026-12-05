@@ -253,7 +253,8 @@ select {
   line-height: 1.3;
 }
 
-.hidden-file-input {
+.hidden-file-input,
+.explorer-file-input {
   position: absolute;
   width: 1px;
   height: 1px;
@@ -1182,4 +1183,165 @@ select {
   border: 1px solid var(--border-subtle);
   font-family: var(--font-mono);
   font-size: 11px;
+}
+
+/* Project Explorer (left pane, toggled from the toolbar) */
+.workspace.has-explorer {
+  grid-template-columns: minmax(200px, 0.8fr) minmax(0, 1.4fr) minmax(0, 1fr);
+}
+
+@media (max-width: 760px) {
+  .workspace.has-explorer {
+    grid-template-columns: 1fr;
+    grid-template-rows: 1fr 1.4fr 1fr;
+  }
+}
+
+.explorer-body {
+  flex: 1;
+  min-height: 0;
+  overflow: auto;
+  padding: 6px;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  font-size: 12px;
+}
+
+.explorer-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px;
+}
+
+.explorer-name-input {
+  min-width: 0;
+  flex: 1 1 120px;
+}
+
+.explorer-confirm {
+  border: 1px solid var(--error-border);
+  padding: 4px;
+  color: var(--error-text);
+}
+
+.explorer-status:empty {
+  display: none;
+}
+
+.explorer-status.is-warning {
+  color: var(--warning-text);
+}
+
+.explorer-status.is-error {
+  color: var(--error-text);
+}
+
+.explorer-empty {
+  margin: 0;
+  color: var(--text-secondary);
+}
+
+.explorer-tree {
+  border: 1px solid var(--border-subtle);
+  min-height: 48px;
+  overflow: auto;
+}
+
+.explorer-item {
+  display: flex;
+  align-items: baseline;
+  gap: 6px;
+  min-height: 24px;
+  padding-block: 2px;
+  padding-inline-end: 6px;
+  cursor: pointer;
+  white-space: nowrap;
+}
+
+.explorer-item[aria-selected='true'] {
+  background: var(--selection-bg);
+}
+
+.explorer-item:focus-visible {
+  outline: 2px solid var(--focus-ring);
+  outline-offset: -2px;
+}
+
+.explorer-twisty {
+  display: inline-block;
+  width: 10px;
+  font-family: var(--font-mono);
+}
+
+.explorer-role {
+  color: var(--text-secondary);
+  font-size: 11px;
+}
+
+.explorer-details {
+  border: 1px solid var(--border-subtle);
+  padding: 4px;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.explorer-details-title {
+  font-weight: 600;
+  overflow-wrap: anywhere;
+}
+
+.explorer-details-roles {
+  color: var(--text-secondary);
+}
+
+/* Indentation by nesting level; CSP forbids inline style attributes. */
+.explorer-level-1 {
+  padding-inline-start: 6px;
+}
+
+.explorer-level-2 {
+  padding-inline-start: 20px;
+}
+
+.explorer-level-3 {
+  padding-inline-start: 34px;
+}
+
+.explorer-level-4 {
+  padding-inline-start: 48px;
+}
+
+.explorer-level-5 {
+  padding-inline-start: 62px;
+}
+
+.explorer-level-6 {
+  padding-inline-start: 76px;
+}
+
+.explorer-level-7 {
+  padding-inline-start: 90px;
+}
+
+.explorer-level-8 {
+  padding-inline-start: 104px;
+}
+
+.explorer-level-9 {
+  padding-inline-start: 118px;
+}
+
+.explorer-level-10 {
+  padding-inline-start: 132px;
+}
+
+.explorer-level-11 {
+  padding-inline-start: 146px;
+}
+
+.explorer-level-12 {
+  padding-inline-start: 160px;
 }

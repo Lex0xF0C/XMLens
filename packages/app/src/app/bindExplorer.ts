@@ -1,0 +1,875 @@
+/**
+ * Project Explorer (M3): a left pane to create, open, and import Projects stored in IndexedDB,
+ * browse their files, open files in editor tabs, and mark root documents and XML catalogs in
+ * `xmlens.project.json`. Engines never see this state; it only talks to `ProjectFileSystem`.
+ */
+import {
+  createEmptyManifest,
+  loadProjectManifest,
+  PROJECT_MANIFEST_PATH,
+  saveProjectManifest,
+  type FileStat,
+  type ProjectManifest,
+} from '@xmlens/project';
+import {
+  createProject,
+  deleteProject,
+  IndexedDbFs,
+  listProjects,
+  openProjectDb,
+  requestPersistentStorage,
+  type ProjectInfo,
+} from '../projectStorage/indexedDbFs';
+import { planImport, totalSkipped } from '../project/importEntries';
+import {
+  baseName,
+  buildExplorerRows,
+  computeFileRoles,
+  forgetPath,
+  generateProjectId,
+  isOpenableInEditor,
+  setCatalog,
+  setRoot,
+  type ExplorerRow,
+  type FileKind,
+} from '../project/projectModel';
+import type { ValidationMessageKey } from '../validationView';
+import type { AppActions, AppContext } from './context';
+import { createEl } from './dom';
+
+const STORAGE_LAST_PROJECT_KEY = 'xmlens.project.last';
+const STORAGE_EXPLORER_OPEN_KEY = 'xmlens.explorer.open';
+
+type StatusKind = 'info' | 'warning' | 'error';
+interface StatusMessage {
+  readonly key: ValidationMessageKey;
+  readonly params?: Readonly<Record<string, string | number>>;
+  readonly kind: StatusKind;
+}
+
+type PendingConfirm =
+  { readonly type: 'project' } | { readonly type: 'file'; readonly path: string };
+
+function readStorage(key: string): string | null {
+  try {
+    return window.localStorage.getItem(key);
+  } catch {
+    return null;
+  }
+}
+
+function writeStorage(key: string, value: string | null): void {
+  try {
+    if (value === null) {
+      window.localStorage.removeItem(key);
+    } else {
+      window.localStorage.setItem(key, value);
+    }
+  } catch {
+    // Ignore storage access restrictions.
+  }
+}
+
+const KIND_KEYS: Readonly<Record<FileKind, ValidationMessageKey | null>> = {
+  xml: 'explorer.kind.xml',
+  schema: 'explorer.kind.schema',
+  stylesheet: 'explorer.kind.stylesheet',
+  schematron: 'explorer.kind.schematron',
+  catalog: 'explorer.kind.catalog',
+  other: null,
+};
+
+export function createExplorer(ctx: AppContext): Pick<AppActions, 'applyExplorerLocale'> {
+  const { t } = ctx;
+  const { projectBtn, explorerPane, explorerHeading, explorerBody, workspace } = ctx.dom;
+
+  // ---- controller state (feature-private; engines never read it) ----
+  let db: IDBDatabase | null = null;
+  let initialized = false;
+  let projects: ProjectInfo[] = [];
+  let currentId: string | null = null;
+  let manifest: ProjectManifest = createEmptyManifest();
+  let manifestVersion = '';
+  let entries: readonly FileStat[] = [];
+  const collapsed = new Set<string>();
+  let selectedPath: string | null = null;
+  let pendingConfirm: PendingConfirm | null = null;
+  let status: StatusMessage | null = null;
+  let busy = false;
+
+  // ---- static DOM ----
+  const projectField = createEl('div', { className: 'control-group explorer-project-field' });
+  const projectLabel = createEl('label', {
+    className: 'control-label',
+    attrs: { for: 'explorer-project-select' },
+  });
+  const projectSelect = createEl('select', {
+    className: 'tb-select',
+    attrs: { id: 'explorer-project-select' },
+  });
+  projectField.append(projectLabel, projectSelect);
+
+  const makeBtn = (id: string): HTMLButtonElement =>
+    createEl('button', { className: 'tb-btn', attrs: { id, type: 'button' } });
+  const newBtn = makeBtn('explorer-new-button');
+  const importFolderBtn = makeBtn('explorer-import-folder-button');
+  const importFilesBtn = makeBtn('explorer-import-files-button');
+  const deleteProjectBtn = makeBtn('explorer-delete-project-button');
+  const actionRow = createEl('div', { className: 'explorer-row' });
+  actionRow.append(newBtn, importFolderBtn, importFilesBtn, deleteProjectBtn);
+
+  const folderInput = createEl('input', {
+    className: 'explorer-file-input',
+    attrs: { type: 'file', tabindex: '-1', 'aria-hidden': 'true', multiple: '' },
+  });
+  folderInput.setAttribute('webkitdirectory', '');
+  folderInput.id = 'explorer-folder-input';
+  const filesInput = createEl('input', {
+    className: 'explorer-file-input',
+    attrs: {
+      id: 'explorer-files-input',
+      type: 'file',
+      multiple: '',
+      tabindex: '-1',
+      'aria-hidden': 'true',
+    },
+  });
+
+  const newForm = createEl('form', { className: 'explorer-row explorer-form' });
+  newForm.hidden = true;
+  const nameLabel = createEl('label', {
+    className: 'control-label',
+    attrs: { for: 'explorer-name-input' },
+  });
+  const nameInput = createEl('input', {
+    className: 'tb-select explorer-name-input',
+    attrs: { id: 'explorer-name-input', type: 'text', maxlength: '120', autocomplete: 'off' },
+  });
+  const createBtn = createEl('button', {
+    className: 'tb-btn',
+    attrs: { id: 'explorer-create-button', type: 'submit' },
+  });
+  const cancelNewBtn = makeBtn('explorer-cancel-new-button');
+  newForm.append(nameLabel, nameInput, createBtn, cancelNewBtn);
+
+  const confirmRow = createEl('div', {
+    className: 'explorer-row explorer-confirm',
+    attrs: { role: 'alertdialog', 'aria-labelledby': 'explorer-confirm-text' },
+  });
+  confirmRow.hidden = true;
+  const confirmText = createEl('span', { attrs: { id: 'explorer-confirm-text' } });
+  const confirmYesBtn = makeBtn('explorer-confirm-yes-button');
+  const confirmNoBtn = makeBtn('explorer-confirm-no-button');
+  confirmRow.append(confirmText, confirmYesBtn, confirmNoBtn);
+
+  const statusBox = createEl('div', {
+    className: 'explorer-status',
+    attrs: { role: 'status', 'aria-live': 'polite' },
+  });
+
+  const emptyMsg = createEl('p', { className: 'explorer-empty' });
+  const tree = createEl('div', {
+    className: 'explorer-tree',
+    attrs: { id: 'explorer-tree', role: 'tree' },
+  });
+
+  const details = createEl('div', {
+    className: 'explorer-details',
+    attrs: { role: 'group', 'aria-labelledby': 'explorer-details-title' },
+  });
+  details.hidden = true;
+  const detailsTitle = createEl('div', {
+    className: 'explorer-details-title',
+    attrs: { id: 'explorer-details-title' },
+  });
+  const detailsRoles = createEl('div', { className: 'explorer-details-roles' });
+  const detailsActions = createEl('div', { className: 'explorer-row' });
+  const openFileBtn = makeBtn('explorer-open-file-button');
+  const rootBtn = makeBtn('explorer-root-button');
+  const catalogBtn = makeBtn('explorer-catalog-button');
+  const removeFileBtn = makeBtn('explorer-remove-file-button');
+  detailsActions.append(openFileBtn, rootBtn, catalogBtn, removeFileBtn);
+  details.append(detailsTitle, detailsRoles, detailsActions);
+
+  explorerBody.append(
+    projectField,
+    actionRow,
+    folderInput,
+    filesInput,
+    newForm,
+    confirmRow,
+    statusBox,
+    emptyMsg,
+    tree,
+    details,
+  );
+
+  // ---- helpers ----
+  const setStatus = (next: StatusMessage | null): void => {
+    status = next;
+    renderStatus();
+  };
+
+  const currentProject = (): ProjectInfo | undefined => projects.find((p) => p.id === currentId);
+
+  const fsFor = (id: string): IndexedDbFs => {
+    if (!db) {
+      throw new Error('Project database is not open');
+    }
+    return new IndexedDbFs(db, id);
+  };
+
+  // Serializes storage work so rapid user actions queue instead of being dropped or interleaved.
+  let chain: Promise<void> = Promise.resolve();
+  const guarded = (work: () => Promise<void>): Promise<void> => {
+    const run = chain.then(async () => {
+      busy = true;
+      syncDisabled();
+      try {
+        await work();
+      } catch {
+        setStatus({ key: 'explorer.status.storageError', kind: 'error' });
+      } finally {
+        busy = false;
+        syncDisabled();
+      }
+    });
+    chain = run;
+    return run;
+  };
+
+  // ---- rendering ----
+  const kindLabel = (kind: FileKind): string => {
+    const key = KIND_KEYS[kind];
+    return key ? t(key) : '';
+  };
+
+  const rolesText = (path: string): string => {
+    const roles = computeFileRoles(path, manifest);
+    const parts: string[] = [];
+    if (roles.isRoot) {
+      parts.push(t('explorer.role.root'));
+    }
+    const label = kindLabel(roles.kind);
+    if (label) {
+      parts.push(label);
+    }
+    if (roles.override) {
+      parts.push(roles.override);
+    }
+    return parts.join(', ');
+  };
+
+  const renderStatus = (): void => {
+    statusBox.textContent = status ? t(status.key, status.params) : '';
+    statusBox.classList.toggle('is-warning', status?.kind === 'warning');
+    statusBox.classList.toggle('is-error', status?.kind === 'error');
+  };
+
+  const syncDisabled = (): void => {
+    const hasProject = currentId !== null;
+    for (const btn of [newBtn, importFolderBtn, importFilesBtn]) {
+      btn.disabled = busy;
+    }
+    projectSelect.disabled = busy || projects.length === 0;
+    deleteProjectBtn.disabled = busy || !hasProject;
+    deleteProjectBtn.hidden = !hasProject;
+    createBtn.disabled = busy;
+  };
+
+  const renderProjectSelect = (): void => {
+    projectSelect.replaceChildren(
+      ...projects.map((p) => {
+        const opt = createEl('option', { text: p.name, attrs: { value: p.id } });
+        opt.selected = p.id === currentId;
+        return opt;
+      }),
+    );
+    projectField.hidden = projects.length === 0;
+  };
+
+  const renderConfirm = (): void => {
+    confirmRow.hidden = pendingConfirm === null;
+    if (!pendingConfirm) {
+      return;
+    }
+    confirmText.textContent =
+      pendingConfirm.type === 'project'
+        ? t('explorer.confirm.deleteProject', { name: currentProject()?.name ?? '' })
+        : t('explorer.confirm.removeFile', { path: pendingConfirm.path });
+  };
+
+  const visibleRows = (): readonly ExplorerRow[] =>
+    buildExplorerRows(entries, collapsed, new Set([PROJECT_MANIFEST_PATH]));
+
+  const renderDetails = (): void => {
+    const path = selectedPath;
+    const exists = path !== null && entries.some((e) => e.path === path);
+    details.hidden = !exists || path === null;
+    if (!exists || path === null) {
+      return;
+    }
+    const roles = computeFileRoles(path, manifest);
+    detailsTitle.textContent = path;
+    detailsRoles.textContent = rolesText(path) || t('explorer.role.none');
+    openFileBtn.disabled = !isOpenableInEditor(path);
+    rootBtn.textContent = roles.isRoot
+      ? t('explorer.action.unsetRoot')
+      : t('explorer.action.setRoot');
+    catalogBtn.textContent = roles.isCatalog
+      ? t('explorer.action.unsetCatalog')
+      : t('explorer.action.setCatalog');
+  };
+
+  const renderTree = (focusPath?: string): void => {
+    const rows = visibleRows();
+    const hasProject = currentId !== null;
+    emptyMsg.hidden = rows.length > 0 && hasProject;
+    emptyMsg.textContent = !hasProject
+      ? t('explorer.empty.noProject')
+      : rows.length === 0
+        ? t('explorer.empty.noFiles')
+        : '';
+    tree.hidden = rows.length === 0;
+    tree.setAttribute('aria-label', t('explorer.treeLabel'));
+
+    const tabStop =
+      (selectedPath && rows.some((r) => r.path === selectedPath) ? selectedPath : null) ??
+      rows[0]?.path ??
+      null;
+
+    tree.replaceChildren(
+      ...rows.map((row) => {
+        const item = createEl('div', {
+          className: `explorer-item is-${row.type} explorer-level-${Math.min(row.level, 12)}`,
+          attrs: {
+            role: 'treeitem',
+            'aria-level': String(row.level),
+            'aria-selected': row.path === selectedPath ? 'true' : 'false',
+            tabindex: row.path === tabStop ? '0' : '-1',
+            'data-path': row.path,
+          },
+        });
+        if (row.type === 'folder') {
+          item.setAttribute('aria-expanded', collapsed.has(row.path) ? 'false' : 'true');
+          item.append(
+            createEl('span', {
+              className: 'explorer-twisty',
+              text: collapsed.has(row.path) ? '+' : '-',
+              attrs: { 'aria-hidden': 'true' },
+            }),
+            createEl('span', { className: 'explorer-name', text: row.name }),
+          );
+        } else {
+          item.append(createEl('span', { className: 'explorer-name', text: row.name }));
+          const text = rolesText(row.path);
+          if (text) {
+            item.append(createEl('span', { className: 'explorer-role', text }));
+          }
+        }
+        return item;
+      }),
+    );
+
+    if (focusPath) {
+      const target = [...tree.children].find((c) => c.getAttribute('data-path') === focusPath);
+      (target as HTMLElement | undefined)?.focus();
+    }
+    renderDetails();
+  };
+
+  const renderAll = (): void => {
+    renderProjectSelect();
+    renderConfirm();
+    renderStatus();
+    renderTree();
+    syncDisabled();
+  };
+
+  // ---- data operations ----
+  const reloadEntries = async (): Promise<void> => {
+    if (!currentId) {
+      entries = [];
+      manifest = createEmptyManifest();
+      manifestVersion = '';
+      return;
+    }
+    const fs = fsFor(currentId);
+    const listed = await fs.list();
+    entries = listed.ok ? listed.entries : [];
+    const loaded = await loadProjectManifest(fs);
+    if (loaded.ok) {
+      manifest = loaded.manifest;
+      manifestVersion = loaded.version;
+      if (loaded.diagnostics.length > 0) {
+        setStatus({ key: 'explorer.status.manifestWarnings', kind: 'warning' });
+      }
+    } else {
+      manifest = createEmptyManifest();
+      manifestVersion = '';
+      setStatus({ key: 'explorer.status.manifestInvalid', kind: 'warning' });
+    }
+    if (selectedPath && !entries.some((e) => e.path === selectedPath)) {
+      selectedPath = null;
+    }
+  };
+
+  const selectProject = async (id: string | null): Promise<void> => {
+    currentId = id;
+    selectedPath = null;
+    collapsed.clear();
+    pendingConfirm = null;
+    writeStorage(STORAGE_LAST_PROJECT_KEY, id);
+    await reloadEntries();
+  };
+
+  const persistManifest = async (next: ProjectManifest): Promise<boolean> => {
+    if (!currentId) {
+      return false;
+    }
+    const saved = await saveProjectManifest(
+      fsFor(currentId),
+      next,
+      manifestVersion ? { ifVersion: manifestVersion } : { ifVersion: '' },
+    );
+    if (!saved.ok) {
+      setStatus({ key: 'explorer.status.manifestConflict', kind: 'error' });
+      await reloadEntries();
+      return false;
+    }
+    manifest = next;
+    manifestVersion = saved.stat.version;
+    const listed = await fsFor(currentId).list();
+    entries = listed.ok ? listed.entries : entries;
+    return true;
+  };
+
+  const ensureInitialized = async (): Promise<void> => {
+    if (initialized) {
+      return;
+    }
+    initialized = true;
+    try {
+      db = await openProjectDb();
+      projects = await listProjects(db);
+      const last = readStorage(STORAGE_LAST_PROJECT_KEY);
+      const initial = projects.find((p) => p.id === last) ?? projects[0] ?? null;
+      await selectProject(initial?.id ?? null);
+    } catch {
+      initialized = false;
+      db = null;
+      setStatus({ key: 'explorer.status.storageUnavailable', kind: 'error' });
+    }
+  };
+
+  const createNewProject = async (name: string): Promise<ProjectInfo> => {
+    if (!db) {
+      throw new Error('Project database is not open');
+    }
+    const info: ProjectInfo = { id: generateProjectId(), name, createdAt: Date.now() };
+    await createProject(db, info);
+    projects = await listProjects(db);
+    await selectProject(info.id);
+    await persistManifest(createEmptyManifest(name));
+    return info;
+  };
+
+  const importFiles = async (files: readonly File[], isFolder: boolean): Promise<void> => {
+    if (files.length === 0 || !db) {
+      return;
+    }
+    const plan = planImport(
+      files.map((f) => ({
+        path: isFolder && f.webkitRelativePath ? f.webkitRelativePath : f.name,
+        size: f.size,
+      })),
+      { stripSharedRoot: isFolder },
+    );
+    if (plan.accepted.length === 0) {
+      setStatus({ key: 'explorer.status.importNothing', kind: 'warning' });
+      return;
+    }
+    if (!currentId) {
+      const name = plan.strippedRoot ?? t('explorer.defaultProjectName');
+      await createNewProject(name);
+    }
+    const id = currentId;
+    if (!id) {
+      return;
+    }
+    void requestPersistentStorage();
+    const fs = fsFor(id);
+    let written = 0;
+    let failed = 0;
+    for (const item of plan.accepted) {
+      const file = files[item.index];
+      if (!file) {
+        continue;
+      }
+      const bytes = new Uint8Array(await file.arrayBuffer());
+      const result = await fs.write(item.path, bytes);
+      if (result.ok) {
+        written++;
+      } else {
+        failed++;
+      }
+    }
+    await reloadEntries();
+    const skipped = totalSkipped(plan) + failed;
+    if (plan.caseCollisionGroups > 0) {
+      setStatus({
+        key: 'explorer.status.importedCollisions',
+        params: { count: written, groups: plan.caseCollisionGroups },
+        kind: 'warning',
+      });
+    } else if (skipped > 0) {
+      setStatus({
+        key: 'explorer.status.importedSkipped',
+        params: { count: written, skipped },
+        kind: 'warning',
+      });
+    } else {
+      setStatus({ key: 'explorer.status.imported', params: { count: written }, kind: 'info' });
+    }
+  };
+
+  const openSelectedFile = async (path: string): Promise<void> => {
+    if (!currentId || !isOpenableInEditor(path)) {
+      setStatus({ key: 'explorer.status.notOpenable', params: { path }, kind: 'warning' });
+      return;
+    }
+    const read = await fsFor(currentId).read(path);
+    if (!read.ok) {
+      setStatus({ key: 'explorer.status.openFailed', params: { path }, kind: 'error' });
+      return;
+    }
+    const file = new File([read.bytes as BlobPart], baseName(path), { type: 'application/xml' });
+    await ctx.actions.openXmlFile(file);
+  };
+
+  const toggleRole = async (kind: 'root' | 'catalog'): Promise<void> => {
+    const path = selectedPath;
+    if (!path) {
+      return;
+    }
+    const roles = computeFileRoles(path, manifest);
+    const next =
+      kind === 'root'
+        ? setRoot(manifest, path, !roles.isRoot)
+        : setCatalog(manifest, path, !roles.isCatalog);
+    if (await persistManifest(next)) {
+      setStatus(null);
+    }
+  };
+
+  const removeFile = async (path: string): Promise<void> => {
+    if (!currentId) {
+      return;
+    }
+    const fs = fsFor(currentId);
+    const removed = await fs.remove(path);
+    if (!removed.ok && removed.error.code !== 'not-found') {
+      setStatus({ key: 'explorer.status.storageError', kind: 'error' });
+      return;
+    }
+    if (selectedPath === path) {
+      selectedPath = null;
+    }
+    await persistManifest(forgetPath(manifest, path));
+    setStatus({ key: 'explorer.status.fileRemoved', params: { path }, kind: 'info' });
+  };
+
+  const removeProject = async (): Promise<void> => {
+    if (!db || !currentId) {
+      return;
+    }
+    const name = currentProject()?.name ?? '';
+    await deleteProject(db, currentId);
+    projects = await listProjects(db);
+    await selectProject(projects[0]?.id ?? null);
+    setStatus({ key: 'explorer.status.projectDeleted', params: { name }, kind: 'info' });
+  };
+
+  // ---- events ----
+  const setOpen = (open: boolean): void => {
+    explorerPane.hidden = !open;
+    workspace.classList.toggle('has-explorer', open);
+    projectBtn.setAttribute('aria-expanded', open ? 'true' : 'false');
+    writeStorage(STORAGE_EXPLORER_OPEN_KEY, open ? '1' : null);
+  };
+
+  const openPane = async (): Promise<void> => {
+    setOpen(true);
+    await guarded(ensureInitialized);
+    renderAll();
+  };
+
+  projectBtn.addEventListener('click', () => {
+    if (explorerPane.hidden) {
+      void openPane();
+    } else {
+      setOpen(false);
+      projectBtn.focus();
+    }
+  });
+
+  projectSelect.addEventListener('change', () => {
+    void guarded(async () => {
+      await selectProject(projectSelect.value || null);
+      setStatus(null);
+      renderAll();
+    });
+  });
+
+  newBtn.addEventListener('click', () => {
+    newForm.hidden = false;
+    nameInput.value = '';
+    nameInput.focus();
+  });
+  cancelNewBtn.addEventListener('click', () => {
+    newForm.hidden = true;
+    newBtn.focus();
+  });
+  newForm.addEventListener('submit', (event) => {
+    event.preventDefault();
+    const name = nameInput.value.trim();
+    if (!name) {
+      setStatus({ key: 'explorer.status.nameRequired', kind: 'warning' });
+      nameInput.focus();
+      return;
+    }
+    void guarded(async () => {
+      void requestPersistentStorage();
+      await createNewProject(name);
+      newForm.hidden = true;
+      setStatus({ key: 'explorer.status.created', params: { name }, kind: 'info' });
+      renderAll();
+      newBtn.focus();
+    });
+  });
+
+  importFolderBtn.addEventListener('click', () => {
+    folderInput.value = '';
+    folderInput.click();
+  });
+  importFilesBtn.addEventListener('click', () => {
+    filesInput.value = '';
+    filesInput.click();
+  });
+  folderInput.addEventListener('change', () => {
+    const files = [...(folderInput.files ?? [])];
+    void guarded(async () => {
+      await ensureInitialized();
+      await importFiles(files, true);
+      renderAll();
+    });
+  });
+  filesInput.addEventListener('change', () => {
+    const files = [...(filesInput.files ?? [])];
+    void guarded(async () => {
+      await ensureInitialized();
+      await importFiles(files, false);
+      renderAll();
+    });
+  });
+
+  deleteProjectBtn.addEventListener('click', () => {
+    pendingConfirm = { type: 'project' };
+    renderConfirm();
+    confirmNoBtn.focus();
+  });
+  removeFileBtn.addEventListener('click', () => {
+    if (selectedPath) {
+      pendingConfirm = { type: 'file', path: selectedPath };
+      renderConfirm();
+      confirmNoBtn.focus();
+    }
+  });
+  confirmNoBtn.addEventListener('click', () => {
+    const wasFile = pendingConfirm?.type === 'file';
+    pendingConfirm = null;
+    renderConfirm();
+    (wasFile ? removeFileBtn : deleteProjectBtn).focus();
+  });
+  confirmYesBtn.addEventListener('click', () => {
+    const action = pendingConfirm;
+    pendingConfirm = null;
+    void guarded(async () => {
+      if (action?.type === 'project') {
+        await removeProject();
+      } else if (action?.type === 'file') {
+        await removeFile(action.path);
+      }
+      renderAll();
+      (action?.type === 'file'
+        ? tree.querySelector<HTMLElement>('[tabindex="0"]')
+        : newBtn
+      )?.focus();
+    });
+  });
+  confirmRow.addEventListener('keydown', (event) => {
+    if (event.key === 'Escape') {
+      event.preventDefault();
+      confirmNoBtn.click();
+    }
+  });
+
+  openFileBtn.addEventListener('click', () => {
+    if (selectedPath) {
+      void openSelectedFile(selectedPath);
+    }
+  });
+  rootBtn.addEventListener('click', () => {
+    void guarded(async () => {
+      await toggleRole('root');
+      renderTree(selectedPath ?? undefined);
+      rootBtn.focus();
+    });
+  });
+  catalogBtn.addEventListener('click', () => {
+    void guarded(async () => {
+      await toggleRole('catalog');
+      renderTree();
+      catalogBtn.focus();
+    });
+  });
+
+  const itemOf = (target: EventTarget | null): HTMLElement | null =>
+    target instanceof Element ? target.closest<HTMLElement>('.explorer-item') : null;
+
+  const activateRow = (path: string, row: ExplorerRow | undefined): void => {
+    if (row?.type === 'folder') {
+      if (collapsed.has(path)) {
+        collapsed.delete(path);
+      } else {
+        collapsed.add(path);
+      }
+      selectedPath = path;
+      renderTree(path);
+      return;
+    }
+    selectedPath = path;
+    renderTree(path);
+    void openSelectedFile(path);
+  };
+
+  tree.addEventListener('click', (event) => {
+    const item = itemOf(event.target);
+    const path = item?.getAttribute('data-path');
+    if (!item || !path) {
+      return;
+    }
+    const row = visibleRows().find((r) => r.path === path);
+    if (row?.type === 'folder') {
+      activateRow(path, row);
+    } else {
+      selectedPath = path;
+      renderTree(path);
+    }
+  });
+  tree.addEventListener('dblclick', (event) => {
+    const path = itemOf(event.target)?.getAttribute('data-path');
+    if (path) {
+      activateRow(
+        path,
+        visibleRows().find((r) => r.path === path),
+      );
+    }
+  });
+  tree.addEventListener('keydown', (event) => {
+    const item = itemOf(event.target);
+    const path = item?.getAttribute('data-path');
+    if (!item || !path) {
+      return;
+    }
+    const rows = visibleRows();
+    const index = rows.findIndex((r) => r.path === path);
+    const row = rows[index];
+    if (!row) {
+      return;
+    }
+    const focusRow = (next: ExplorerRow | undefined): void => {
+      if (next) {
+        selectedPath = next.path;
+        renderTree(next.path);
+      }
+    };
+    switch (event.key) {
+      case 'ArrowDown':
+        event.preventDefault();
+        focusRow(rows[index + 1]);
+        break;
+      case 'ArrowUp':
+        event.preventDefault();
+        focusRow(rows[index - 1]);
+        break;
+      case 'Home':
+        event.preventDefault();
+        focusRow(rows[0]);
+        break;
+      case 'End':
+        event.preventDefault();
+        focusRow(rows[rows.length - 1]);
+        break;
+      case 'ArrowRight':
+        if (row.type === 'folder') {
+          event.preventDefault();
+          if (collapsed.has(path)) {
+            collapsed.delete(path);
+            selectedPath = path;
+            renderTree(path);
+          } else {
+            focusRow(rows[index + 1]?.level === row.level + 1 ? rows[index + 1] : undefined);
+          }
+        }
+        break;
+      case 'ArrowLeft':
+        event.preventDefault();
+        if (row.type === 'folder' && !collapsed.has(path)) {
+          collapsed.add(path);
+          selectedPath = path;
+          renderTree(path);
+        } else {
+          for (let i = index - 1; i >= 0; i--) {
+            const candidate = rows[i];
+            if (candidate && candidate.level < row.level) {
+              focusRow(candidate);
+              break;
+            }
+          }
+        }
+        break;
+      case 'Enter':
+      case ' ':
+        event.preventDefault();
+        activateRow(path, row);
+        break;
+      default:
+        break;
+    }
+  });
+
+  const applyExplorerLocale = (): void => {
+    projectBtn.textContent = t('toolbar.project');
+    explorerHeading.textContent = t('explorer.heading');
+    projectLabel.textContent = t('explorer.projectLabel');
+    newBtn.textContent = t('explorer.action.new');
+    importFolderBtn.textContent = t('explorer.action.importFolder');
+    importFilesBtn.textContent = t('explorer.action.importFiles');
+    deleteProjectBtn.textContent = t('explorer.action.deleteProject');
+    nameLabel.textContent = t('explorer.nameLabel');
+    createBtn.textContent = t('explorer.action.create');
+    cancelNewBtn.textContent = t('explorer.action.cancel');
+    confirmYesBtn.textContent = t('explorer.action.confirmDelete');
+    confirmNoBtn.textContent = t('explorer.action.cancel');
+    openFileBtn.textContent = t('explorer.action.open');
+    removeFileBtn.textContent = t('explorer.action.removeFile');
+    renderAll();
+  };
+
+  if (readStorage(STORAGE_EXPLORER_OPEN_KEY) === '1') {
+    void openPane();
+  }
+
+  return { applyExplorerLocale };
+}

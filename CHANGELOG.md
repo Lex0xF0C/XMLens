@@ -7,6 +7,24 @@ This changelog separates **development changelog versions** (`DEV-NNNN`, monoton
 
 (none)
 
+## [DEV-0050] - 2026-12-05
+
+- **Sync:** direct
+- **Tool:** Claude Code
+- **Refs:** packages/app/src/app/bindExplorer.ts, packages/app/src/app/workbenchDom.ts, packages/app/src/app/context.ts, packages/app/src/app/view.ts, packages/app/src/main.ts, packages/app/src/project/projectModel.ts, packages/app/src/project/projectModel.test.ts, packages/app/src/project/importEntries.ts, packages/app/src/project/importEntries.test.ts, packages/app/src/styles.css, locales/en.json, locales/ja.json, tests/e2e/explorer.spec.ts, docs/feature-matrix.md, CHANGELOG.md
+
+### Added
+
+- **Project Explorer (M3, P1):** a toolbar **Project** button toggles a left pane (`bindExplorer.ts`) wired to `IndexedDbFs` and `xmlens.project.json`. It creates, selects, and deletes Projects (inline confirmation); imports a folder through `<input webkitdirectory>` or individual files; lists files as an ARIA tree (roving focus, arrow/Home/End/Enter keys, collapsible folders); opens a file in an editor tab; shows file kinds (XML, XSD, XSLT, Schematron, catalog) and lets the user mark roots and catalogs, which are saved to the manifest. The last Project and the open/closed pane state persist in `localStorage`; Project data persists in IndexedDB.
+- **Pure helpers with tests (`packages/app/src/project/`, 21 tests):** `projectModel.ts` (kind inference, manifest role helpers, explorer row building) and `importEntries.ts` (`planImport`: shared-root stripping, `normalizeProjectPath` validation, ignored `.git`/`node_modules`, 5000-file / 16 MiB-per-file / 256 MiB-total caps, case-collision count).
+- **i18n:** `toolbar.project` and `explorer.*` keys in `locales/en.json` and `locales/ja.json`.
+- **E2E (`tests/e2e/explorer.spec.ts`):** create, import, mark root, open in tab, reload persistence, delete, folder import, and keyboard collapse in `en` and `ja`, with axe checks (skipped on Firefox as elsewhere).
+
+### Changed
+
+- **`workbenchDom.ts`, `context.ts`, `view.ts`, `main.ts`:** new `explorerPane`/`projectBtn` elements, `applyExplorerLocale` action, and `createExplorer(ctx)` registration. The workspace grid gains a `has-explorer` three-column state; the pane is hidden by default.
+- **`docs/feature-matrix.md`:** Project model row updated. Limitations: opened files are copies (Save as still downloads; no save-back into a Project), no File System Access picker or ZIP yet, and `Project` / `プロジェクト` remains an undecided glossary term. Firefox and WebKit e2e were not run locally (Chromium only; 39 tests pass).
+
 ## [DEV-0049] - 2026-12-05
 
 - **Sync:** direct

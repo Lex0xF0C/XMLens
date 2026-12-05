@@ -101,6 +101,8 @@ export interface AppActions {
   scheduleStatsBuildForTab(tabId: string, xmlText: string, delayMs?: number): void;
   scheduleTreemapBuildForTab(tabId: string, xmlText: string, delayMs?: number): void;
   suspendPendingTimersForTab(tabId: string): void;
+  // bindExplorer.ts
+  applyExplorerLocale(): void;
   // checkPipeline.ts
   runWorkerCheckForTab(
     tabId: string,

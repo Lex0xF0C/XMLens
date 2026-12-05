@@ -97,6 +97,16 @@ export function buildWorkbenchDom(init: WorkbenchInitialValues) {
   });
   snippetGroup.append(snippetLabel, snippetSelect, insertSnippetBtn);
 
+  const projectBtn = createEl('button', {
+    className: 'tb-btn',
+    attrs: {
+      id: 'project-button',
+      type: 'button',
+      'aria-expanded': 'false',
+      'aria-controls': 'explorer-pane',
+    },
+  });
+
   const aboutBtn = createEl('button', {
     className: 'tb-btn',
     attrs: { id: 'about-button', type: 'button' },
@@ -110,6 +120,7 @@ export function buildWorkbenchDom(init: WorkbenchInitialValues) {
     formatBtn,
     searchBtn,
     checkBtn,
+    projectBtn,
     createEl('span', { className: 'toolbar-sep', attrs: { 'aria-hidden': 'true' } }),
     snippetGroup,
     createEl('span', { className: 'toolbar-sep', attrs: { 'aria-hidden': 'true' } }),
@@ -360,7 +371,19 @@ export function buildWorkbenchDom(init: WorkbenchInitialValues) {
 
   diagnosticsPane.append(diagnosticsBody, outlineBody, statsBody, treemapBody);
 
-  workspace.append(editorPane, diagnosticsPane);
+  const explorerPane = createEl('section', {
+    className: 'pane explorer-pane',
+    attrs: { id: 'explorer-pane', 'aria-labelledby': 'explorer-pane-heading' },
+  });
+  explorerPane.hidden = true;
+  const explorerHeading = createEl('h2', {
+    className: 'pane-header',
+    attrs: { id: 'explorer-pane-heading' },
+  });
+  const explorerBody = createEl('div', { className: 'explorer-body' });
+  explorerPane.append(explorerHeading, explorerBody);
+
+  workspace.append(explorerPane, editorPane, diagnosticsPane);
   workbench.appendChild(workspace);
 
   const statusBar = createEl('footer', {
@@ -588,6 +611,10 @@ export function buildWorkbenchDom(init: WorkbenchInitialValues) {
     formatBtn,
     searchBtn,
     checkBtn,
+    projectBtn,
+    explorerPane,
+    explorerHeading,
+    explorerBody,
     snippetGroup,
     snippetLabel,
     snippetSelect,
