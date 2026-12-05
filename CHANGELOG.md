@@ -33,7 +33,7 @@ This changelog separates **development changelog versions** (`DEV-NNNN`, monoton
 
 - **Sync:** direct
 - **Tool:** Claude Code
-- **Refs:** packages/core/src/xsdDiagram.ts, packages/viz/src/diagramLayout.ts, packages/viz/src/diagramSvg.ts, packages/app/src/app/diagramDialog.ts, packages/app/src/app/diagramDialogDom.ts, packages/core/src/referenceGraph.ts, tests/e2e/diagram.spec.ts, locales/en.json, locales/ja.json, docs/feature-matrix.md
+- **Refs:** packages/core/src/xsdDiagram.ts, packages/viz/src/diagramLayout.ts, packages/viz/src/diagramSvg.ts, packages/app/src/app/diagramDialog.ts, packages/app/src/app/diagramDialogDom.ts, packages/core/src/referenceGraph.ts, vite.config.ts, packages/app/src/registerOffline.ts, docs/adr/0021-offline-support-service-worker.md, tests/e2e/diagram.spec.ts, locales/en.json, locales/ja.json, docs/feature-matrix.md
 
 ### Added
 
@@ -46,6 +46,8 @@ This changelog separates **development changelog versions** (`DEV-NNNN`, monoton
 - **Multi-file XSD diagram:** `buildXsdDiagram` accepts `additionalSchemas` (declarations merged by local name, main document wins); for a Project-bound schema the dialog passes the `xs:include`/`xs:import` closure from the `ResourceBundle`, so included types expand instead of showing `external`.
 - **Cross-file reference check (`checkCrossFileReferences`, `packages/app/src/diagram/crossFileRefs.ts`):** `buildReferenceGraph` now returns `externalRefs`; for a Project-bound document each `file#fragment` link is resolved against the document's Project path (RFC 3986) and its fragment is looked up among the target's identifiers (`ok`, `missing-file`, `missing-fragment`, `unsupported`; URLs with a scheme are listed as `external-url` and never fetched). Results appear in the reference mode with per-row go-to-line.
 - **PNG export:** "Save PNG…" renders the SVG through a `data:` image onto a canvas (2x, capped at 8192 px) without any CSP change.
+
+- **Offline support (M7, `ADR-0021`):** build-time generated `sw.js` (`createOfflineServiceWorkerPlugin` / `buildServiceWorkerSource` in `vite.config.ts`) precaches all build outputs with a content-hash cache name, serves same-origin GETs cache-first with an app-shell fallback for navigations, removes old caches on activate, and never lists or caches `plugins/`. `registerOfflineSupport()` registers it in production builds (skipped for automated browsers unless `?sw=1`); `manifest.webmanifest` and `icon.svg` make the app installable. CSP unchanged. Tests: `tests/offlineServiceWorker.test.mjs`, Chromium offline reload in `tests/e2e/offline.spec.ts`.
 
 ### Changed
 

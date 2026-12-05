@@ -1,3 +1,4 @@
+import { registerOfflineSupport } from './registerOffline';
 import './styles.css';
 import { createCheckPipeline } from './app/checkPipeline';
 import { bindAboutDialog } from './app/bindAboutDialog';
@@ -68,4 +69,5 @@ function mountApp(): void {
   ctx.actions.applyLocale();
 }
 
+registerOfflineSupport();
 mountApp();

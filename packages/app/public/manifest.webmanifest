@@ -1,0 +1,11 @@
+{
+  "name": "XMLens",
+  "short_name": "XMLens",
+  "description": "Browser-only, MIT-licensed XML development and visualization workbench.",
+  "start_url": "./",
+  "scope": "./",
+  "display": "standalone",
+  "background_color": "#ffffff",
+  "theme_color": "#ffffff",
+  "icons": [{ "src": "icon.svg", "sizes": "any", "type": "image/svg+xml", "purpose": "any" }]
+}

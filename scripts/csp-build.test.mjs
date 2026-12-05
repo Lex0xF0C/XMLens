@@ -35,7 +35,10 @@ describe('ADR-0007 dev/prod CSP separation', () => {
     try {
       const prodConfig = createXmlensViteConfig({ command: 'build' });
       expect(prodConfig.html).toBeUndefined();
-      expect(prodConfig.plugins).toBeUndefined();
+      // Production builds carry only the offline service worker plugin (ADR-0021), never the dev CSP one.
+      expect((prodConfig.plugins ?? []).map((plugin) => plugin.name)).toEqual([
+        'xmlens-offline-sw',
+      ]);
 
       await viteBuild({
         ...prodConfig,
