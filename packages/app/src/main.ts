@@ -28,6 +28,7 @@ import { createXsltTransform } from './app/xsltTransform';
 import { createDiffDialog } from './app/diffDialog';
 import { createDiagramDialog } from './app/diagramDialog';
 import { createExplorerDialog } from './app/explorerDialog';
+import { createSchemaRefDialog } from './app/schemaRefDialog';
 import { createProjectSearch } from './app/projectSearch';
 
 function mountApp(): void {
@@ -52,6 +53,7 @@ function mountApp(): void {
     createDiffDialog(ctx),
     createDiagramDialog(ctx),
     createExplorerDialog(ctx),
+    createSchemaRefDialog(ctx),
     createProjectSearch(ctx),
     createExplorer(ctx),
     createSaveProject(ctx),

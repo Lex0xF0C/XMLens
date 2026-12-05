@@ -7,6 +7,21 @@ This changelog separates **development changelog versions** (`DEV-NNNN`, monoton
 
 (none)
 
+## [DEV-0085] - 2026-12-05
+
+- **Sync:** direct
+- **Tool:** Claude Code
+- **Refs:** packages/core/src/xsdIndex.ts, packages/core/src/xsdSample.ts, packages/core/src/xsdObservations.ts, packages/core/src/xsdNotes.ts, packages/core/src/xsdSchemaDom.ts, packages/app/src/app/schemaRefDialog.ts, packages/app/src/app/schemaRefDom.ts, packages/app/src/app/schemaRef/, packages/app/src/app/resultTab.ts, tests/e2e/schemaRef.spec.ts, locales/en.json, locales/ja.json, docs/feature-matrix.md
+
+### Added
+
+- **Schema reference:** toolbar "Schema reference…" dialog that reads any XSD 1.0 declaration by declaration, in six tabs: reference **cards** (full descriptions, content model expression, effective children and attributes with origin, facets, derivation, "used by", source line, back/forward), **where it can be written** (children, parents, attributes, example paths per element name), **types and groups** (derivation trees, group usage), **attributes and vocabulary** (attribute × element table, name words, neutral observations), **sample** (minimal example instance, copy or open in a new tab), and **review notes** (mark and memo per declaration, kept in browser local storage per target namespace, Markdown/CSV/JSON export, JSON import). Pure DOM-free helpers in `@xmlens/core`: `buildXsdIndex`, `renderXsdModel`, `groupNamesByWord`, `generateXsdSample`, `findXsdObservations`, and the notes model (`parseNoteSet`, `notesToMarkdown`, `notesToCsv`, ...), with unit tests; `tests/e2e/schemaRef.spec.ts` (`en`/`ja`, axe). New `toolbar.schemaRef` and `ref.*` locale keys (Japanese marked `needs-ja-review`).
+
+### Changed
+
+- **Refactor:** shared XSD DOM helpers moved to `packages/core/src/xsdSchemaDom.ts`; opening generated text in a new tab moved to `packages/app/src/app/resultTab.ts` (used by the XSLT result and the sample).
+- **Documentation:** `docs/feature-matrix.md`, `README.md`, and `README.ja.md` mention the schema reference.
+
 ## [DEV-0084] - 2026-12-05
 
 - **Sync:** direct
