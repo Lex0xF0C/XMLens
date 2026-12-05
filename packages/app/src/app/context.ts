@@ -9,6 +9,7 @@ import {
 } from '@xmlens/core';
 import {
   createAnalysisWorkerClient,
+  createDtdWorkerClient,
   createWellFormednessWorkerClient,
   createXPathWorkerClient,
   createXsdWorkerClient,
@@ -28,6 +29,7 @@ import type { ValidationMessageKey } from '../validationView';
 import { CATALOGS } from './catalogs';
 import { detectInitialLocale, detectInitialTheme, type ThemeMode } from './prefs';
 import { buildWorkbenchDom, type WorkbenchDom } from './workbenchDom';
+import type { DtdTabResult, SelectedDtdFile } from '../dtd/dtdSummary';
 import type { XsdTabResult } from './xsdValidation';
 
 /**
@@ -69,6 +71,15 @@ export interface AppState {
   /** Last XSD run per tab; cleared when the tab's text is edited. */
   readonly xsdResults: Map<string, XsdTabResult>;
   readonly xsdRunSeq: Map<string, number>;
+  /** Single .dtd file picked in the DTD dialog (kept in memory for the session only). */
+  dtdFile: SelectedDtdFile | null;
+  /** Where the DTD dialog takes the DTD from: a picked file or the current Project. */
+  dtdSource: 'files' | 'project';
+  /** Project path of the chosen `.dtd` file, or `null` when none is selected/available. */
+  dtdProjectPath: string | null;
+  /** Last DTD run per tab; cleared when the tab's text is edited. */
+  readonly dtdResults: Map<string, DtdTabResult>;
+  readonly dtdRunSeq: Map<string, number>;
   /** Tabs opened from or saved into a Project file, by tab id. */
   readonly projectBindings: Map<string, ProjectBinding>;
 
@@ -141,6 +152,10 @@ export interface AppActions {
   applyXsdLocale(): void;
   clearXsdResultForTab(tabId: string): void;
   runXsdValidation(run?: { readonly rootPath: string }): Promise<boolean>;
+  // dtdValidation.ts
+  applyDtdLocale(): void;
+  clearDtdResultForTab(tabId: string): void;
+  runDtdValidation(): Promise<boolean>;
   // tabActions.ts
   switchToTab(targetTabId: string): void;
   createAndActivateBlankTab(): void;
@@ -155,6 +170,7 @@ export interface AppClients {
   readonly statsWorkerClient: ReturnType<typeof createAnalysisWorkerClient>;
   readonly treemapWorkerClient: ReturnType<typeof createAnalysisWorkerClient>;
   readonly xsdWorkerClient: ReturnType<typeof createXsdWorkerClient>;
+  readonly dtdWorkerClient: ReturnType<typeof createDtdWorkerClient>;
 }
 
 export interface AppStores {
@@ -203,6 +219,11 @@ export function createAppContext(): AppContext {
     xsdProjectRoot: null,
     xsdResults: new Map(),
     xsdRunSeq: new Map(),
+    dtdFile: null,
+    dtdSource: 'files',
+    dtdProjectPath: null,
+    dtdResults: new Map(),
+    dtdRunSeq: new Map(),
     projectBindings: new Map(),
     pendingCloseTabId: null,
     pendingCloseReturnFocusEl: null,
@@ -222,6 +243,13 @@ export function createAppContext(): AppContext {
     xsdWorkerClient: createXsdWorkerClient(
       () =>
         new Worker(new URL('../../../workers/src/xsdWorker.ts', import.meta.url), {
+          type: 'module',
+        }),
+    ),
+    // One short-lived worker per run; libxml2-wasm is only loaded inside it.
+    dtdWorkerClient: createDtdWorkerClient(
+      () =>
+        new Worker(new URL('../../../workers/src/dtdWorker.ts', import.meta.url), {
           type: 'module',
         }),
     ),

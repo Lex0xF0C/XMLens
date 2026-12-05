@@ -102,6 +102,7 @@ export function bindToolbar(ctx: AppContext): void {
     state.pendingTreemapTabIds.delete(state.tabsManager.activeTabId);
     const activeId = state.tabsManager.activeTabId;
     actions.clearXsdResultForTab(activeId);
+    actions.clearDtdResultForTab(activeId);
     state.staleStatsTabIds.add(activeId);
     state.staleTreemapTabIds.add(activeId);
     const sampleXml = t('preview.sampleXml');

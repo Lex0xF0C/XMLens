@@ -14,7 +14,9 @@ import { createAnalysisScheduling } from './app/analysisScheduling';
 import { createAppContext } from './app/context';
 import { createTabActions } from './app/tabActions';
 import { createView } from './app/view';
+import { bindDtdDialog } from './app/bindDtdDialog';
 import { bindXsdDialog } from './app/bindXsdDialog';
+import { createDtdValidation } from './app/dtdValidation';
 import { createSaveProject } from './app/saveProject';
 import { createXsdValidation } from './app/xsdValidation';
 
@@ -34,6 +36,7 @@ function mountApp(): void {
     createCheckPipeline(ctx),
     createTabActions(ctx),
     createXsdValidation(ctx),
+    createDtdValidation(ctx),
     createExplorer(ctx),
     createSaveProject(ctx),
     createXPathPanel(ctx),
@@ -48,6 +51,7 @@ function mountApp(): void {
   bindSaveDialog(ctx);
   bindAboutDialog(ctx);
   bindXsdDialog(ctx);
+  bindDtdDialog(ctx);
 
   ctx.actions.applyLocale();
 }

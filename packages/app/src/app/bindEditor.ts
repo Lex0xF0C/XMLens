@@ -63,6 +63,7 @@ export function bindEditor(ctx: AppContext): void {
 
         if (classification.userEdited) {
           actions.clearXsdResultForTab(activeId);
+          actions.clearDtdResultForTab(activeId);
           actions.clearDebounce();
           workerClient.cancel();
           const scheduledTabId = activeId;

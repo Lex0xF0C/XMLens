@@ -156,6 +156,8 @@ export function createTabActions(
     }
     state.xsdResults.delete(targetTabId);
     state.xsdRunSeq.delete(targetTabId);
+    state.dtdResults.delete(targetTabId);
+    state.dtdRunSeq.delete(targetTabId);
     state.projectBindings.delete(targetTabId);
     state.pendingRecheckTabIds.delete(targetTabId);
     state.pendingOutlineTabIds.delete(targetTabId);

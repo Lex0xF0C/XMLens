@@ -5,6 +5,7 @@ import { BASIC_XML_SNIPPETS, type BasicSnippetId } from '../snippets';
 import { createEl } from './dom';
 import { buildSaveProjectDom } from './saveProjectDom';
 import { buildXPathDom } from './xpathPanelDom';
+import { buildDtdDom } from './dtdDialogDom';
 import { buildXsdDom } from './xsdDialogDom';
 import type { EncodingOverride } from '../decodeXml';
 import type { ThemeMode } from './prefs';
@@ -77,6 +78,7 @@ export function buildWorkbenchDom(init: WorkbenchInitialValues) {
   });
 
   const xsd = buildXsdDom();
+  const dtd = buildDtdDom();
   const saveProject = buildSaveProjectDom();
 
   const snippetGroup = createEl('div', { className: 'control-group snippet-group' });
@@ -129,7 +131,7 @@ export function buildWorkbenchDom(init: WorkbenchInitialValues) {
     createEl('span', { className: 'toolbar-sep', attrs: { 'aria-hidden': 'true' } }),
     aboutBtn,
   );
-  checkBtn.after(xsd.openBtn);
+  checkBtn.after(xsd.openBtn, dtd.openBtn);
 
   const settingsGroup = createEl('div', {
     className: 'toolbar-settings',
@@ -456,6 +458,7 @@ export function buildWorkbenchDom(init: WorkbenchInitialValues) {
   aboutDialog.append(aboutHeader, aboutBody, aboutFooter);
   workbench.appendChild(aboutDialog);
   workbench.appendChild(xsd.dialog);
+  workbench.appendChild(dtd.dialog);
 
   const saveDialog = createEl('dialog', {
     className: 'about-dialog save-dialog',
@@ -735,6 +738,7 @@ export function buildWorkbenchDom(init: WorkbenchInitialValues) {
     closeTabKeepBtn,
     closeTabDiscardBtn,
     xsd,
+    dtd,
     saveProject,
     xpath,
   };

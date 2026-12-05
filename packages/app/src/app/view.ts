@@ -17,7 +17,7 @@ import {
 } from '../validationView';
 import { CATALOGS } from './catalogs';
 import { APP_VERSION } from './constants';
-import { xsdSummaryKey } from '../xsd/xsdSummary';
+import { combineValidationExtras } from '../dtd/dtdSummary';
 import { createEl } from './dom';
 import type { AppActions, AppContext } from './context';
 
@@ -277,17 +277,18 @@ export function createView(
     statusStateField.textContent = t(statusStateDisplay.key, statusStateDisplay.params);
     statusCountField.textContent = t('statusBar.elements', { count: viewModel.elementCount });
     const xsdResult = state.xsdResults.get(activeTab.id);
-    if (xsdResult !== undefined) {
-      resultBox.textContent += ` / ${t(xsdSummaryKey(xsdResult.outcome))}`;
-      resultBox.classList.remove('is-valid');
-      resultBox.classList.add(xsdResult.outcome === 'valid' ? 'is-valid' : 'is-invalid');
+    const dtdResult = state.dtdResults.get(activeTab.id);
+    const extras = combineValidationExtras(viewModel.diagnostics, xsdResult, dtdResult);
+    for (const key of extras.extraSummaryKeys) {
+      resultBox.textContent += ` / ${t(key)}`;
     }
-    const allDiagnostics =
-      xsdResult === undefined
-        ? viewModel.diagnostics
-        : [...viewModel.diagnostics, ...xsdResult.diagnostics];
-    renderDiagnosticsList(allDiagnostics, viewModel.truncatedDiagnostics);
-    state.editor?.setDiagnostics(allDiagnostics, formatDiagnosticMessage);
+    if (extras.extraSummaryKeys.length > 0) {
+      const nextValid = !resultBox.classList.contains('is-invalid') && extras.allValid;
+      resultBox.classList.remove('is-valid');
+      resultBox.classList.add(nextValid ? 'is-valid' : 'is-invalid');
+    }
+    renderDiagnosticsList(extras.diagnostics, viewModel.truncatedDiagnostics);
+    state.editor?.setDiagnostics(extras.diagnostics, formatDiagnosticMessage);
     updateXPathStatusView();
   };
 
@@ -483,6 +484,7 @@ export function createView(
     updateSaveDynamicLocaleText();
     updateCloseTabDialogLocaleText();
     actions.applyXsdLocale();
+    actions.applyDtdLocale();
     actions.applySaveProjectLocale();
 
     updateStatusViews();

@@ -7,6 +7,22 @@ This changelog separates **development changelog versions** (`DEV-NNNN`, monoton
 
 (none)
 
+## [DEV-0059] - 2026-12-05
+
+- **Sync:** direct
+- **Tool:** AI Studio
+- **Refs:** packages/app/src/dtd/dtdSummary.ts, packages/app/src/dtd/dtdSummary.test.ts, packages/app/src/app/dtdDialogDom.ts, packages/app/src/app/dtdValidation.ts, packages/app/src/app/bindDtdDialog.ts, packages/app/src/app/workbenchDom.ts, packages/app/src/app/context.ts, packages/app/src/app/view.ts, packages/app/src/app/bindEditor.ts, packages/app/src/app/bindToolbar.ts, packages/app/src/app/checkPipeline.ts, packages/app/src/app/tabActions.ts, packages/app/src/main.ts, locales/en.json, locales/ja.json, tests/e2e/dtd.spec.ts, docs/feature-matrix.md, CHANGELOG.md
+
+### Added
+
+- **DTD validation dialog UI (`packages/app/src/app/dtdDialogDom.ts`, `bindDtdDialog.ts`, `dtdValidation.ts`, `workbenchDom.ts`, `context.ts`, `view.ts`, `main.ts`):** Added the toolbar **DTD validation…** (`#dtd-button`) `<dialog>` supporting validation of the active tab (UTF-8) against either a single user-selected `.dtd` file (with size and path checks) or a `.dtd` file from the active Project, preserving focus management (enters dialog on open, restores to `#dtd-button` on close) and `aria-live` status feedback, preventing concurrent runs, surfacing the external-DTD/external-parameter-entity/DOCTYPE policy inside the dialog, and integrating per-tab `dtd.result.*` outcomes and clickable `dtd` diagnostics/editor markers (cleared on edit, file reload, sample load, or tab close). Catalog resolution, `DOCTYPE SYSTEM` auto-detection, and `xmlens.project.json` validation scenarios remain out of scope.
+- **Pure DTD summary helpers and unit/E2E tests (`packages/app/src/dtd/dtdSummary.ts`, `dtdSummary.test.ts`, `tests/e2e/dtd.spec.ts`):** Added DOM-free helpers (`dtdSummaryKey`, `isDtdPath`, `listProjectDtdPaths`, `resolveSelectedProjectDtdPath`, `normalizeDtdFileName`, `mapDtdCallResult`, `combineValidationExtras`) with `5` Vitest unit tests, and added `tests/e2e/dtd.spec.ts` covering `en`/`ja` local `.dtd` and Project `.dtd` validation, diagnostic caret jump, malformed instances, missing-DTD status, and axe checks (Firefox skipped per `tests/e2e/xsd.spec.ts`; browser execution pending CI).
+- **DTD UI localization keys (`locales/en.json`, `locales/ja.json`):** Added `25` key pairs (`toolbar.dtd`, `dtd.dialog.*`, `dtd.source.*`, `dtd.project.*`; Japanese translations marked `needs-ja-review`).
+
+### Changed
+
+- **Feature matrix (`docs/feature-matrix.md`):** Updated `DTD validation via WASM` notes to reflect the implemented dialog UI alongside remaining catalog, scenario, auto-detection, and CI browser verification gaps.
+
 ## [DEV-0058] - 2026-12-05
 
 - **Sync:** direct
