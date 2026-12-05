@@ -1,9 +1,16 @@
 import { describe, expect, it } from 'vitest';
-import { mergePaths, parseUri, recomposeUri, removeDotSegments, resolveReference } from './uri';
+import {
+  mergePaths,
+  normalizeUri,
+  parseUri,
+  recomposeUri,
+  removeDotSegments,
+  resolveReference,
+} from './index';
 
 /**
  * Test vectors verified verbatim against the official RFC 3986 text retrieved from
- * https://www.rfc-editor.org/rfc/rfc3986.txt on 2026-11-28 (§5.2.4, §5.4.1, §5.4.2, Appendix B).
+ * https://www.rfc-editor.org/rfc/rfc3986.txt on 2026-11-28 (§5.2.4, §5.4.1, §5.4.2, §6.2.2, Appendix B).
  */
 const RFC3986_BASE = 'http://a/b/c/d;p?q';
 
@@ -204,5 +211,73 @@ describe('resolveReference — XMLens domain & edge cases', () => {
     expect(resolveReference('http://example.com/法令/条例.xml', '../規則/定義.xsd')).toBe(
       'http://example.com/規則/定義.xsd',
     );
+  });
+});
+
+describe('normalizeUri (RFC 3986 §6.2.2 syntax-based normalization)', () => {
+  it('matches RFC 3986 §6.2.2 examples and decodes unreserved %XX before dot-segment removal', () => {
+    expect(normalizeUri('eXAMPLE://a/./b/../b/%63/%7bfoo%7d')).toBe('example://a/b/c/%7Bfoo%7D');
+    // %2e decodes to '.' prior to removeDotSegments, while %2f (reserved '/') stays %2F
+    expect(normalizeUri('HTTP://Example.COM/a/%2e/b/../c/%2f/d')).toBe(
+      'http://example.com/a/c/%2F/d',
+    );
+    // All unreserved ASCII symbols A-Za-z0-9-._~ are decoded; reserved & non-unreserved %XX are uppercased
+    expect(normalizeUri('https://HOST.Example/%41%7a%30%39%2d%2e%5f%7e/%3a%2f?x=%7e#y%2b')).toBe(
+      'https://host.example/Az09-._~/%3A%2F?x=~#y%2B',
+    );
+  });
+
+  it('lowercases scheme and host while preserving userinfo case and leaving §6.2.3 out of scope', () => {
+    expect(normalizeUri('HTTP://UsEr%7e:PaSs%3a@ExAmPlE%41.CoM/Path')).toBe(
+      'http://UsEr~:PaSs%3A@examplea.com/Path',
+    );
+    expect(normalizeUri('HTTP://[2001:DB8::A]/x')).toBe('http://[2001:db8::a]/x');
+    // Default port (:80) and empty path are NOT normalized because §6.2.3 is out of scope
+    expect(normalizeUri('HTTP://Example.COM:80')).toBe('http://example.com:80');
+    expect(normalizeUri('http://EXAMPLE.com')).toBe('http://example.com');
+  });
+
+  it('removes empty port delimiters while preserving non-empty ports', () => {
+    expect(normalizeUri('http://EXAMPLE.com:/a/b')).toBe('http://example.com/a/b');
+    expect(normalizeUri('https://example.com:')).toBe('https://example.com');
+    expect(normalizeUri('http://[::1]:/a')).toBe('http://[::1]/a');
+    expect(normalizeUri('http://user@EXAMPLE.com:/a')).toBe('http://user@example.com/a');
+    expect(normalizeUri('http://EXAMPLE.com:8080/a')).toBe('http://example.com:8080/a');
+  });
+
+  it('preserves undefined vs empty-string components cleanly', () => {
+    expect(normalizeUri('')).toBe('');
+    expect(normalizeUri('file:///path/to/doc.xml?#')).toBe('file:///path/to/doc.xml?#');
+    expect(normalizeUri('http://example.com/a?')).toBe('http://example.com/a?');
+    expect(normalizeUri('http://example.com/a#')).toBe('http://example.com/a#');
+    expect(normalizeUri('http://example.com/a')).toBe('http://example.com/a');
+  });
+
+  it('preserves Japanese characters (unencoded IRI and percent-encoded UTF-8) without mojibake or double encoding', () => {
+    expect(normalizeUri('http://EXAMPLE.COM/法令/../規則/定義.xsd?名=値#章')).toBe(
+      'http://example.com/規則/定義.xsd?名=値#章',
+    );
+    expect(normalizeUri('HTTP://EXAMPLE.COM/%e6%b3%95%e4%bb%a4/./%e6%9d%a1%e4%be%8b.xml')).toBe(
+      'http://example.com/%E6%B3%95%E4%BB%A4/%E6%9D%A1%E4%BE%8B.xml',
+    );
+  });
+
+  it('leaves malformed percent sequences untouched without throwing and is idempotent', () => {
+    const samples = [
+      '',
+      'eXAMPLE://a/./b/../b/%63/%7bfoo%7d',
+      'HTTP://UsEr%7e:PaSs%3a@ExAmPlE.CoM:/a/%2e/b?x=%7e#%3f',
+      'http://EXAMPLE.COM/法令/../規則/定義.xsd?q=%zz#tail%2',
+      'file:///path/to/doc.xml?#',
+      'untitled:1',
+    ];
+
+    for (const sample of samples) {
+      const once = normalizeUri(sample);
+      const twice = normalizeUri(once);
+      expect(twice).toBe(once);
+    }
+
+    expect(normalizeUri('http://example.com/%zz/path%2')).toBe('http://example.com/%zz/path%2');
   });
 });

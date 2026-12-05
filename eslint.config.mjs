@@ -35,42 +35,119 @@ export default tseslint.config(
     },
   },
   {
-    files: ['packages/core/**/*.ts', 'packages/viz/**/*.ts', 'spikes/large-doc/**/*.ts'],
+    files: [
+      'packages/core/**/*.ts',
+      'packages/project/**/*.ts',
+      'packages/viz/**/*.ts',
+      'spikes/large-doc/**/*.ts',
+    ],
     rules: {
       'no-restricted-globals': [
         'error',
-        { name: 'window', message: 'packages/core and packages/viz must remain DOM-free.' },
-        { name: 'document', message: 'packages/core and packages/viz must remain DOM-free.' },
-        { name: 'navigator', message: 'packages/core and packages/viz must remain DOM-free.' },
+        {
+          name: 'window',
+          message: 'packages/core, packages/project, and packages/viz must remain DOM-free.',
+        },
+        {
+          name: 'document',
+          message: 'packages/core, packages/project, and packages/viz must remain DOM-free.',
+        },
+        {
+          name: 'navigator',
+          message: 'packages/core, packages/project, and packages/viz must remain DOM-free.',
+        },
         {
           name: 'localStorage',
-          message: 'packages/core and packages/viz must remain browser-storage-free.',
+          message:
+            'packages/core, packages/project, and packages/viz must remain browser-storage-free.',
         },
         {
           name: 'sessionStorage',
-          message: 'packages/core and packages/viz must remain browser-storage-free.',
+          message:
+            'packages/core, packages/project, and packages/viz must remain browser-storage-free.',
         },
-        { name: 'DOMParser', message: 'packages/core and packages/viz must remain DOM-free.' },
-        { name: 'XMLSerializer', message: 'packages/core and packages/viz must remain DOM-free.' },
-        { name: 'HTMLElement', message: 'packages/core and packages/viz must remain DOM-free.' },
-        { name: 'Element', message: 'packages/core and packages/viz must remain DOM-free.' },
-        { name: 'Node', message: 'packages/core and packages/viz must remain DOM-free.' },
-        { name: 'NodeList', message: 'packages/core and packages/viz must remain DOM-free.' },
-        { name: 'CustomEvent', message: 'packages/core and packages/viz must remain DOM-free.' },
-        { name: 'Event', message: 'packages/core and packages/viz must remain DOM-free.' },
-        { name: 'location', message: 'packages/core and packages/viz must remain browser-free.' },
-        { name: 'history', message: 'packages/core and packages/viz must remain browser-free.' },
+        {
+          name: 'indexedDB',
+          message:
+            'packages/core, packages/project, and packages/viz must remain browser-storage-free.',
+        },
+        {
+          name: 'caches',
+          message:
+            'packages/core, packages/project, and packages/viz must remain browser-storage-free.',
+        },
+        {
+          name: 'URL',
+          message:
+            'packages/core, packages/project, and packages/viz must not use DOM/WHATWG URL globals; use the pure RFC 3986 parser.',
+        },
+        {
+          name: 'URLSearchParams',
+          message:
+            'packages/core, packages/project, and packages/viz must not use DOM/WHATWG URLSearchParams globals.',
+        },
+        {
+          name: 'DOMParser',
+          message: 'packages/core, packages/project, and packages/viz must remain DOM-free.',
+        },
+        {
+          name: 'XMLSerializer',
+          message: 'packages/core, packages/project, and packages/viz must remain DOM-free.',
+        },
+        {
+          name: 'HTMLElement',
+          message: 'packages/core, packages/project, and packages/viz must remain DOM-free.',
+        },
+        {
+          name: 'Element',
+          message: 'packages/core, packages/project, and packages/viz must remain DOM-free.',
+        },
+        {
+          name: 'Node',
+          message: 'packages/core, packages/project, and packages/viz must remain DOM-free.',
+        },
+        {
+          name: 'NodeList',
+          message: 'packages/core, packages/project, and packages/viz must remain DOM-free.',
+        },
+        {
+          name: 'CustomEvent',
+          message: 'packages/core, packages/project, and packages/viz must remain DOM-free.',
+        },
+        {
+          name: 'Event',
+          message: 'packages/core, packages/project, and packages/viz must remain DOM-free.',
+        },
+        {
+          name: 'location',
+          message: 'packages/core, packages/project, and packages/viz must remain browser-free.',
+        },
+        {
+          name: 'history',
+          message: 'packages/core, packages/project, and packages/viz must remain browser-free.',
+        },
         {
           name: 'fetch',
-          message: 'packages/core and packages/viz must not perform network I/O directly.',
+          message:
+            'packages/core, packages/project, and packages/viz must not perform network I/O directly.',
         },
         {
           name: 'XMLHttpRequest',
-          message: 'packages/core and packages/viz must not perform network I/O directly.',
+          message:
+            'packages/core, packages/project, and packages/viz must not perform network I/O directly.',
         },
-        { name: 'alert', message: 'packages/core and packages/viz must remain UI-free.' },
-        { name: 'confirm', message: 'packages/core and packages/viz must remain UI-free.' },
-        { name: 'prompt', message: 'packages/core and packages/viz must remain UI-free.' },
+        {
+          name: 'alert',
+          message: 'packages/core, packages/project, and packages/viz must remain UI-free.',
+        },
+        {
+          name: 'confirm',
+          message: 'packages/core, packages/project, and packages/viz must remain UI-free.',
+        },
+        {
+          name: 'prompt',
+          message: 'packages/core, packages/project, and packages/viz must remain UI-free.',
+        },
       ],
     },
   },

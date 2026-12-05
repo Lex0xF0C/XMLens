@@ -12,5 +12,5 @@
     "skipLibCheck": true,
     "lib": ["ES2022"]
   },
-  "include": ["./**/*.ts"]
+  "include": ["src/**/*.ts"]
 }

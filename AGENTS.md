@@ -73,7 +73,7 @@ Before declaring any task done, run `npm run check` (and `npm run test:e2e` if U
 
 ```
 packages/core/     Pure TypeScript. No DOM, no UI. Parse, validate, xpath, diff, stats.
-packages/project/  Pure TypeScript. No DOM (planned; created before M3). Project model, catalogs, URI/resolver, ResourceBundle.
+packages/project/  Pure TypeScript. No DOM (@xmlens/project). RFC 3986 URI parser/resolver/normalizer implemented; catalogs, ResourceResolver, ResourceBundle, and Project model planned in M3.
 packages/workers/  Web Worker entrypoints and typed RPC layer.
 packages/viz/      Visualization components (tree, treemap, graphs).
 packages/app/      Vite app: UI, routing, i18n wiring, browser storage adapters (IndexedDB, FSA).
@@ -84,7 +84,7 @@ docs/              Plan, ADRs (docs/adr/), feature matrix, i18n guide.
 tests/fixtures/    Test data. Every fixture needs a known license/origin.
 ```
 
-Keep `packages/core` and planned `packages/project` free of DOM and browser globals so they can later power a CLI or editor extension. Browser persistence adapters (IndexedDB, File System Access API, `webkitdirectory` import) live in `packages/app`.
+Keep `packages/core` and `packages/project` free of DOM and browser globals so they can later power a CLI or editor extension. Browser persistence adapters (IndexedDB, File System Access API, `webkitdirectory` import) live in `packages/app`.
 
 ## 4. Hard rules (do not violate)
 
@@ -157,7 +157,7 @@ Keep `packages/core` and planned `packages/project` free of DOM and browser glob
 - Store project file contents as raw bytes (`Uint8Array`) in `ProjectFileSystem`, decoding at the editor/engine boundary so declared XML encodings remain intact (`ADR-0008`).
 - Keep `ResourceResolver.locate()` synchronous and pure (against preloaded catalogs, returning canonical URIs and trace) and `load()` / `ResourceBundle` building asynchronous (`ADR-0009`). Workers receive immutable `ResourceBundle` snapshots over RPC and never touch storage.
 - Keep `packages/project` (`ES2022`), `packages/core`, `packages/workers`, `packages/viz` layout/SVG math, `packages/app/src/tabsModel.ts`, and `packages/app/src/editor/` (`ShadowRoot` CodeMirror wrapper) framework-agnostic; `preact` + `@preact/signals` (`ADR-0015`) is restricted to M2+ panels inside `packages/app`.
-- Planned `packages/project` must compile DOM-free (`lib: ["ES2022"]` + ESLint `no-restricted-globals`, including `indexedDB`) and use a self-written RFC 3986 §5 URI resolver.
+- `packages/project` must compile DOM-free (`lib: ["ES2022"]` + ESLint `no-restricted-globals`, including `indexedDB`) and use a self-written RFC 3986 §5/§6.2.2 URI resolver and normalizer.
 
 ## 6. Testing requirements
 

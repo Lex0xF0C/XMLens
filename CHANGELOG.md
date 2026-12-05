@@ -7,6 +7,32 @@ This changelog separates **development changelog versions** (`DEV-NNNN`, monoton
 
 (none)
 
+## [DEV-0041] - 2026-12-05
+
+- **Sync:** direct
+- **Tool:** AI Studio
+- **Refs:** packages/project/package.json, packages/project/tsconfig.json, packages/project/src/index.ts, packages/project/src/uri.ts, packages/project/src/uri.test.ts, spikes/r1-uri/tsconfig.json, spikes/r1-uri/uri.ts, spikes/r1-uri/uri.test.ts, package.json, package-lock.json, eslint.config.mjs, docs/adr/0016-uri-resolution-spike-r1.md, docs/feature-matrix.md, AGENTS.md, CHANGELOG.md
+
+### Added
+
+- **DOM-free `@xmlens/project` workspace (`packages/project/`):**
+  - Created `packages/project/package.json` (`@xmlens/project`, `private: true`, `"type": "module"`, zero external dependencies), `packages/project/tsconfig.json` (`"lib": ["ES2022"]`, `"strict": true`, `"noUncheckedIndexedAccess": true`, `"exactOptionalPropertyTypes": true`), and `packages/project/src/index.ts`.
+  - Promoted the pure TypeScript RFC 3986 URI reference parser and resolver (`parseUri`, `removeDotSegments`, `mergePaths`, `recomposeUri`, `resolveReference`, `ParsedUri`, `ResolveReferenceOptions`) from `spikes/r1-uri/` into `packages/project/src/uri.ts` and added minimal RFC 3986 §6.2.2 syntax-based normalization (`normalizeUri`: scheme/host lowercasing while preserving userinfo case, unreserved `%XX` decoding before `removeDotSegments`, uppercase `%XX` hex normalization, empty-port removal, §6.2.3 excluded, `undefined` vs `""` preserved, non-ASCII IRI / malformed `%` passthrough).
+  - Preserved all 23 RFC 3986 §5.4.1 normal, 19 §5.4.2 abnormal (+ non-strict), §5.2.4, Appendix B, and XMLens edge-case vectors verbatim in `packages/project/src/uri.test.ts` and added `normalizeUri` unit tests (including Japanese unencoded IRIs, `%e6%b3%95` UTF-8 triplets, IPv6 hosts, empty ports, malformed `%`, and idempotency).
+
+### Changed
+
+- **Build, typecheck, and ESLint DOM-free guards (`package.json`, `package-lock.json`, `eslint.config.mjs`):**
+  - Updated `package.json` `typecheck` script to run `tsc -p packages/project/tsconfig.json --noEmit` in place of `spikes/r1-uri/tsconfig.json` and synced `package-lock.json` for the `@xmlens/project` workspace with zero external dependency changes.
+  - Applied ESLint `no-restricted-globals` to `packages/project/**/*.ts` alongside `packages/core/**/*.ts`, `packages/viz/**/*.ts`, and `spikes/large-doc/**/*.ts`, adding `indexedDB`, `caches`, `URL`, and `URLSearchParams` to the restricted globals list.
+- **Documentation (`docs/adr/0016-uri-resolution-spike-r1.md`, `docs/feature-matrix.md`, `AGENTS.md`):**
+  - Updated `ADR-0016` (keeping `Status: Proposed`) to reflect promotion to `packages/project`, `normalizeUri` scope, provisional default behaviors for Open Decisions #1–#3 (maintainer confirmation still required), and remaining unverified/unimplemented M3 items (OASIS XML Catalogs 1.1, `ResourceResolver`, `ResourceBundle`, browser parity).
+  - Updated `docs/feature-matrix.md` §7 `Resource Resolver` to `Partial (M3)` and updated `AGENTS.md` §3/§5 to reflect `packages/project/` workspace creation.
+
+### Removed
+
+- **Retired Spike R1 Part 1 directory (`spikes/r1-uri/`):** Removed `spikes/r1-uri/tsconfig.json`, `spikes/r1-uri/uri.ts`, and `spikes/r1-uri/uri.test.ts` after promoting and expanding the implementation in `packages/project/`.
+
 ## [DEV-0040] - 2026-12-05
 
 - **Sync:** direct
