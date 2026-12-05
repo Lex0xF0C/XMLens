@@ -3,7 +3,12 @@
  * of the Project files reachable from a chosen file (`ResourceBundle`, `ADR-0009`). The SVG is built
  * from escaped, generated markup; a text/table alternative is always shown next to it.
  */
-import { buildXsdDiagram, describeXsdDiagram, type XsdDiagramNode } from '@xmlens/core';
+import {
+  buildReferenceGraph,
+  buildXsdDiagram,
+  describeXsdDiagram,
+  type XsdDiagramNode,
+} from '@xmlens/core';
 import {
   buildDiagramSvgDocument,
   layoutLayeredGraph,
@@ -57,6 +62,7 @@ export function createDiagramDialog(ctx: AppContext): Pick<AppActions, 'applyDia
     d.modeLabel.textContent = t('diagram.mode.label');
     d.modeSchemaOption.textContent = t('diagram.mode.schema');
     d.modeDependencyOption.textContent = t('diagram.mode.dependency');
+    d.modeReferenceOption.textContent = t('diagram.mode.references');
     d.rootLabel.textContent = t('diagram.root.label');
     d.fileLabel.textContent = t('diagram.file.label');
     d.saveSvgBtn.textContent = t('diagram.save');
@@ -213,8 +219,140 @@ export function createDiagramDialog(ctx: AppContext): Pick<AppActions, 'applyDia
     );
   };
 
+  const GRAPH_EDGE_LIMIT = 300;
+
+  const renderReferences = (): void => {
+    d.rootField.hidden = true;
+    d.fileField.hidden = true;
+    actions.saveActiveEditorSnapshot();
+    const text = state.editor?.getText() ?? '';
+    const result = buildReferenceGraph(text);
+    if (!result.ok) {
+      clearOutput();
+      say(t(`diagram.refs.error.${result.reason}`));
+      return;
+    }
+    const broken = result.edges.filter((e) => !e.resolved).length;
+    say(
+      result.truncated
+        ? t('diagram.refs.truncated')
+        : t('diagram.refs.summary', {
+            targets: result.targets.length,
+            references: result.edges.length,
+            broken,
+            duplicates: result.duplicates.length,
+          }),
+    );
+    const nodes: DiagramBoxInput[] = [];
+    const seen = new Set<string>();
+    const addNode = (node: DiagramBoxInput): void => {
+      if (!seen.has(node.id)) {
+        seen.add(node.id);
+        nodes.push(node);
+      }
+    };
+    const edges: DiagramLinkInput[] = [];
+    for (const e of result.edges.slice(0, GRAPH_EDGE_LIMIT)) {
+      const from = e.sourceId !== undefined ? `id:${e.sourceId}` : `src:${e.range.offset}`;
+      addNode({
+        id: from,
+        label: e.sourceId ?? `<${e.sourceName}> @${e.range.line}`,
+        sublabel: e.sourceId !== undefined ? `<${e.sourceName}>` : undefined,
+        kind: 'file',
+      } as DiagramBoxInput);
+      const to = e.resolved ? `id:${e.targetId}` : `missing:${e.targetId}`;
+      if (e.resolved) {
+        const target = result.targets.find((x) => x.id === e.targetId);
+        addNode({
+          id: to,
+          label: e.targetId,
+          sublabel: target !== undefined ? `<${target.elementName}>` : undefined,
+          kind: 'file',
+        } as DiagramBoxInput);
+      } else {
+        addNode({
+          id: to,
+          label: e.targetId,
+          sublabel: t('diagram.refs.broken'),
+          kind: 'missing',
+          dashed: true,
+        });
+      }
+      edges.push({ from, to, dashed: !e.resolved });
+    }
+    const label = t('diagram.svg.referencesLabel');
+    if (edges.length === 0) {
+      showSvg('', label);
+    } else {
+      showSvg(buildDiagramSvgDocument(layoutLayeredGraph(nodes, edges), { title: label }), label);
+    }
+
+    const table = createEl('table', { className: 'diagram-table' });
+    const head = createEl('tr');
+    for (const key of [
+      'diagram.refs.line',
+      'diagram.refs.source',
+      'diagram.refs.attribute',
+      'diagram.refs.target',
+      'diagram.refs.status',
+    ] as const) {
+      head.appendChild(createEl('th', { text: t(key), attrs: { scope: 'col' } }));
+    }
+    table.appendChild(head);
+    const jump = (offset: number): void => {
+      d.dialog.close();
+      state.editor?.setSelection(offset, { focus: true, scrollIntoView: true });
+    };
+    const ordered = [...result.edges].sort((a, b) => Number(a.resolved) - Number(b.resolved));
+    for (const e of ordered.slice(0, 1000)) {
+      const row = createEl('tr');
+      const lineCell = createEl('td');
+      const btn = createEl('button', {
+        className: 'tb-btn',
+        text: String(e.range.line),
+        attrs: { type: 'button', 'aria-label': t('diagram.refs.goto', { line: e.range.line }) },
+      });
+      btn.addEventListener('click', () => jump(e.range.offset));
+      lineCell.appendChild(btn);
+      row.append(
+        lineCell,
+        createEl('td', {
+          text: e.sourceId !== undefined ? `${e.sourceName} #${e.sourceId}` : e.sourceName,
+        }),
+        createEl('td', { text: e.attribute }),
+        createEl('td', { text: e.targetId }),
+        createEl('td', { text: e.resolved ? t('diagram.refs.ok') : t('diagram.refs.broken') }),
+      );
+      table.appendChild(row);
+    }
+    const parts: HTMLElement[] = [];
+    if (result.edges.length > 0) {
+      parts.push(table);
+    } else {
+      parts.push(createEl('p', { text: t('diagram.refs.none') }));
+    }
+    if (result.duplicates.length > 0) {
+      const list = createEl('ul');
+      for (const dup of result.duplicates) {
+        list.appendChild(
+          createEl('li', {
+            text: t('diagram.refs.duplicate', {
+              id: dup.id,
+              lines: dup.ranges.map((r) => r.line).join(', '),
+            }),
+          }),
+        );
+      }
+      parts.push(createEl('p', { text: t('diagram.refs.duplicatesHeading') }), list);
+    }
+    d.textBody.replaceChildren(...parts);
+  };
+
   const render = (): void => {
-    if (d.modeSelect.value === 'dependency') {
+    if (d.modeSelect.value === 'references') {
+      renderSeq += 1;
+      renderReferences();
+    } else if (d.modeSelect.value === 'dependency') {
       void renderDependencies();
     } else {
       renderSeq += 1;

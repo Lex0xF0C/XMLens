@@ -31,7 +31,8 @@ export function buildDiagramDom() {
   });
   const modeSchemaOption = createEl('option', { attrs: { value: 'schema' } });
   const modeDependencyOption = createEl('option', { attrs: { value: 'dependency' } });
-  modeSelect.append(modeSchemaOption, modeDependencyOption);
+  const modeReferenceOption = createEl('option', { attrs: { value: 'references' } });
+  modeSelect.append(modeSchemaOption, modeDependencyOption, modeReferenceOption);
   modeField.append(modeLabel, modeSelect);
 
   const rootField = createEl('div', { className: 'save-field' });
@@ -96,6 +97,7 @@ export function buildDiagramDom() {
     modeSelect,
     modeSchemaOption,
     modeDependencyOption,
+    modeReferenceOption,
     rootField,
     rootLabel,
     rootSelect,

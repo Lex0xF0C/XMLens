@@ -6,6 +6,7 @@ import {
   detectPlatformShortcuts,
   encodeUtf8Bytes,
   expectNoAxeViolations,
+  readEditorCaretOffset,
   t,
   type LocaleCode,
 } from './helpers';
@@ -98,6 +99,40 @@ for (const locale of LOCALES) {
       await expect(table).toContainText('gone.xsd');
       await expect(table).toContainText(t(locale, 'diagram.deps.unresolved'));
       await expectNoAxeViolations(page, `${locale}:diagram-dependency`);
+
+      await assertCleanPage(collectors);
+    });
+
+    test('lists resolved and broken ID references and jumps to the source line', async ({
+      page,
+    }) => {
+      const collectors = await attachDiagnosticsCollectors(page);
+      const shortcuts = await detectPlatformShortcuts(page);
+      await page.goto(`./?lang=${locale}`);
+
+      const editor = page.locator('#cm-host .cm-content');
+      await editor.click();
+      await page.keyboard.press(`${shortcuts.mod}+a`);
+      await page.keyboard.insertText('<doc>');
+      await page.keyboard.press('Enter');
+      await page.keyboard.insertText('<sec eId="s1"/>');
+      await page.keyboard.press('Enter');
+      await page.keyboard.insertText('<ref href="#s1"/><ref href="#lost"/></doc>');
+
+      await page.locator('#diagram-button').click();
+      await page.locator('#diagram-mode-select').selectOption('references');
+      await expect(page.locator('#diagram-dialog-status')).toContainText('1');
+      await expect(page.locator('#diagram-figure svg')).toBeVisible();
+      const table = page.locator('#diagram-text-body table');
+      await expect(table).toContainText('lost');
+      await expect(table).toContainText(t(locale, 'diagram.refs.broken'));
+      await expect(table).toContainText(t(locale, 'diagram.refs.ok'));
+      await expectNoAxeViolations(page, `${locale}:diagram-references`);
+
+      // Broken references sort first; jumping closes the dialog and moves the caret to line 3.
+      await table.locator('tr').nth(1).locator('button').click();
+      await expect(page.locator('dialog.diagram-dialog')).not.toBeVisible();
+      await expect.poll(() => readEditorCaretOffset(page)).toBeGreaterThan(10);
 
       await assertCleanPage(collectors);
     });
