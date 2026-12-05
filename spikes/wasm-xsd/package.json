@@ -1,0 +1,12 @@
+{
+  "name": "xmlens-spike-wasm-xsd",
+  "version": "0.0.0",
+  "private": true,
+  "description": "Spike S4: isolated install of the two WASM libxml2 candidates. Not a workspace and not part of the root dependency graph.",
+  "license": "MIT",
+  "type": "module",
+  "dependencies": {
+    "libxml2-wasm": "0.7.2",
+    "xmllint-wasm": "5.3.0"
+  }
+}

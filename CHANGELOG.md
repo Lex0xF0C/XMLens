@@ -19,6 +19,22 @@ This changelog separates **development changelog versions** (`DEV-NNNN`, monoton
 - **`vite.config.ts`:** `build.rollupOptions.output.manualChunks` moves `@codemirror/*` and `@lezer/*` into a `vendor-codemirror` chunk (entry chunk 607 kB -> 229 kB minified), which removes the 500 kB chunk-size warning. No lazy loading was introduced, so startup behavior is unchanged.
 - **Documentation (`AGENTS.md` §3, `docs/feature-matrix.md`):** documented the new `packages/app/src/app/` layout and how to add a feature.
 
+## [DEV-0048] - 2026-12-05
+
+- **Sync:** direct
+- **Tool:** Claude Code
+- **Refs:** spikes/wasm-xsd/harness.ts, spikes/wasm-xsd/run.mjs, spikes/wasm-xsd/run-browser.mjs, spikes/wasm-xsd/browser/main.ts, spikes/wasm-xsd/browser/worker.ts, spikes/wasm-xsd/browser/index.html, spikes/wasm-xsd/package.json, spikes/wasm-xsd/package-lock.json, spikes/wasm-xsd/tsconfig.json, spikes/wasm-xsd/README.md, tsconfig.json, spikes/wasm-xsd/results/node-linux-x64.json, spikes/wasm-xsd/results/browser-chromium.json, docs/adr/0018-wasm-xsd-validation-spike-s4.md, docs/adr/0009-resource-resolution-catalogs-and-security.md, docs/IMPLEMENTATION_PLAN.md, docs/feature-matrix.md, AGENTS.md, CHANGELOG.md
+
+### Added
+
+- **Spike S4 (`spikes/wasm-xsd/`):** isolated harness (own `package.json` and lockfile; `xmllint-wasm@5.3.0` and `libxml2-wasm@0.7.2` are not workspace members and not root dependencies) that validates a multi-file XSD set (`xs:include` with dot-segments, catalog-mapped `http(s)` `xs:import`, percent-encoded CJK `xs:import`) with both candidates fed only from a `buildResourceBundle` result. Includes Node measurements (latency, scaling with file count, 1 to 13 MB instances, RSS), security and diagnostic probes (XXE, entity amplification, missing/non-ASCII/cyclic schema references), and a Chromium Worker check under the application's CSP. Raw results are committed under `spikes/wasm-xsd/results/`.
+- **`docs/adr/0018-wasm-xsd-validation-spike-s4.md` (`Proposed`):** recommends `libxml2-wasm` (fallback `xmllint-wasm`), records adapter rules (`XML_PARSE_NOENT | XML_PARSE_NO_XXE`, per-session global input provider, `dispose()`, Worker termination for cancellation), and lists follow-ups and unverified items.
+
+### Changed
+
+- **`docs/adr/0018-...` status:** records the maintainer's approval (2026-12-05) of the `libxml2-wasm` size exception (lazy-loaded) and of adding `'wasm-unsafe-eval'` to `script-src`; neither is implemented yet.
+- **Documentation (`docs/IMPLEMENTATION_PLAN.md` Open decision #3, `docs/feature-matrix.md` XSD row, `docs/adr/0009-resource-resolution-catalogs-and-security.md` status line, `AGENTS.md` §2):** point to the Spike S4 result; root `tsconfig.json` excludes `spikes/wasm-xsd/**` (its candidates are installed only in that folder, so it has its own `tsconfig.json`). No decision in `ADR-0009` is contradicted. Neither candidate is added to `package.json`, and `packages/app/index.html` CSP is unchanged: both candidates need `'wasm-unsafe-eval'` under the current `script-src 'self'` (verified in Chromium) and are above the `100 KB` gzip approval threshold, so both need maintainer approval. Firefox, WebKit, and real-schema-set measurements remain `unverified`.
+
 ## [DEV-0046] - 2026-12-05
 
 - **Sync:** direct
