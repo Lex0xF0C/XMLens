@@ -8,6 +8,7 @@ import {
   SCHEMATRON_MAX_FILE_BYTES,
 } from '../schematron/schematronSummary';
 import { addSchematronScenario, removeScenario, schematronScenarios } from '../project/scenarios';
+import { triggerBlobDownload } from '../saveXml';
 import type { ProjectContext } from '../project/projectContext';
 import type { AppContext } from './context';
 
@@ -237,6 +238,18 @@ export function bindSchematronDialog(ctx: AppContext): void {
   d.scenarioRunBtn.addEventListener('click', () => void runScenario());
   d.scenarioSaveBtn.addEventListener('click', () => void saveScenario());
   d.scenarioDeleteBtn.addEventListener('click', () => void deleteScenario());
+
+  d.exportSvrlBtn.addEventListener('click', () => {
+    const svrl = state.schematronResults.get(state.tabsManager.activeTabId)?.svrl;
+    if (svrl === undefined) {
+      return;
+    }
+    triggerBlobDownload(
+      new TextEncoder().encode(svrl),
+      'validation-report.svrl',
+      'application/xml',
+    );
+  });
 
   d.closeBtn.addEventListener('click', () => d.dialog.close());
   d.dialog.addEventListener('close', () => {

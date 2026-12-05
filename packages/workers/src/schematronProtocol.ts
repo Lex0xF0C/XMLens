@@ -29,6 +29,8 @@ export interface SchematronValidationOutput {
   readonly diagnostics: readonly Diagnostic[];
   /** Number of rule firings (0 when validation did not run). */
   readonly fired: number;
+  /** SVRL report (XML text) when validation ran; absent otherwise. */
+  readonly svrl?: string;
 }
 
 export interface SchematronValidateSuccessResponse {

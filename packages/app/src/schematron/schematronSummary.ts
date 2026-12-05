@@ -11,6 +11,8 @@ export interface SchematronTabResult {
   readonly outcome: SchematronRunOutcome;
   readonly diagnostics: readonly Diagnostic[];
   readonly fired: number;
+  /** SVRL report text from the last run, when validation ran. */
+  readonly svrl?: string;
   /** Phase used for the run (`''` for the schema default). */
   readonly phase: string;
 }
@@ -116,6 +118,7 @@ export function mapSchematronCallResult(
         outcome: call.result.outcome,
         diagnostics: call.result.diagnostics,
         fired: call.result.fired,
+        ...(call.result.svrl !== undefined ? { svrl: call.result.svrl } : {}),
         phase,
       };
     case 'timeout':

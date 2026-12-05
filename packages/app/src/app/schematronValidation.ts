@@ -37,6 +37,9 @@ export function createSchematronValidation(
     d.scenarioNameLabel.textContent = t('schematron.scenario.nameLabel');
     d.scenarioSaveBtn.textContent = t('schematron.scenario.save');
     d.phaseLabel.textContent = t('schematron.phase.label');
+    d.exportSvrlBtn.textContent = t('schematron.dialog.exportSvrl');
+    d.exportSvrlBtn.disabled =
+      state.schematronResults.get(state.tabsManager.activeTabId)?.svrl === undefined;
     d.closeBtn.textContent = t('schematron.dialog.close');
     d.validateBtn.textContent = t('schematron.dialog.validate');
     d.fileSummary.textContent =

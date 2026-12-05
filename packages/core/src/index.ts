@@ -149,7 +149,9 @@ export {
 export {
   SCHEMATRON_DIAGNOSTIC_KEYS,
   SCHEMATRON_NAMESPACE,
+  SVRL_NAMESPACE,
   expandSchematronIncludes,
+  serializeSvrl,
   parseSchematron,
   toSchematronDiagnostics,
   validateSchematron,
@@ -161,6 +163,7 @@ export {
   type SchematronDiagnosticDef,
   type SchematronDiagnosticMessage,
   type SchematronEngineDiagnostic,
+  type SerializeSvrlOptions,
   type SchematronFinding,
   type SchematronFiredRule,
   type SchematronIncludeLoader,

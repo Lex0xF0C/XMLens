@@ -316,6 +316,7 @@
   "schematron.dialog.running": "検証中…",
   "schematron.dialog.validate": "検証",
   "schematron.dialog.close": "閉じる",
+  "schematron.dialog.exportSvrl": "SVRL レポートを保存…",
   "schematron.source.label": "スキーマの取得元",
   "schematron.source.files": "選択したファイル",
   "schematron.source.project": "プロジェクト",

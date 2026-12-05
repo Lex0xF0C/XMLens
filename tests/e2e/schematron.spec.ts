@@ -81,6 +81,24 @@ for (const locale of LOCALES) {
       await expect(itemDiag).toBeVisible();
       await expectNoAxeViolations(page, `${locale}:schematron-invalid-diagnostics`);
 
+      // The last run can be exported as SVRL.
+      await page.locator('#schematron-button').click();
+      await expect(page.locator('#schematron-export-svrl')).toBeEnabled();
+      const [download] = await Promise.all([
+        page.waitForEvent('download'),
+        page.locator('#schematron-export-svrl').click(),
+      ]);
+      expect(download.suggestedFilename()).toBe('validation-report.svrl');
+      const stream = await download.createReadStream();
+      const decoder = new TextDecoder('utf-8');
+      let svrlText = '';
+      for await (const chunk of stream) {
+        svrlText += decoder.decode(chunk as Uint8Array, { stream: true });
+      }
+      expect(svrlText).toContain('<svrl:failed-assert');
+      expect(svrlText).toContain('An item needs an id.');
+      await page.locator('#schematron-close').click();
+
       await editorContent.click();
       for (let i = 0; i < 40; i++) {
         await page.keyboard.press('ArrowLeft');

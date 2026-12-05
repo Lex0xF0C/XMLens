@@ -7,6 +7,7 @@
 import {
   expandSchematronIncludes,
   parseSchematron,
+  serializeSvrl,
   SCHEMATRON_DIAGNOSTIC_KEYS,
   toSchematronDiagnostics,
   validateSchematron,
@@ -120,9 +121,14 @@ export function validateWithSchematron(
   const hasLimit = result.diagnostics.some(
     (d) => d.messageKey === SCHEMATRON_DIAGNOSTIC_KEYS.LIMIT_REACHED,
   );
+  const svrl = serializeSvrl(
+    result,
+    parsed.schema.title !== undefined ? { title: parsed.schema.title } : {},
+  );
   return {
     outcome: hasLimit ? 'limit' : result.valid ? 'valid' : 'invalid',
     diagnostics,
     fired: result.fired,
+    ...(svrl !== undefined ? { svrl } : {}),
   };
 }

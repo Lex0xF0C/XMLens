@@ -316,6 +316,7 @@
   "schematron.dialog.running": "Validating…",
   "schematron.dialog.validate": "Validate",
   "schematron.dialog.close": "Close",
+  "schematron.dialog.exportSvrl": "Save SVRL report…",
   "schematron.source.label": "Schema source",
   "schematron.source.files": "Selected file",
   "schematron.source.project": "Project",

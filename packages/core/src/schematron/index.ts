@@ -1,3 +1,4 @@
+export { SVRL_NAMESPACE, serializeSvrl, type SerializeSvrlOptions } from './svrl';
 export {
   expandSchematronIncludes,
   type ExpandSchematronIncludesOptions,

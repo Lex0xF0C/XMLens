@@ -154,7 +154,11 @@ export function buildSchematronDom() {
     className: 'tb-btn',
     attrs: { id: 'schematron-validate', type: 'button' },
   });
-  footer.append(closeBtn, validateBtn);
+  const exportSvrlBtn = createEl('button', {
+    className: 'tb-btn',
+    attrs: { id: 'schematron-export-svrl', type: 'button' },
+  });
+  footer.append(exportSvrlBtn, closeBtn, validateBtn);
   dialog.append(header, body, footer);
 
   return {
@@ -188,6 +192,7 @@ export function buildSchematronDom() {
     phaseLabel,
     phaseSelect,
     statusLine,
+    exportSvrlBtn,
     closeBtn,
     validateBtn,
   };
