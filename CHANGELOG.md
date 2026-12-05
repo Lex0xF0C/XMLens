@@ -7,6 +7,17 @@ This changelog separates **development changelog versions** (`DEV-NNNN`, monoton
 
 (none)
 
+## [DEV-0089] - 2026-12-05
+
+- **Sync:** direct
+- **Tool:** Claude Code
+- **Refs:** docs/security-review-v1.md, docs/adr/0017-large-document-tiers.md
+
+### Changed
+
+- **Security review (`docs/security-review-v1.md`):** re-verified on `main` at `DEV-0088`: CSP (`'wasm-unsafe-eval'` only), XSLT `document()`/include isolation to the `ResourceBundle` (probe with `http://`, `file://`, and absolute paths made no outside requests), XSLT recursion and 30 s timeout behavior, ZIP limits, worker timeouts, and `npm audit`. The vulnerability-contact open item is closed (GitHub Private Vulnerability Reporting).
+- **Performance (`docs/adr/0017-large-document-tiers.md`):** added browser measurements for 1, 5, and 19 MiB documents (open time, main-thread long tasks, typing latency), the first-load size (about 316 KB gzipped), and the known main-thread cost near the 20 MiB edge. These replace the earlier `unverified` browser-side timings.
+
 ## [DEV-0088] - 2026-12-05
 
 - **Sync:** direct

@@ -175,3 +175,17 @@ The following factors were **not** measured by Node-only Spike S5 and remain **`
 - **Virtualized `OutlinePanel.tsx` real-device perceived scroll/render performance, screen-reader readout, and `tests/e2e/outline.spec.ts` virtual-scroll CI verification** (`DEV-0038`; also note built-in browser `Ctrl+F` cannot find unrendered virtual rows).
 - **Browser tab peak heap memory & GC pauses** (especially on `108M–217M`-char formatted outputs or multi-worker concurrent execution across Outline + Stats + Treemap + XPath + WF workers).
 - **Real desktop/mobile hardware timings & live browser cursor XPath latency** (measurements above reflect only Node.js `v22.23.5` in this `4`-vCPU `linux 4.19.0-gvisor` container with `cpuModel: unknown`; perceived end-to-end cursor XPath latency in Chromium/Firefox/WebKit after `DEV-0037` remains **`unverified`**).
+
+## Browser verification (2026-12-05, `DEV-0089`)
+
+Measured on the production build served by `vite preview` in headless Chromium (container with 4 vCPUs, so absolute numbers are indicative only). Documents are the deterministic `<catalog>` payloads used by `tests/e2e/large-files.spec.ts`.
+
+| Document | Open until "well-formed" | Longest main-thread task while opening | Key press to next frame (median) |
+| -------- | ------------------------ | -------------------------------------- | -------------------------------- |
+| 1 MiB    | 0.2 s                    | 83 ms                                  | 17 ms (budget: < 50 ms)          |
+| 5 MiB    | 0.8 s                    | 436 ms                                 | 33 ms                            |
+| 19 MiB   | 2.5 s                    | 1.6 s                                  | 53 ms (max 77 ms)                |
+
+- First load stays far below the 1.5 MB budget: the HTML, entry script, CodeMirror chunk, and CSS total about 316 KB gzipped; the XSD, XSLT, Schematron, and XPath 3.1 engines and their WASM load lazily.
+- The e2e suite covers each tier in Chromium: Large (5-20 MiB) with full features, 5 MiB outline/caret sync, Huge (> 20 MiB) read-only with streaming statistics, and refusal above 50 MiB.
+- Known limitation: near the 20 MiB edge, opening blocks the main thread for about 1.6 s (document decode and editor load) and typing approaches the 50 ms budget. This is accepted for the Large tier; the Huge tier never loads the editor.
