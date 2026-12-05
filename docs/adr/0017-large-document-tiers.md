@@ -1,6 +1,6 @@
 # ADR-0017: Spike S5 — Large Document Performance Measurements & Size-Tier Proposal
 
-- **Status:** Proposed
+- **Status:** Accepted (open decisions 1–6 decided by the maintainer on 2026-12-05; implementation pending)
 - **Date:** 2026-12-03
 - **Related:** `docs/IMPLEMENTATION_PLAN.md` §5.4 / §7 / §8 (Spike S5, M2), `docs/feature-matrix.md` §5, `ADR-0003`, `ADR-0012`, `ADR-0014`, `ADR-0015`
 
@@ -144,14 +144,17 @@ Two candidate tier models are presented for maintainer selection before M2 large
 2. **Raise `MAX_PREVIEW_BYTES` blindly to `5 MiB` without feature gating:** Rejected because `150 ms` `getXPathAtOffset` (`~2.45 s` at `5 MiB medium-depth`), `300 ms` `formatXml` (`~4 s` / `108M` chars), and non-virtualized `OutlinePanel.tsx` DOM insertion (`315k+` nodes) would stall workers, exceed timeouts, or freeze browser tabs.
 3. **Pure byte-size threshold without element-count gating:** Rejected as sole gate for Option B because `5 MiB` `flat`/`medium-depth` holds `316k–366k` elements (`~3.8x` slower than `5 MiB realistic-akn-cjk` at `96k` elements).
 
-## Open Decisions (Require Maintainer Input)
+## Decisions (Maintainer, 2026-12-05)
 
-1. **Tier threshold boundaries & hybrid trigger:** Prefer **Option A** (`1 MiB` normal -> `1–5 MiB` large -> `> 5 MiB` huge) first while virtual scroll is built, or target **Option B** (`< 5 MiB` + element-count cap)? Should dense `1–5 MiB` documents (`> 100k` or `> 150k` elements) downgrade into **Large** even below `5 MiB`?
-2. **`MAX_PREVIEW_BYTES` sequencing:** Keep `MAX_PREVIEW_BYTES = 1 MiB` unchanged until `OutlinePanel` virtual scroll + chunked/tiered gating land in M2?
-3. **Cursor XPath fast path (`Approved & Implemented in DEV-0037`; CI verified in `47479690903`; remaining Large/Huge policy stays under Decision #1/#5):** **Approved & implemented** wiring `getXPathFromOutline(outline.nodes, offset)` in `packages/app` (`resolveCursorXPathFromOutline` in `packages/app/src/xpathCursor.ts`, called from `runXPathLookupForTab` in `packages/app/src/main.ts`) without changing `@xmlens/core` or `@xmlens/workers` public APIs, `MAX_PREVIEW_BYTES`, or worker timeouts. The outline fast path runs synchronously **only when all conditions hold**: (a) active tab, `!isComposing`, non-empty, `<= MAX_PREVIEW_BYTES`, and no decode/too-large/read error; (b) `outlineState.kind === 'ok'` (`'truncated'` falls back to `xpathWorkerClient.getXPathAtOffset`—normally unreached under `1 MiB` since `DEFAULT_MAX_NODES = 500_000` exceeds `1 MiB` element density, acting as a defensive invariant unless `MAX_PREVIEW_BYTES` is raised under Decision #2); and (c) the tab's `OutlineSourceSignature` (`computeOutlineSourceSignature`: `O(n)` UTF-16 `length` + two 32-bit hashes measured at `2.95–4.26 ms` on `1 MiB` in Node) matches `currentText`. Right after an edit, `150 ms` XPath debounce fires before `300 ms + 100 ms + buildOutline` completes, so post-edit lookup uses the Worker `getXPathAtOffset` path; the fast path primarily accelerates cursor movement without edits. Whenever any condition fails, `runXPathLookupForTab` falls back transparently to `xpathWorkerClient.getXPathAtOffset`. Live browser perceived cursor XPath latency remains `unverified`.
-4. **Formatting policy in `Large`/`Huge`:** Disable **Format** (`formatXml`) outright above `Normal`, or permit it up to a bounded output size (`maxOutputChars`) for low-expansion documents (`1.0x–1.3x`)?
-5. **`500,000` element cap & worker timeouts:** Keep `DEFAULT_MAX_NODES = DEFAULT_MAX_ELEMENTS = 500_000` as the hard safety boundary in `core` (as seen at `10 MiB flat/medium-depth`), and increase `DEFAULT_TIMEOUT_MS` / `DEFAULT_ANALYSIS_TIMEOUT_MS` (`5s` / `10s`) only for `Large`/`Huge` worker requests?
-6. **True chunked streaming for `20 MB` stats (`M2` acceptance):** `computeXmlStats` currently accepts a single `xml: string` and calls `parser.write(xml).close()`. Decide whether M2 streaming reads `Blob`/`File` chunks incrementally (`TextDecoder` `{ stream: true }` + `SaxesParser.write(chunk)`) in the worker so peak memory stays bounded above `10–20 MiB`.
+The maintainer accepted the recommended option for each former open decision. Implementation is not done yet.
+
+1. **Tier boundaries — Option B:** Normal is `< 5 MiB` and `<= 150,000` elements; Large is `5–20 MiB` or more than `150,000` elements up to `500,000`; Huge is `> 20 MiB`. Both byte size and element count gate the tier.
+2. **`MAX_PREVIEW_BYTES`:** stays `1 MiB` until the tier mechanism lands, and is raised together with it (not before).
+3. **Cursor XPath fast path:** unchanged (approved and implemented in `DEV-0037`); Large/Huge policy follows decision 1.
+4. **Format in Large/Huge:** allowed only up to a bounded output size (`maxOutputChars`) for low-expansion documents (about `1.3x`); disabled when the output would exceed it.
+5. **Element cap and timeouts:** keep `DEFAULT_MAX_NODES = DEFAULT_MAX_ELEMENTS = 500_000` as the hard boundary; raise worker timeouts (about `30 s`) only for Large/Huge requests.
+6. **`20 MB` statistics:** implement true chunked streaming (`TextDecoder` `{ stream: true }` + `SaxesParser.write(chunk)` in the worker) so peak memory stays bounded.
+7. **Huge tier behavior (added):** read-only view plus streaming statistics; reject files above a hard cap (for example `50 MiB`, exact value set at implementation).
 
 ## Unverified (Out of Scope for Node Spike S5)
 

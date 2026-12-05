@@ -365,7 +365,7 @@ Grid mode, refactoring actions, RELAX NG, XSD documentation generator, sample-in
 4. **SaxonJS optional plugin:** decided — bundle, off by default (§5.5); proceed without written permission per ADR-0002. Open: behavior of the license for the exact version we pin; whether in-browser compile works (spike S1).
 5. **CSAF scope — Decided (provisional, 2026-11-27):** v1 supports CVRF (XML) only; CSAF 2.x (JSON / JSON Schema) will be reconsidered post-v1 as a P3 module.
 6. **Profile redistribution:** confirm licenses of OASIS schemas (Akoma Ntoso, LegalRuleML) for bundling versus upload-only.
-7. **Japanese terminology** (整形式 / 妥当性検査 etc.) glossary approval.
+7. **Japanese terminology** (整形式 / 妥当性検査 etc.) glossary approval. **Decided 2026-12-05:** Validation = 「検証」 (「妥当性検査」 may be added on first mention in docs), Project = 「プロジェクト」, Format = 「フォーマット」 (replaces 「整形」); see `docs/i18n-guide.md`. Replacement in `locales/ja.json` and ja docs is pending.
 8. **Telemetry — Decided (provisional, 2026-11-27):** None; no analytics (including privacy-preserving analytics) will be introduced.
 9. **Default XSLT 1.0 engine** after spike S2 (WASM libxslt-based package) or SaxonJS-only.
 10. **Schematron approach** after spike S3 (own interpreter vs. XSLT skeleton).

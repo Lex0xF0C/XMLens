@@ -7,6 +7,17 @@ This changelog separates **development changelog versions** (`DEV-NNNN`, monoton
 
 (none)
 
+## [DEV-0051] - 2026-12-05
+
+- **Sync:** direct
+- **Tool:** Claude Code
+- **Refs:** docs/adr/0017-large-document-tiers.md, docs/i18n-guide.md, docs/IMPLEMENTATION_PLAN.md, CHANGELOG.md
+
+### Changed
+
+- **`ADR-0017` (`Accepted`):** recorded the maintainer's decisions of 2026-12-05 for the six former open decisions (Option B tiers with byte and element-count gating, `MAX_PREVIEW_BYTES` raised together with the tier mechanism, bounded Format output in Large/Huge, `500,000` element cap kept with longer timeouts for Large/Huge only, chunked streaming statistics, read-only Huge tier with a hard cap). Implementation is pending.
+- **`docs/i18n-guide.md`, `docs/IMPLEMENTATION_PLAN.md` (§10 item 7):** glossary decisions Validation = 検証, Project = プロジェクト, Format = フォーマット (replaces 整形). `locales/ja.json` and Japanese docs still contain 整形 until the planned replacement task.
+
 ## [DEV-0050] - 2026-12-05
 
 - **Sync:** direct
