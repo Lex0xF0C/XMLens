@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { computeXmlStats } from './index';
+import { computeXmlStats, computeXmlStatsStreaming } from './index';
 
 describe('computeXmlStats', () => {
   it('returns empty for whitespace-only inputs and not-well-formed for malformed XML without throwing', () => {
@@ -181,5 +181,56 @@ describe('computeXmlStats', () => {
       expect(result.elementCount).toBe(repeatCount + 1);
     }
     expect(elapsedMs).toBeLessThan(5000);
+  });
+});
+
+describe('computeXmlStatsStreaming', () => {
+  const sample =
+    '\uFEFF<?xml version="1.0"?>\n<!-- c -->\n' +
+    '<akn:root xmlns:akn="urn:akn" xmlns:x="urn:x" a="1">\n' +
+    '  <meta x:href="#m1"><note>Hello <b>日本語𠮷</b> <![CDATA[raw <t>]]></note></meta>\n' +
+    '  <body><p x:k="v">text</p><p/><p>more</p></body>\n</akn:root>\n';
+
+  function split(text: string, size: number): string[] {
+    const out: string[] = [];
+    for (let i = 0; i < text.length; i += size) {
+      out.push(text.slice(i, i + size));
+    }
+    return out;
+  }
+
+  it('matches computeXmlStats for chunk sizes that split tags and text', () => {
+    const expected = computeXmlStats(sample);
+    expect(expected.status).toBe('ok');
+    // Sizes avoid cutting the astral character (U+20BB7) in half; that case has its own test.
+    for (const size of [2, 5, 16, 64, 10_000]) {
+      const chunks = split(sample, size);
+      if (chunks.some((chunk) => /[\uD800-\uDBFF]$/.test(chunk))) {
+        continue;
+      }
+      expect(computeXmlStatsStreaming(chunks)).toEqual(expected);
+    }
+  });
+
+  it('matches computeXmlStats with surrogate-safe one-code-point chunks', () => {
+    const expected = computeXmlStats(sample);
+    const chunks = Array.from(sample);
+    expect(computeXmlStatsStreaming(chunks)).toEqual(expected);
+  });
+
+  it('reports empty for whitespace-only streams and a syntax error for malformed ones', () => {
+    expect(computeXmlStatsStreaming([])).toEqual({ status: 'empty' });
+    expect(computeXmlStatsStreaming([' \n', '\t'])).toEqual({ status: 'empty' });
+    const malformed = computeXmlStatsStreaming(['<root><bro', 'ken></root>']);
+    expect(malformed.status).toBe('not-well-formed');
+    if (malformed.status === 'not-well-formed') {
+      expect(malformed.diagnostics[0]?.code).toBe('XML_SYNTAX_ERROR');
+    }
+  });
+
+  it('honors maxElements truncation like the whole-string variant', () => {
+    const xml = `<r>${'<a/>'.repeat(50)}</r>`;
+    const expected = computeXmlStats(xml, { maxElements: 10 });
+    expect(computeXmlStatsStreaming(split(xml, 7), { maxElements: 10 })).toEqual(expected);
   });
 });

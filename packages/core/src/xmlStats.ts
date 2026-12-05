@@ -168,7 +168,29 @@ export function computeXmlStats(xml: string, options?: XmlStatsOptions): XmlStat
   if (xml.trim().length === 0) {
     return { status: 'empty' };
   }
+  return runStats([xml], xml, options);
+}
 
+/**
+ * Same statistics as {@link computeXmlStats}, but fed from decoded text chunks so the caller never
+ * has to hold the whole document as one JavaScript string (`ADR-0017` decision 6). Chunks may split
+ * the document anywhere (including inside tags). Peak memory is bounded by the largest chunk plus
+ * the aggregate tables; hot-spot offsets are absolute UTF-16 offsets identical to the whole-string
+ * variant. On malformed input a single generic `XML_SYNTAX_ERROR` diagnostic carrying the parser
+ * message is returned (the whole-string fallback diagnostics need the full text).
+ */
+export function computeXmlStatsStreaming(
+  chunks: Iterable<string>,
+  options?: XmlStatsOptions,
+): XmlStatsResult {
+  return runStats(chunks, undefined, options);
+}
+
+function runStats(
+  chunks: Iterable<string>,
+  fullText: string | undefined,
+  options?: XmlStatsOptions,
+): XmlStatsResult {
   const maxElements = normalizeLimit(options?.maxElements, DEFAULT_MAX_ELEMENTS, 1);
   const topHotspots = normalizeLimit(options?.topHotspots, DEFAULT_TOP_HOTSPOTS, 0);
 
@@ -192,6 +214,12 @@ export function computeXmlStats(xml: string, options?: XmlStatsOptions): XmlStat
   let truncated = false;
   let ignoredDepth = 0;
   let hasError = false;
+  let firstErrorMessage: string | undefined;
+  let sawContent = false;
+  let chunkBase = 0;
+  let currentChunk = '';
+  let lastLtAbs = 0;
+  const maxEndOffset = fullText?.length ?? Number.POSITIVE_INFINITY;
 
   const getNamespaceEntry = (prefix: string, uri: string): MutableNamespaceUsage => {
     const key = `${prefix}\0${uri}`;
@@ -213,9 +241,11 @@ export function computeXmlStats(xml: string, options?: XmlStatsOptions): XmlStat
     if (truncated) {
       return;
     }
-    const searchFrom = Math.max(0, parser.position - 1);
-    const ltIdx = xml.lastIndexOf('<', searchFrom);
-    pendingStartOffset = ltIdx >= 0 ? ltIdx : 0;
+    // The nearest `<` before the parser position is either inside the current chunk or, when the
+    // tag straddles a chunk boundary, the last `<` of an earlier chunk.
+    const searchFrom = parser.position - 1 - chunkBase;
+    const ltIdx = searchFrom >= 0 ? currentChunk.lastIndexOf('<', searchFrom) : -1;
+    pendingStartOffset = ltIdx >= 0 ? chunkBase + ltIdx : lastLtAbs;
   });
 
   parser.on('opentag', (tag) => {
@@ -301,7 +331,7 @@ export function computeXmlStats(xml: string, options?: XmlStatsOptions): XmlStat
     if (!popped) {
       return;
     }
-    const endOffset = Math.min(xml.length, Math.max(popped.startOffset, parser.position));
+    const endOffset = Math.min(maxEndOffset, Math.max(popped.startOffset, parser.position));
     const spanLength = endOffset - popped.startOffset;
     recordHotspot(
       hotspots,
@@ -349,17 +379,56 @@ export function computeXmlStats(xml: string, options?: XmlStatsOptions): XmlStat
     piCount += 1;
   });
 
-  parser.on('error', () => {
+  parser.on('error', (err) => {
     hasError = true;
+    firstErrorMessage ??= err.message;
   });
 
   try {
-    parser.write(xml).close();
-  } catch {
+    let written = 0;
+    for (const chunk of chunks) {
+      if (chunk.length === 0) {
+        continue;
+      }
+      if (!sawContent && /\S/.test(chunk)) {
+        sawContent = true;
+      }
+      chunkBase = written;
+      currentChunk = chunk;
+      parser.write(chunk);
+      const lt = chunk.lastIndexOf('<');
+      if (lt >= 0) {
+        lastLtAbs = chunkBase + lt;
+      }
+      written += chunk.length;
+    }
+    parser.close();
+  } catch (err: unknown) {
     hasError = true;
+    firstErrorMessage ??= err instanceof Error ? err.message : String(err);
   }
 
-  if (hasError && !truncated) {
+  if (!sawContent) {
+    return { status: 'empty' };
+  }
+
+  if (hasError && !truncated && fullText === undefined) {
+    return {
+      status: 'not-well-formed',
+      diagnostics: [
+        {
+          severity: 'error',
+          code: 'XML_SYNTAX_ERROR',
+          messageKey: 'diagnostics.xml.syntaxError',
+          params: { detail: firstErrorMessage ?? 'XML syntax error.' },
+          source: 'parser',
+        },
+      ],
+    };
+  }
+
+  if (hasError && !truncated && fullText !== undefined) {
+    const xml = fullText;
     const wf = checkWellFormedness(
       xml,
       options?.assumedEncoding !== undefined

@@ -103,6 +103,7 @@ export {
 
 export {
   computeXmlStats,
+  computeXmlStatsStreaming,
   type AttributeFrequencyEntry,
   type DepthHistogramEntry,
   type ElementFrequencyEntry,
@@ -113,6 +114,18 @@ export {
   type XmlStatsOptions,
   type XmlStatsResult,
 } from './xmlStats';
+export {
+  HUGE_TIER_MAX_BYTES,
+  LARGE_TIER_MAX_BYTES,
+  NORMAL_TIER_MAX_BYTES,
+  NORMAL_TIER_MAX_ELEMENTS,
+  classifyDocumentText,
+  classifyDocumentTier,
+  estimateElementCount,
+  utf8ByteLengthOfString,
+  type DocumentTier,
+  type DocumentTierInput,
+} from './documentTier';
 
 export {
   buildOutline,

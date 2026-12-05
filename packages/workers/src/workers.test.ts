@@ -956,3 +956,90 @@ describe('createAnalysisWorkerClient', () => {
     client.dispose();
   });
 });
+
+describe('computeXmlStatsFromBytes', () => {
+  const encode = (text: string): Uint8Array => new TextEncoder().encode(text);
+
+  it('streams statistics identical to the whole-string request across chunk boundaries', () => {
+    const body = '<r>' + '<a k="日本語">テキスト𠮷</a>'.repeat(120_000) + '</r>';
+    const bytes = encode(body);
+    expect(bytes.byteLength).toBeGreaterThan(2 * 1024 * 1024);
+    const whole = handleWorkerRequest({
+      protocolVersion: WORKER_PROTOCOL_VERSION,
+      id: 1,
+      type: 'computeXmlStats',
+      payload: { xml: body, options: { topHotspots: 0 } },
+    });
+    const streamed = handleWorkerRequest({
+      protocolVersion: WORKER_PROTOCOL_VERSION,
+      id: 2,
+      type: 'computeXmlStatsFromBytes',
+      payload: { bytes, encoding: 'UTF-8', options: { topHotspots: 0 } },
+    });
+    expect(whole.ok && streamed.ok).toBe(true);
+    if (whole.ok && streamed.ok) {
+      expect(streamed.type).toBe('computeXmlStatsFromBytes');
+      expect(streamed.result).toEqual(whole.result);
+      expect(isWorkerResponse(streamed)).toBe(true);
+    }
+  });
+
+  it('decodes UTF-16LE and strips the BOM', () => {
+    const text = '<r><a/></r>';
+    const bytes = new Uint8Array(2 + text.length * 2);
+    bytes[0] = 0xff;
+    bytes[1] = 0xfe;
+    for (let i = 0; i < text.length; i += 1) {
+      bytes[2 + i * 2] = text.charCodeAt(i);
+    }
+    const res = handleWorkerRequest({
+      protocolVersion: WORKER_PROTOCOL_VERSION,
+      id: 3,
+      type: 'computeXmlStatsFromBytes',
+      payload: { bytes, encoding: 'UTF-16LE' },
+    });
+    expect(res.ok).toBe(true);
+    if (res.ok && res.result && 'status' in res.result) {
+      expect(res.result.status).toBe('ok');
+    }
+  });
+
+  it('rejects invalid payloads and surfaces undecodable bytes as an internal error', () => {
+    const base = {
+      protocolVersion: WORKER_PROTOCOL_VERSION,
+      id: 4,
+      type: 'computeXmlStatsFromBytes',
+    };
+    const badBytes = handleWorkerRequest({ ...base, payload: { bytes: 'x', encoding: 'UTF-8' } });
+    expect(badBytes.ok).toBe(false);
+    const badEncoding = handleWorkerRequest({
+      ...base,
+      payload: { bytes: encode('<a/>'), encoding: 'not-an-encoding' },
+    });
+    expect(badEncoding.ok).toBe(false);
+    if (!badEncoding.ok) {
+      expect(badEncoding.error.code).toBe('INVALID_REQUEST');
+    }
+    const undecodable = handleWorkerRequest({
+      ...base,
+      payload: { bytes: new Uint8Array([0x3c, 0x61, 0xff, 0xfe, 0x2f, 0x3e]), encoding: 'UTF-8' },
+    });
+    expect(undecodable.ok).toBe(false);
+    if (!undecodable.ok) {
+      expect(undecodable.error.code).toBe('INTERNAL_ERROR');
+    }
+  });
+
+  it('reports malformed streamed input as not-well-formed', () => {
+    const res = handleWorkerRequest({
+      protocolVersion: WORKER_PROTOCOL_VERSION,
+      id: 5,
+      type: 'computeXmlStatsFromBytes',
+      payload: { bytes: encode('<a><b></a>'), encoding: 'UTF-8' },
+    });
+    expect(res.ok).toBe(true);
+    if (res.ok) {
+      expect(res.result).toMatchObject({ status: 'not-well-formed' });
+    }
+  });
+});

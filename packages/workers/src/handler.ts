@@ -2,6 +2,7 @@ import {
   buildOutline,
   checkWellFormedness,
   computeXmlStats,
+  computeXmlStatsStreaming,
   evaluateXPath,
   formatXml,
   getXPathAtOffset,
@@ -240,6 +241,28 @@ function parseXPathEvalOptionsStrict(raw: unknown): ParsedXPathOptions {
   return { ok: true, options };
 }
 
+/** Bytes decoded per step when streaming statistics (keeps transient strings around 1 MiB). */
+const STREAM_DECODE_CHUNK_BYTES = 1024 * 1024;
+
+function* decodeBytesInChunks(
+  bytes: Uint8Array,
+  decoder: TextDecoder,
+  onDecodeError: (err: unknown) => void,
+): Generator<string> {
+  try {
+    for (let offset = 0; offset < bytes.byteLength; offset += STREAM_DECODE_CHUNK_BYTES) {
+      yield decoder.decode(bytes.subarray(offset, offset + STREAM_DECODE_CHUNK_BYTES), {
+        stream: true,
+      });
+    }
+    // Flush any buffered partial sequence; a fatal decoder throws on truncated input here.
+    yield decoder.decode();
+  } catch (err: unknown) {
+    // The statistics parser would otherwise report the failure as malformed XML.
+    onDecodeError(err);
+  }
+}
+
 function invalidRequestResponse(id: number, message: string): WorkerResponse {
   return {
     protocolVersion: WORKER_PROTOCOL_VERSION,
@@ -396,6 +419,59 @@ export function handleWorkerRequest(rawRequest: unknown): WorkerResponse {
         id: rawRequest.id,
         ok: true,
         type: 'computeXmlStats',
+        result,
+      };
+    } catch (err: unknown) {
+      return {
+        protocolVersion: WORKER_PROTOCOL_VERSION,
+        id: rawRequest.id,
+        ok: false,
+        error: {
+          code: 'INTERNAL_ERROR',
+          message: err instanceof Error ? err.message : String(err),
+        },
+      };
+    }
+  }
+
+  if (rawRequest.type === 'computeXmlStatsFromBytes') {
+    const { bytes, encoding } = rawRequest.payload;
+    if (!(bytes instanceof Uint8Array)) {
+      return invalidRequestResponse(rawRequest.id, 'Payload "bytes" must be a Uint8Array.');
+    }
+    if (typeof encoding !== 'string' || encoding.length === 0) {
+      return invalidRequestResponse(
+        rawRequest.id,
+        'Payload "encoding" must be a non-empty string.',
+      );
+    }
+    const parsedOptions = parseXmlStatsOptionsStrict(rawRequest.payload.options);
+    if (!parsedOptions.ok) {
+      return invalidRequestResponse(rawRequest.id, parsedOptions.message);
+    }
+    let decoder: TextDecoder;
+    try {
+      decoder = new TextDecoder(encoding, { fatal: true });
+    } catch {
+      return invalidRequestResponse(rawRequest.id, `Unsupported encoding label: ${encoding}`);
+    }
+
+    try {
+      let decodeError: unknown;
+      const result = computeXmlStatsStreaming(
+        decodeBytesInChunks(bytes, decoder, (err) => {
+          decodeError = err;
+        }),
+        parsedOptions.options,
+      );
+      if (decodeError !== undefined) {
+        throw decodeError;
+      }
+      return {
+        protocolVersion: WORKER_PROTOCOL_VERSION,
+        id: rawRequest.id,
+        ok: true,
+        type: 'computeXmlStatsFromBytes',
         result,
       };
     } catch (err: unknown) {

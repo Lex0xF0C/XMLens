@@ -60,6 +60,23 @@ export interface ComputeXmlStatsRequest {
   };
 }
 
+/**
+ * Streaming statistics over raw file bytes (`ADR-0017` decision 6): the worker decodes
+ * `TextDecoder` chunks with `{ stream: true }` and feeds them to the SAX parser, so the document is
+ * never materialized as a single string.
+ */
+export interface ComputeXmlStatsFromBytesRequest {
+  readonly protocolVersion: typeof WORKER_PROTOCOL_VERSION;
+  readonly id: number;
+  readonly type: 'computeXmlStatsFromBytes';
+  readonly payload: {
+    readonly bytes: Uint8Array;
+    /** WHATWG `TextDecoder` label (for example `UTF-8`, `UTF-16LE`, `Shift_JIS`). */
+    readonly encoding: string;
+    readonly options?: XmlStatsOptions;
+  };
+}
+
 export interface BuildOutlineRequest {
   readonly protocolVersion: typeof WORKER_PROTOCOL_VERSION;
   readonly id: number;
@@ -86,6 +103,7 @@ export type WorkerRequest =
   | FormatXmlRequest
   | GetXPathAtOffsetRequest
   | ComputeXmlStatsRequest
+  | ComputeXmlStatsFromBytesRequest
   | BuildOutlineRequest
   | EvaluateXPathRequest;
 
@@ -123,6 +141,14 @@ export interface ComputeXmlStatsSuccessResponse {
   readonly result: XmlStatsResult;
 }
 
+export interface ComputeXmlStatsFromBytesSuccessResponse {
+  readonly protocolVersion: typeof WORKER_PROTOCOL_VERSION;
+  readonly id: number;
+  readonly ok: true;
+  readonly type: 'computeXmlStatsFromBytes';
+  readonly result: XmlStatsResult;
+}
+
 export interface BuildOutlineSuccessResponse {
   readonly protocolVersion: typeof WORKER_PROTOCOL_VERSION;
   readonly id: number;
@@ -144,6 +170,7 @@ export type WorkerSuccessResponse =
   | FormatXmlSuccessResponse
   | GetXPathAtOffsetSuccessResponse
   | ComputeXmlStatsSuccessResponse
+  | ComputeXmlStatsFromBytesSuccessResponse
   | BuildOutlineSuccessResponse
   | EvaluateXPathSuccessResponse;
 
@@ -184,7 +211,11 @@ export function isWorkerResponse(value: unknown): value is WorkerResponse {
     if (value.type === 'formatXml' || value.type === 'getXPathAtOffset') {
       return isRecord(value.result) && typeof value.result.ok === 'boolean';
     }
-    if (value.type === 'computeXmlStats' || value.type === 'buildOutline') {
+    if (
+      value.type === 'computeXmlStats' ||
+      value.type === 'computeXmlStatsFromBytes' ||
+      value.type === 'buildOutline'
+    ) {
       return isRecord(value.result) && isAnalysisStatus(value.result.status);
     }
     return false;

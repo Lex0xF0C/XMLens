@@ -15,6 +15,7 @@ import {
   WORKER_PROTOCOL_VERSION,
   type BuildOutlineRequest,
   type CheckWellFormednessRequest,
+  type ComputeXmlStatsFromBytesRequest,
   type ComputeXmlStatsRequest,
   type EvaluateXPathRequest,
   type FormatXmlRequest,
@@ -83,6 +84,10 @@ export interface WorkerFormatCallOptions {
   readonly timeoutMs?: number;
 }
 
+export interface WorkerCheckCallOptions {
+  readonly timeoutMs?: number;
+}
+
 export interface WorkerXPathCallOptions {
   readonly timeoutMs?: number;
 }
@@ -104,7 +109,11 @@ export interface AnalysisWorkerClientOptions {
 }
 
 export interface WellFormednessWorkerClient {
-  check(xml: string, options?: WellFormednessOptions): Promise<WorkerCallResult>;
+  check(
+    xml: string,
+    options?: WellFormednessOptions,
+    callOptions?: WorkerCheckCallOptions,
+  ): Promise<WorkerCallResult>;
   format(
     text: string,
     options?: FormatXmlWorkerOptions,
@@ -141,6 +150,16 @@ export interface AnalysisWorkerClient {
     options?: XmlStatsOptions,
     callOptions?: WorkerAnalysisCallOptions,
   ): Promise<WorkerStatsCallResult>;
+  /**
+   * Streaming statistics over raw bytes (Huge tier). The bytes are structured-cloned into the
+   * worker (the caller keeps its copy) and decoded chunk by chunk there.
+   */
+  computeStatsFromBytes(
+    bytes: Uint8Array,
+    encoding: string,
+    options?: XmlStatsOptions,
+    callOptions?: WorkerAnalysisCallOptions,
+  ): Promise<WorkerStatsCallResult>;
   buildOutline(
     xml: string,
     options?: OutlineOptions,
@@ -153,12 +172,15 @@ export interface AnalysisWorkerClient {
 const DEFAULT_TIMEOUT_MS = 5000;
 export const DEFAULT_FORMAT_TIMEOUT_MS = 15_000;
 export const DEFAULT_ANALYSIS_TIMEOUT_MS = 10_000;
+/** Per-request budget for Large/Huge tier documents (`ADR-0017` decision 5). */
+export const LARGE_TIER_TIMEOUT_MS = 30_000;
 
 interface WorkerResultByType {
   readonly checkWellFormedness: WellFormednessResult;
   readonly formatXml: FormatXmlResult;
   readonly getXPathAtOffset: XPathAtOffsetResult;
   readonly computeXmlStats: XmlStatsResult;
+  readonly computeXmlStatsFromBytes: XmlStatsResult;
   readonly buildOutline: XmlOutlineResult;
   readonly evaluateXPath: XPathEvalResult;
 }
@@ -373,15 +395,23 @@ export function createWellFormednessWorkerClient(
   );
 
   return {
-    check(xml: string, options?: WellFormednessOptions): Promise<WorkerCallResult> {
+    check(
+      xml: string,
+      options?: WellFormednessOptions,
+      callOptions?: WorkerCheckCallOptions,
+    ): Promise<WorkerCallResult> {
       const payload: { readonly xml: string; readonly options?: WellFormednessOptions } =
         options !== undefined ? { xml, options } : { xml };
-      return runner.send('checkWellFormedness', (id): CheckWellFormednessRequest => ({
-        protocolVersion: WORKER_PROTOCOL_VERSION,
-        id,
-        type: 'checkWellFormedness',
-        payload,
-      }));
+      return runner.send(
+        'checkWellFormedness',
+        (id): CheckWellFormednessRequest => ({
+          protocolVersion: WORKER_PROTOCOL_VERSION,
+          id,
+          type: 'checkWellFormedness',
+          payload,
+        }),
+        callOptions?.timeoutMs,
+      );
     },
 
     format(
@@ -484,6 +514,26 @@ export function createAnalysisWorkerClient(
           payload,
         }),
         callOptions?.timeoutMs,
+      );
+    },
+
+    computeStatsFromBytes(
+      bytes: Uint8Array,
+      encoding: string,
+      options?: XmlStatsOptions,
+      callOptions?: WorkerAnalysisCallOptions,
+    ): Promise<WorkerStatsCallResult> {
+      const payload: ComputeXmlStatsFromBytesRequest['payload'] =
+        options !== undefined ? { bytes, encoding, options } : { bytes, encoding };
+      return runner.send(
+        'computeXmlStatsFromBytes',
+        (id): ComputeXmlStatsFromBytesRequest => ({
+          protocolVersion: WORKER_PROTOCOL_VERSION,
+          id,
+          type: 'computeXmlStatsFromBytes',
+          payload,
+        }),
+        callOptions?.timeoutMs ?? LARGE_TIER_TIMEOUT_MS,
       );
     },
 
