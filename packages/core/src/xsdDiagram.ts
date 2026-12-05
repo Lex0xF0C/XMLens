@@ -21,8 +21,46 @@ export interface XsdDiagramNode {
   readonly required?: boolean;
   /** First `xs:documentation` text of an element, trimmed and shortened. */
   readonly documentation?: string;
+  /**
+   * All `xs:documentation` texts of the declaration (whitespace normalized, `[lang]`-prefixed when
+   * `xml:lang` is present, separated by a blank line). Not shortened.
+   */
+  readonly fullDocumentation?: string;
+  /** Documentation of the named complex/simple type the declaration uses, if it has any. */
+  readonly typeDocumentation?: string;
+  /** UTF-16 offset and 1-based line of the declaration in the main schema document. */
+  readonly offset?: number;
+  readonly line?: number;
+  /** For simple types: the built-in (or list/union) type the restriction chain ends in. */
+  readonly baseType?: string;
+  /** Restriction facets in effect (own facets first, then inherited ones). */
+  readonly facets?: readonly XsdFacet[];
+  readonly defaultValue?: string;
+  readonly fixedValue?: string;
+  readonly nillable?: boolean;
   readonly children: readonly XsdDiagramNode[];
 }
+
+/** One XSD restriction facet, for example `{ name: 'enumeration', value: 'open' }`. */
+export interface XsdFacet {
+  readonly name: string;
+  readonly value: string;
+}
+
+const FACET_NAMES = [
+  'enumeration',
+  'pattern',
+  'length',
+  'minLength',
+  'maxLength',
+  'minInclusive',
+  'maxInclusive',
+  'minExclusive',
+  'maxExclusive',
+  'totalDigits',
+  'fractionDigits',
+  'whiteSpace',
+];
 
 export interface XsdDiagramOptions {
   /** Global element to use as the diagram root (default: the first global element). */
@@ -82,6 +120,27 @@ function resolveQName(el: XNode, raw: string): QName {
     return { ns: el.namespaces.get('') ?? '', local: raw };
   }
   return { ns: el.namespaces.get(raw.slice(0, i)) ?? '', local: raw.slice(i + 1) };
+}
+
+function fullDocumentationOf(el: XNode): string | undefined {
+  const ann = xsChildren(el, 'annotation')[0];
+  if (!ann) {
+    return undefined;
+  }
+  const parts: string[] = [];
+  for (const doc of xsChildren(ann, 'documentation')) {
+    const text = doc.children
+      .filter((c) => c.kind === 'text')
+      .map((c) => c.value)
+      .join('')
+      .replace(/\s+/g, ' ')
+      .trim();
+    if (text !== '') {
+      const lang = doc.attributes.find((a) => a.qname === 'xml:lang')?.value;
+      parts.push(lang !== undefined && lang !== '' ? `[${lang}] ${text}` : text);
+    }
+  }
+  return parts.length === 0 ? undefined : parts.join('\n\n');
 }
 
 function documentationOf(el: XNode): string | undefined {
@@ -172,22 +231,77 @@ export function buildXsdDiagram(
   let nextId = 0;
   let truncated = false;
 
+  const lineStarts: number[] = [0];
+  for (let i = xsdText.indexOf('\n'); i >= 0; i = xsdText.indexOf('\n', i + 1)) {
+    lineStarts.push(i + 1);
+  }
+  const lineOf = (offset: number): number => {
+    let lo = 0;
+    let hi = lineStarts.length - 1;
+    while (lo < hi) {
+      const mid = (lo + hi + 1) >> 1;
+      if ((lineStarts[mid] ?? 0) <= offset) {
+        lo = mid;
+      } else {
+        hi = mid - 1;
+      }
+    }
+    return lo + 1;
+  };
+  /** Source position, only for declarations that belong to the main schema document. */
+  const locate = (el: XNode): { offset: number; line: number } | undefined => {
+    let top: XNode = el;
+    while (top.parent !== null && top.parent.kind !== 'document') {
+      top = top.parent;
+    }
+    return top === schema ? { offset: el.startOffset, line: lineOf(el.startOffset) } : undefined;
+  };
+
   const make = (
     kind: XsdDiagramKind,
     label: string,
     extra: Partial<Omit<XsdDiagramNode, 'id' | 'kind' | 'label' | 'children'>>,
     children: XsdDiagramNode[],
-  ): XsdDiagramNode => ({
-    id: nextId++,
-    kind,
-    label,
-    minOccurs: extra.minOccurs ?? '1',
-    maxOccurs: extra.maxOccurs ?? '1',
-    ...(extra.typeLabel !== undefined ? { typeLabel: extra.typeLabel } : {}),
-    ...(extra.required !== undefined ? { required: extra.required } : {}),
-    ...(extra.documentation !== undefined ? { documentation: extra.documentation } : {}),
-    children,
-  });
+  ): XsdDiagramNode => {
+    const defined = Object.fromEntries(
+      Object.entries(extra).filter(([, v]) => v !== undefined),
+    ) as Partial<XsdDiagramNode>;
+    return {
+      id: nextId++,
+      kind,
+      label,
+      minOccurs: '1',
+      maxOccurs: '1',
+      ...defined,
+      children,
+    };
+  };
+  /** Source position, documentation, and value constraints shared by elements and attributes. */
+  const details = (
+    decl: XNode,
+    typeEl: XNode | undefined,
+  ): Partial<Omit<XsdDiagramNode, 'id' | 'kind' | 'label' | 'children'>> => {
+    const where = locate(decl);
+    const simple =
+      typeEl !== undefined && typeEl.localName === 'simpleType'
+        ? simpleFacets(typeEl, [])
+        : undefined;
+    const typeDoc = typeEl === undefined ? undefined : fullDocumentationOf(typeEl);
+    return {
+      ...(where !== undefined ? where : {}),
+      ...(fullDocumentationOf(decl) !== undefined
+        ? { fullDocumentation: fullDocumentationOf(decl) as string }
+        : {}),
+      ...(typeDoc !== undefined ? { typeDocumentation: typeDoc } : {}),
+      ...(simple !== undefined && simple.base !== '' ? { baseType: simple.base } : {}),
+      ...(simple !== undefined && simple.facets.length > 0 ? { facets: simple.facets } : {}),
+      ...(attr(decl, 'default') !== undefined
+        ? { defaultValue: attr(decl, 'default') as string }
+        : {}),
+      ...(attr(decl, 'fixed') !== undefined ? { fixedValue: attr(decl, 'fixed') as string } : {}),
+      ...(attr(decl, 'nillable') === 'true' ? { nillable: true } : {}),
+    };
+  };
   const occurs = (el: XNode) => ({
     minOccurs: attr(el, 'minOccurs') ?? '1',
     maxOccurs: attr(el, 'maxOccurs') ?? '1',
@@ -203,6 +317,49 @@ export function buildXsdDiagram(
   const typeName = (el: XNode, raw: string): { label: string; builtin: boolean; local: string } => {
     const q = resolveQName(el, raw);
     return { label: raw, builtin: q.ns === XSD_NS, local: q.local };
+  };
+
+  /** Facets and the ending base of a simple type's restriction chain (list/union are summarized). */
+  const simpleFacets = (
+    st: XNode,
+    guard: readonly string[],
+  ): { base: string; facets: XsdFacet[] } => {
+    const list = xsChildren(st, 'list')[0];
+    if (list !== undefined) {
+      return { base: `list of ${attr(list, 'itemType') ?? 'anonymous type'}`, facets: [] };
+    }
+    const union = xsChildren(st, 'union')[0];
+    if (union !== undefined) {
+      return { base: `union of ${attr(union, 'memberTypes') ?? 'anonymous types'}`, facets: [] };
+    }
+    const restriction = xsChildren(st, 'restriction')[0];
+    if (restriction === undefined) {
+      return { base: '', facets: [] };
+    }
+    const own: XsdFacet[] = xsChildren(restriction, ...FACET_NAMES).map((f) => ({
+      name: f.localName,
+      value: attr(f, 'value') ?? '',
+    }));
+    const baseRaw = attr(restriction, 'base');
+    let inner: { base: string; facets: XsdFacet[] } | undefined;
+    if (baseRaw !== undefined) {
+      const b = typeName(restriction, baseRaw);
+      if (b.builtin) {
+        inner = { base: baseRaw, facets: [] };
+      } else {
+        const named = simpleTypes.get(b.local);
+        inner =
+          named !== undefined && !guard.includes(b.local) && guard.length < 8
+            ? simpleFacets(named, [...guard, b.local])
+            : { base: baseRaw, facets: [] };
+      }
+    } else {
+      const anonymous = xsChildren(restriction, 'simpleType')[0];
+      inner = anonymous !== undefined ? simpleFacets(anonymous, guard) : { base: '', facets: [] };
+    }
+    const ownNames = new Set(own.map((f) => f.name));
+    const inherited = inner.facets.filter((f) => f.name === 'pattern' || !ownNames.has(f.name));
+    return { base: inner.base, facets: [...own, ...inherited] };
   };
 
   // Content of a complexType (or complexContent derivation) as particle/attribute boxes.
@@ -285,13 +442,25 @@ export function buildXsdDiagram(
       case 'attribute': {
         const name = attr(n, 'name') ?? attr(n, 'ref') ?? '?';
         const type = attr(n, 'type');
+        const namedType =
+          type === undefined
+            ? undefined
+            : (() => {
+                const t = typeName(n, type);
+                return t.builtin ? undefined : simpleTypes.get(t.local);
+              })();
+        const typeEl = namedType ?? xsChildren(n, 'simpleType')[0];
+        const doc = documentationOf(n);
         return [
           make(
             'attribute',
             name,
             {
               ...(type !== undefined ? { typeLabel: type } : {}),
+              ...(type === undefined && typeEl !== undefined ? { typeLabel: 'simpleType' } : {}),
+              ...(doc !== undefined ? { documentation: doc } : {}),
               required: attr(n, 'use') === 'required',
+              ...details(n, typeEl),
             },
             [],
           ),
@@ -347,12 +516,17 @@ export function buildXsdDiagram(
       const ct = t.builtin ? undefined : complexTypes.get(t.local);
       if (ct !== undefined) {
         if (stack.includes(`type:${t.local}`)) {
-          return make('element', name, { ...base, typeLabel: `${typeRaw} (recursive)` }, []);
+          return make(
+            'element',
+            name,
+            { ...base, ...details(decl, ct), typeLabel: `${typeRaw} (recursive)` },
+            [],
+          );
         }
         return make(
           'element',
           name,
-          { ...base, typeLabel: typeRaw },
+          { ...base, ...details(decl, ct), typeLabel: typeRaw },
           room(depth) ? complexContent(ct, [...nextStack, `type:${t.local}`], depth) : [],
         );
       }
@@ -360,7 +534,11 @@ export function buildXsdDiagram(
       return make(
         'element',
         name,
-        { ...base, typeLabel: known ? typeRaw : `${typeRaw} (external)` },
+        {
+          ...base,
+          ...details(decl, t.builtin ? undefined : simpleTypes.get(t.local)),
+          typeLabel: known ? typeRaw : `${typeRaw} (external)`,
+        },
         [],
       );
     }
@@ -369,15 +547,25 @@ export function buildXsdDiagram(
       return make(
         'element',
         name,
-        base,
+        { ...base, ...details(decl, undefined) },
         room(depth) ? complexContent(inline, nextStack, depth) : [],
       );
     }
     const inlineSimple = xsChildren(decl, 'simpleType')[0];
     if (inlineSimple !== undefined) {
-      return make('element', name, { ...base, typeLabel: 'simpleType' }, []);
+      return make(
+        'element',
+        name,
+        { ...base, ...details(decl, inlineSimple), typeLabel: 'simpleType' },
+        [],
+      );
     }
-    return make('element', name, { ...base, typeLabel: 'anyType' }, []);
+    return make(
+      'element',
+      name,
+      { ...base, ...details(decl, undefined), typeLabel: 'anyType' },
+      [],
+    );
   };
 
   const root = elementBox(rootDecl, [], 0);

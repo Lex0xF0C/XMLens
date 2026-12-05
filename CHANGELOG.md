@@ -5,7 +5,18 @@ This changelog separates **development changelog versions** (`DEV-NNNN`, monoton
 
 ## [Pending]
 
-(none)
+- **Tool:** Claude Code
+- **Refs:** packages/core/src/xsdExplorer.ts, packages/core/src/xsdDiagram.ts, packages/app/src/app/explorerDialog.ts, packages/app/src/app/explorerDialogDom.ts, packages/app/src/xsd/projectSchemaTexts.ts, tests/e2e/schemaExplorer.spec.ts, locales/en.json, locales/ja.json, docs/feature-matrix.md
+
+### Added
+
+- **Schema explorer (read-only):** toolbar "Schema explorer…" dialog that reads the active XSD as an expandable tree table (ARIA treegrid) with name, type, cardinality, constraints, and description columns, a detail pane (path, built-in base type, restriction facets, default/fixed/nillable, full multi-language `xs:documentation`, type documentation, source line), search across names/types/constraints/descriptions, an "only without description" filter, focus on one subtree, "other places with the same type or name" lookup, and jump to the declaration in the editor. Pure helpers in `@xmlens/core` (`xsdExplorer.ts`: `buildExplorerRows`, `filterVisibleIds`, `findUsages`, `formatXsdPath`, `summarizeFacets`, and related) with unit tests; `tests/e2e/schemaExplorer.spec.ts` (`en`/`ja`, axe). New `toolbar.explorer` and `explorer.*` locale keys (Japanese marked `needs-ja-review`).
+- **Core:** `buildXsdDiagram` nodes now optionally carry `fullDocumentation`, `typeDocumentation`, `offset`/`line` (main document only), `baseType`, `facets`, `defaultValue`, `fixedValue`, and `nillable`; attributes now carry `documentation`. The diagram output is unchanged.
+
+### Changed
+
+- **Refactor:** the include/import closure loader of the diagram dialog moved to `packages/app/src/xsd/projectSchemaTexts.ts` so both dialogs share it.
+- **Documentation:** `docs/feature-matrix.md`, `README.md`, and `README.ja.md` mention the schema explorer.
 
 ## [DEV-0083] - 2026-12-05
 

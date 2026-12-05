@@ -199,6 +199,7 @@ export {
   buildXsdDiagram,
   describeXsdDiagram,
   type XsdDiagramKind,
+  type XsdFacet,
   type XsdDiagramNode,
   type XsdDiagramOptions,
   type XsdDiagramResult,
@@ -221,3 +222,19 @@ export {
 } from './xsdCompletion';
 
 export { stringValue as xpathStringValue, type XNode } from './xpath/xmlTree';
+export {
+  buildExplorerRows,
+  expandableIds,
+  expandedToDepth,
+  filterVisibleIds,
+  findNodePath,
+  findUsages,
+  formatCardinality,
+  formatXsdPath,
+  isDeclaration,
+  summarizeFacets,
+  type XsdExplorerFilter,
+  type XsdExplorerRow,
+  type XsdExplorerRowOptions,
+  type XsdUsage,
+} from './xsdExplorer';
