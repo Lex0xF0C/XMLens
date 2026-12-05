@@ -7,6 +7,25 @@ This changelog separates **development changelog versions** (`DEV-NNNN`, monoton
 
 (none)
 
+## [DEV-0056] - 2026-12-05
+
+- **Sync:** direct
+- **Tool:** AI Studio
+- **Refs:** packages/core/src/xpath/evaluateXPath.edge.test.ts, CHANGELOG.md
+
+### Added
+
+- **XPath 1.0 edge-case unit test suite (`packages/core/src/xpath/evaluateXPath.edge.test.ts`):** Added 47 W3C XPath 1.0 edge-case test entries (45 passing + 2 `it.todo` documenting spec divergences; test-only change with no source modifications) covering:
+  - Numbers & IEEE 754 formatting/rounding/div/mod (`XPath 1.0 §3.5, §4.2, §4.4`), string functions including surrogate pairs, `translate()` duplicates, `substring()` infinities/NaN, and `normalize-space()` (`§4.2`).
+  - Comparisons across empty node-sets, multi-node existential `=`/`!=`, and type precedence (`§3.4`).
+  - Predicates (`//a[2]` vs `(//a)[2]`), chained predicates, reverse-axis proximity order, and numeric/boolean/NaN coercion (`§2.4, §3.2, §4.1`).
+  - Axes (`following`/`preceding` exclusions, `descendant-or-self::node()/` equivalence, `..` from attributes/root, `self::*` vs `.`, `namespace::`) (`§2.2, §2.5, §5.4`), namespaces (cross-prefix URI match, default namespace non-matching, implicit `xml:`, `local-name()`/`namespace-uri()`/`name()`) (`§2.3, §4.1`), node tests & mixed-content string-values (`§2.3, §5`), structured non-throwing errors (`XPATH_SYNTAX`, `XPATH_ARITY`, `XPATH_TYPE`, `XPATH_UNBOUND_PREFIX`, `XPATH_EMPTY`), union document-order deduplication & `id()` (`§3.3, §4.1`), `boolean()`/`lang()` (`§4.3`), CJK names/values, and UTF-8 BOM + outer whitespace.
+  - Recorded two W3C spec divergences as `it.todo` with explanatory comments (implementation left untouched): (1) `round(-0.5)` and `round(-0)` return `+0` instead of IEEE 754 `-0` (`XPath 1.0 §4.4`), and (2) literal `\r\n` inside attribute values normalizes to two spaces instead of one (`XML 1.0 §2.11 + §3.3.3` via `XPath 1.0 §5.3`).
+
+### Fixed
+
+- **Changelog factual correction for `DEV-0055` (`package-lock.json`):** `DEV-0055`'s `### Fixed` entry recorded refreshing `package-lock.json`; in fact `package-lock.json` was already synced on `main` and was not modified in the `DEV-0055` commit (the AI Studio workspace snapshot had been stale prior to running `npm install --package-lock-only`).
+
 ## [DEV-0055] - 2026-12-05
 
 - **Sync:** direct
