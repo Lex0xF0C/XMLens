@@ -109,7 +109,9 @@ export interface ResourceBundle {
 
 1. Whether `xmllint-wasm` and `libxml2-wasm` support only virtual-FS preloading or also synchronous callbacks for external resources (**unverified** — Spike S4).
 2. Whether candidate XPath 3.1 / XSLT 1.0 engines (`fontoxpath`, WASM `libxslt`) require synchronous `document()` / `doc()` callbacks (**unverified** — Spikes S2 / M4).
-3. Exact OASIS XML Catalogs 1.1 precedence edge cases between `system`, `public`, `prefer`, and `rewriteSystem` (**unverified** — Spike R1).
+3. OASIS XML Catalogs 1.1 specification rules for the initial M3 P0 subset (`public`, `system`, `uri`, `rewriteSystem`, `rewriteURI`, `nextCatalog`, `group`, `xml:base`, `prefer`) were **verified and implemented in Spike R1 Part 2** (`packages/project/src/catalog.ts`, `catalog.test.ts`; retrieved from `oasis-open.org` on `2026-12-05`):
+   - **Verified sections:** `§4.1.1` (`prefer` attribute inheritance across `<catalog>`/`<group>`; XMLens default `'system'`), `§4.1.2` / `§6.1` (`xml:base` inheritance and absolutization of `uri`, `rewritePrefix`, `catalog`), `§6.2` (public ID whitespace normalization), `§6.3` (UTF-8 `%HH` encoding of disallowed chars except `#`, `%`, `[`, `]`), `§6.4` (`urn:publicid:` RFC 3151 unwrapping), `§7.1.1` / `§7.1.2` (exact `system` in document order → longest normalized `rewriteSystem` → `public` in document order, skipping `prefer="system"` `public` entries when `systemId` is present), and `§7.2.1` / `§7.2.2` (`urn:publicid:` unwrapping, exact `uri` → longest `rewriteURI` → immediate insertion of `nextCatalog` entries after current catalog).
+   - **Remaining unverified / deferred:** `delegatePublic`, `delegateSystem`, `delegateURI`, `systemSuffix`, and `uriSuffix` remain deferred/unimplemented (emitting `CATALOG_UNSUPPORTED_ENTRY` warning diagnostics); multi-file integration with `ResourceResolver.locate()`, `ResourceBundle`, real-world Domain Profile catalogs, and WASM validators (Spike S4) remains **unverified**.
 4. ZIP library candidate, license, and maintenance status (**unverified** — must be checked per `AGENTS.md` §4.1.3 / §4.1.7 before M5).
 
 ## Consequences

@@ -7,6 +7,31 @@ This changelog separates **development changelog versions** (`DEV-NNNN`, monoton
 
 (none)
 
+## [DEV-0043] - 2026-12-05
+
+- **Sync:** direct
+- **Tool:** AI Studio
+- **Refs:** packages/core/src/index.ts, packages/project/package.json, packages/project/src/index.ts, packages/project/src/catalog.ts, packages/project/src/catalog.test.ts, package-lock.json, docs/adr/0009-resource-resolution-catalogs-and-security.md, docs/adr/0016-uri-resolution-spike-r1.md, docs/feature-matrix.md, AGENTS.md, CHANGELOG.md
+
+### Added
+
+- **OASIS XML Catalogs 1.1 parser and synchronous resolution engine (`packages/project/src/catalog.ts`, `packages/project/src/catalog.test.ts`, Spike R1 Part 2):**
+  - Implemented `parseCatalog`, `resolveCatalogEntry`, `normalizePublicId`, `unwrapPublicIdUrn`, `normalizeCatalogUri`, `CATALOG_DIAGNOSTIC_KEYS`, `DEFAULT_MAX_CATALOG_DEPTH` (`16`), `DEFAULT_MAX_CATALOG_VISITS` (`256`), and `DEFAULT_MAX_CATALOG_DIAGNOSTICS` (`100`) as DOM-free pure ES2022 TypeScript (`lib: ["ES2022"]`, zero `TextEncoder`/`URL`/`fetch`/`DOMParser` usage).
+  - Supports OASIS XML Catalogs 1.1 namespace (`urn:oasis:names:tc:entity:xmlns:xml:catalog`) elements `catalog`, `group`, `public`, `system`, `uri`, `rewriteSystem`, `rewriteURI`, and `nextCatalog`, with `<group>` / `<catalog>` `xml:base` (`resolveReference`) and `prefer` inheritance (defaulting omitted root `prefer` to `'system'`), §6.2 public ID whitespace normalization, §6.3 UTF-8 `%HH` catalog URI normalization (including Japanese/CJK IRIs and RFC 2396 §2.4 excluded characters while exempting `#`, `%`, `[`, `]`), and §6.4 / RFC 3151 `urn:publicid:` single-pass unwrapping.
+  - Implements §7.1.1 / §7.1.2 external identifier resolution (`system` → longest normalized `rewriteSystem` → `public` respecting inherited `prefer`, plus `urn:publicid:` conflict error recovery) and §7.2.1 / §7.2.2 URI reference resolution (`urn:publicid:` delegation, exact `uri` → longest normalized `rewriteURI`), immediate `nextCatalog` queue insertion with cycle/depth/visit caps, structured `CatalogTraceStep[]` execution trace, external DTD/entity guards (`AGENTS.md` §4.2.5), and `CATALOG_UNSUPPORTED_ENTRY` warning diagnostics (`line`, `column`, `offset`) for `delegate*`, `*Suffix`, and unknown catalog-namespace elements.
+  - Note: `CATALOG_DIAGNOSTIC_KEYS` are exported string constants (`catalog.*`); registration into `locales/en.json` and `locales/ja.json` is deferred to the future UI/app wiring milestone (`locales/*.json` untouched in this change).
+  - Added 20 unit tests in `packages/project/src/catalog.test.ts` covering all supported elements, precedence/tie-breaking, inheritance, normalization, `urn:publicid:`, `nextCatalog` loops/caps, unsupported element warnings, DTD/entity guards, malformed XML, and CJK inputs (`79` total unit tests in `@xmlens/project`).
+
+### Changed
+
+- **`@xmlens/core` diagnostic source & `@xmlens/project` dependencies (`packages/core/src/index.ts`, `packages/project/package.json`, `package-lock.json`, `packages/project/src/index.ts`):**
+  - Widened `Diagnostic['source']` in `packages/core/src/index.ts` to include `'resolver'` (`'parser' | 'xsd' | 'schematron' | 'core' | 'resolver'`) per `ADR-0008` §3.
+  - Added `"@xmlens/core": "*"` and `"saxes": "6.0.0"` (matching `@xmlens/core`, MIT license, zero new third-party packages) to `packages/project/package.json`, refreshed `package-lock.json` offline, and re-exported all catalog APIs/types from `packages/project/src/index.ts`.
+- **Documentation & architecture records (`docs/adr/0009-resource-resolution-catalogs-and-security.md`, `docs/adr/0016-uri-resolution-spike-r1.md`, `docs/feature-matrix.md`, `AGENTS.md`):**
+  - Updated `ADR-0009` Unverified Item #3 with verified OASIS XML Catalogs 1.1 sections (§4.1.1, §4.1.2/§6.1, §6.2, §6.3, §6.4, §7.1.1/§7.1.2, §7.2.1/§7.2.2) retrieved `2026-12-05` and explicitly listed remaining deferred/unverified items (`delegate*`, `*Suffix`, `ResourceResolver` integration, real profile catalogs, WASM Spike S4).
+  - Preserved `ADR-0016` `Status: Accepted (2026-12-05)` from `DEV-0042` and added Spike R1 Part 2 catalog normalization (`normalizeCatalogUri` vs. `normalizeUri`) and diagnostic key notes.
+  - Updated `docs/feature-matrix.md` §3 (`Partial (M3)`) and §7 (`OASIS XML Catalogs resolution` → `Partial (M3)` and `Resource Resolver` notes) and `AGENTS.md` §3 (`packages/project/` summary).
+
 ## [DEV-0042] - 2026-12-05
 
 - **Sync:** direct

@@ -10,5 +10,9 @@
       "types": "./src/index.ts",
       "default": "./src/index.ts"
     }
+  },
+  "dependencies": {
+    "@xmlens/core": "*",
+    "saxes": "6.0.0"
   }
 }

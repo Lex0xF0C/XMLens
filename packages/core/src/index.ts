@@ -18,7 +18,7 @@ export interface Diagnostic {
   readonly params?: Readonly<Record<string, string | number>>;
   readonly range?: SourceRange;
   readonly xpath?: string;
-  readonly source: 'parser' | 'xsd' | 'schematron' | 'core';
+  readonly source: 'parser' | 'xsd' | 'schematron' | 'core' | 'resolver';
 }
 
 export type LocaleCode = 'en' | 'ja';
