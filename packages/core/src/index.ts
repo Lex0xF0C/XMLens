@@ -238,3 +238,48 @@ export {
   type XsdExplorerRowOptions,
   type XsdUsage,
 } from './xsdExplorer';
+export {
+  buildXsdIndex,
+  declKey,
+  groupNamesByWord,
+  occurrenceSuffix,
+  renderXsdModel,
+  splitNameWords,
+  type XsdAttributeDecl,
+  type XsdAttributeName,
+  type XsdAttributeUse,
+  type XsdChildRef,
+  type XsdContent,
+  type XsdDecl,
+  type XsdDeclKind,
+  type XsdElementName,
+  type XsdElementUse,
+  type XsdIndex,
+  type XsdIndexOptions,
+  type XsdIndexResult,
+  type XsdModelNode,
+  type XsdSimpleInfo,
+  type XsdUsageRef,
+  type XsdUsageRole,
+} from './xsdIndex';
+export {
+  generateXsdSample,
+  sampleSimpleValue,
+  type XsdSampleOptions,
+  type XsdSampleResult,
+} from './xsdSample';
+export { editDistance, findXsdObservations, type XsdObservations } from './xsdObservations';
+export {
+  NOTE_MARKS,
+  mergeNotes,
+  notesToCsv,
+  notesToMarkdown,
+  parseNoteSet,
+  removeNote,
+  serializeNoteSet,
+  upsertNote,
+  type NoteMark,
+  type NoteRenderContext,
+  type XsdNote,
+  type XsdNoteSet,
+} from './xsdNotes';

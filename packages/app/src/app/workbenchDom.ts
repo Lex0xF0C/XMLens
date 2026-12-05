@@ -11,6 +11,7 @@ import { buildXsltDom } from './xsltDialogDom';
 import { buildDiffDom } from './diffDialogDom';
 import { buildDiagramDom } from './diagramDialogDom';
 import { buildExplorerDom } from './explorerDialogDom';
+import { buildSchemaRefDom } from './schemaRefDom';
 import { buildProjectSearchDom } from './projectSearchDom';
 import { buildXsdDom } from './xsdDialogDom';
 import type { EncodingOverride } from '../decodeXml';
@@ -90,6 +91,7 @@ export function buildWorkbenchDom(init: WorkbenchInitialValues) {
   const diff = buildDiffDom();
   const diagram = buildDiagramDom();
   const explorer = buildExplorerDom();
+  const schemaRef = buildSchemaRefDom();
   const projectSearch = buildProjectSearchDom();
   const saveProject = buildSaveProjectDom();
 
@@ -151,6 +153,7 @@ export function buildWorkbenchDom(init: WorkbenchInitialValues) {
     diff.openBtn,
     diagram.openBtn,
     explorer.openBtn,
+    schemaRef.openBtn,
     projectSearch.openBtn,
   );
 
@@ -503,6 +506,7 @@ export function buildWorkbenchDom(init: WorkbenchInitialValues) {
   workbench.appendChild(diff.dialog);
   workbench.appendChild(diagram.dialog);
   workbench.appendChild(explorer.dialog);
+  workbench.appendChild(schemaRef.dialog);
   workbench.appendChild(projectSearch.dialog);
 
   const saveDialog = createEl('dialog', {
@@ -793,6 +797,7 @@ export function buildWorkbenchDom(init: WorkbenchInitialValues) {
     diff,
     diagram,
     explorer,
+    schemaRef,
     projectSearch,
     saveProject,
     xpath,

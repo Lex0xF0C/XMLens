@@ -1,0 +1,169 @@
+import { expect, test } from '@playwright/test';
+import {
+  assertCleanPage,
+  attachDiagnosticsCollectors,
+  detectPlatformShortcuts,
+  expectNoAxeViolations,
+  t,
+  type LocaleCode,
+} from './helpers';
+
+const LOCALES: readonly LocaleCode[] = ['en', 'ja'];
+
+const XSD = `<xs:schema xmlns:xs="http://www.w3.org/2001/XMLSchema" targetNamespace="urn:t" xmlns="urn:t">
+  <xs:attributeGroup name="core">
+    <xs:attribute name="eId" type="xs:ID"/>
+    <xs:attribute name="lang" type="xs:language" default="en"/>
+  </xs:attributeGroup>
+  <xs:simpleType name="Status">
+    <xs:annotation><xs:documentation>Lifecycle state.</xs:documentation></xs:annotation>
+    <xs:restriction base="xs:string"><xs:enumeration value="open"/><xs:enumeration value="closed"/></xs:restriction>
+  </xs:simpleType>
+  <xs:group name="inlines">
+    <xs:choice><xs:element name="b" type="xs:string"/><xs:element name="i" type="xs:string"/></xs:choice>
+  </xs:group>
+  <xs:complexType name="Base">
+    <xs:annotation><xs:documentation>Common parts.</xs:documentation></xs:annotation>
+    <xs:sequence><xs:element name="head" type="xs:string"/></xs:sequence>
+    <xs:attributeGroup ref="core"/>
+    <xs:attribute name="status" type="Status" use="required"/>
+  </xs:complexType>
+  <xs:complexType name="Derived">
+    <xs:complexContent><xs:extension base="Base">
+      <xs:sequence>
+        <xs:group ref="inlines" minOccurs="0" maxOccurs="unbounded"/>
+        <xs:element ref="note" minOccurs="0"/>
+      </xs:sequence>
+      <xs:attribute name="extra" type="xs:int"/>
+    </xs:extension></xs:complexContent>
+  </xs:complexType>
+  <xs:element name="doc" type="Derived"><xs:annotation><xs:documentation>The document.</xs:documentation></xs:annotation></xs:element>
+  <xs:element name="note" type="xs:string"/>
+  <xs:element name="Note" type="Base"/>
+</xs:schema>`;
+
+for (const locale of LOCALES) {
+  test.describe(`XMLens schema reference (${locale})`, () => {
+    test('reads declarations as cards, navigates, and shows where elements can be written', async ({
+      page,
+    }) => {
+      const collectors = await attachDiagnosticsCollectors(page);
+      const shortcuts = await detectPlatformShortcuts(page);
+      await page.goto(`./?lang=${locale}`);
+      await page.locator('#cm-host .cm-content').click();
+      await page.keyboard.press(`${shortcuts.mod}+a`);
+      await page.keyboard.insertText(XSD);
+
+      await page.locator('#schema-ref-open').click();
+      const dialog = page.locator('dialog.schema-ref-dialog');
+      await expect(dialog).toBeVisible();
+      const card = page.locator('#ref-card');
+      await expect(card).toContainText('doc');
+      await expect(card).toContainText('The document.');
+      await expectNoAxeViolations(page, `${locale}:schema-ref-card`);
+
+      // A derived type: inherited children and attributes, content model, and back references.
+      await page.locator('#ref-card-list [data-key="complexType:Derived"]').click();
+      await expect(card).toContainText('(‹inlines›*, note?)');
+      await expect(card.locator('table').first()).toContainText('head');
+      await expect(card).toContainText('@status');
+      await expect(card).toContainText('@eId');
+      await expect(card).toContainText('enumeration: open | closed');
+
+      // Following the base-type link opens that card; Back returns.
+      await card.getByRole('button', { name: 'Base', exact: true }).first().click();
+      await expect(card).toContainText('Common parts.');
+      await page.locator('#schema-ref-back').click();
+      await expect(card).toContainText('(‹inlines›*, note?)');
+
+      // Where can it be written: parents, children, and an example path.
+      await page.locator('#schema-ref-tab-where').click();
+      await page.locator('#ref-where-list [data-name="head"]').click();
+      const where = page.locator('#ref-where-detail');
+      await expect(where).toContainText('doc');
+      await expect(where).toContainText('Note');
+      await expect(where).toContainText('/doc/head');
+      await expectNoAxeViolations(page, `${locale}:schema-ref-where`);
+
+      await page.locator('#schema-ref-close').click();
+      await expect(page.locator('#schema-ref-open')).toBeFocused();
+      await assertCleanPage(collectors);
+    });
+
+    test('shows lineage, vocabulary, observations, samples, and keeps review notes', async ({
+      page,
+    }) => {
+      const collectors = await attachDiagnosticsCollectors(page);
+      const shortcuts = await detectPlatformShortcuts(page);
+      await page.goto(`./?lang=${locale}`);
+      await page.locator('#cm-host .cm-content').click();
+      await page.keyboard.press(`${shortcuts.mod}+a`);
+      await page.keyboard.insertText(XSD);
+      await page.locator('#schema-ref-open').click();
+      await expect(page.locator('#ref-card')).toContainText('doc');
+
+      await page.locator('#schema-ref-tab-lineage').click();
+      const lineage = page.locator('#schema-ref-panel-lineage');
+      await expect(lineage).toContainText('Base');
+      await expect(lineage).toContainText('Derived');
+      await expectNoAxeViolations(page, `${locale}:schema-ref-lineage`);
+
+      await page.locator('#schema-ref-tab-vocab').click();
+      const vocab = page.locator('#schema-ref-panel-vocab');
+      await expect(vocab.locator('table').first()).toContainText('@eId');
+      // `note` and `Note` differ only by case.
+      await expect(vocab).toContainText(t(locale, 'ref.obs.caseVariants'));
+      await expectNoAxeViolations(page, `${locale}:schema-ref-vocab`);
+
+      await page.locator('#schema-ref-tab-sample').click();
+      const sample = page.locator('#ref-sample-output');
+      await expect(sample).toContainText('<tns:doc xmlns:tns="urn:t" status="open">');
+      await expect(sample).toContainText('<head>text</head>');
+      await expectNoAxeViolations(page, `${locale}:schema-ref-sample`);
+      const tabsBefore = await page.locator('.tab-btn').count();
+      await page.locator('#ref-sample-open').click();
+      await expect(page.locator('dialog.schema-ref-dialog')).toBeHidden();
+      expect(await page.locator('.tab-btn').count()).toBeGreaterThan(tabsBefore);
+      // Back to the schema tab, where the notes will be written.
+      await page.locator('.tab-btn').first().click();
+
+      // Review notes: add on a card, see in the ledger, export, and persist across reopen.
+      await page.locator('#schema-ref-open').click();
+      await page.locator('#ref-card-list [data-key="complexType:Base"]').click();
+      const note = page.locator('#ref-card details.ref-note');
+      await note.locator('summary').click();
+      await note.locator('textarea').fill('Consider renaming');
+      await note.getByRole('button', { name: t(locale, 'ref.note.save') }).click();
+      await page.locator('#schema-ref-tab-notes').click();
+      const ledger = page.locator('#schema-ref-panel-notes');
+      await expect(ledger).toContainText('Consider renaming');
+      await expectNoAxeViolations(page, `${locale}:schema-ref-notes`);
+      const [download] = await Promise.all([
+        page.waitForEvent('download'),
+        ledger.getByRole('button', { name: t(locale, 'ref.notes.exportMd') }).click(),
+      ]);
+      expect(download.suggestedFilename()).toMatch(/^schema-review-.*\.md$/);
+
+      await page.locator('#schema-ref-close').click();
+      await page.locator('#schema-ref-open').click();
+      await page.locator('#schema-ref-tab-notes').click();
+      await expect(page.locator('#schema-ref-panel-notes')).toContainText('Consider renaming');
+      await assertCleanPage(collectors);
+    });
+
+    test('reports a non-schema document with a localized message', async ({ page }) => {
+      const collectors = await attachDiagnosticsCollectors(page);
+      const shortcuts = await detectPlatformShortcuts(page);
+      await page.goto(`./?lang=${locale}`);
+      await page.locator('#cm-host .cm-content').click();
+      await page.keyboard.press(`${shortcuts.mod}+a`);
+      await page.keyboard.insertText('<root/>');
+      await page.locator('#schema-ref-open').click();
+      await expect(page.locator('#schema-ref-status')).toContainText(
+        t(locale, 'diagram.error.not-schema'),
+      );
+      await page.locator('#schema-ref-close').click();
+      await assertCleanPage(collectors);
+    });
+  });
+}

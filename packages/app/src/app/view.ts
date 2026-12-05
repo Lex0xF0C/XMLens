@@ -282,6 +282,7 @@ export function createView(
       ctx.dom.xslt.openBtn,
       ctx.dom.diagram.openBtn,
       ctx.dom.explorer.openBtn,
+      ctx.dom.schemaRef.openBtn,
     ]) {
       btn.disabled = isHugeTab;
     }
@@ -527,6 +528,7 @@ export function createView(
     actions.applyDiffLocale();
     actions.applyDiagramLocale();
     actions.applySchemaExplorerLocale();
+    actions.applySchemaRefLocale();
     actions.applyProjectSearchLocale();
     actions.applySaveProjectLocale();
 

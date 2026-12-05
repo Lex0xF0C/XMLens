@@ -1,8 +1,6 @@
 /** XSLT 1.0 transformation controller: locale text, the run itself, and the result tab. */
 import { formatMessage } from '@xmlens/core';
 import { buildProjectXsdBundle, buildXsdBundle, type BuildXsdBundleResult } from '../xsd/xsdBundle';
-import { updateTab } from '../tabsModel';
-import { transitionDocumentEditState } from '../validationView';
 import {
   isStylesheetPath,
   mapXsltCallResult,
@@ -11,6 +9,7 @@ import {
   type XsltRunOutcome,
 } from '../xslt/xsltSummary';
 import { CATALOGS } from './catalogs';
+import { openGeneratedTab } from './resultTab';
 import type { AppActions, AppContext } from './context';
 
 /** JSPI (`WebAssembly.Suspending`) is the browser floor of the engine (`ADR-0019`). */
@@ -102,24 +101,7 @@ export function createXsltTransform(
 
   /** Opens `output` in a new tab named after the source document and the output method. */
   const openResultTab = (output: string, fileName: string): void => {
-    actions.createAndActivateBlankTab();
-    const tabId = state.tabsManager.activeTabId;
-    const fresh = state.editor?.createEmptyState(output) ?? null;
-    state.tabsManager = updateTab(state.tabsManager, tabId, (tab) => ({
-      ...tab,
-      filename: fileName,
-      editorState: fresh,
-      // Unsaved generated content: closing the tab must ask first.
-      documentEditState: transitionDocumentEditState(tab.documentEditState, {
-        type: 'user-edited',
-      }),
-    }));
-    if (fresh !== null) {
-      state.editor?.setState(fresh);
-    }
-    actions.renderTabBar();
-    actions.updateStatusViews();
-    void actions.runWorkerCheckForTab(tabId, output, { assumedEncoding: 'UTF-8' });
+    openGeneratedTab(ctx, output, fileName);
   };
 
   /** Transforms the active tab; returns whether a result tab was opened. */
