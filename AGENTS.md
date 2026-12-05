@@ -2,6 +2,8 @@
 
 Instructions for AI coding agents and human contributors working on **XMLens** (working name), a browser-only, MIT-licensed XML development and visualization tool deployed on GitHub Pages.
 
+This repository is developed alternately with **Google AI Studio** and **Claude Code** (never concurrently). Rules written for AI Studio below remain in force and are a safety net for every tool; see §13 for the handoff procedure.
+
 Read `docs/IMPLEMENTATION_PLAN.md` first. It is the source of truth for scope, priorities (P0–P3), architecture, and milestones. If this file and the plan disagree, stop and ask.
 
 > ## ⚠️ CRITICAL — SaxonJS must NEVER enter the git repository
@@ -15,6 +17,8 @@ Read `docs/IMPLEMENTATION_PLAN.md` first. It is the source of truth for scope, p
 > 5. If you notice any such file already tracked or present in the workspace: **stop, delete it, tell the maintainer immediately**, and do not continue pushing until it is removed (history purge may be required).
 > 6. The CI guard `scripts/check-no-third-party-binaries.mjs` enforces this; never weaken, bypass, or add exceptions to it.
 >
+> These rules apply to every tool (Claude Code included): local checkouts must be equally free of SaxonJS files.
+>
 > When writing or testing code that touches XSLT 2.0/3.0, use **mocks/stubs** of the plugin interface, never the real library, in the AI Studio workspace.
 
 > ## 🧹 MANDATORY PRE-FLIGHT — Clean leftover files in `public/assets/aistudio/`
@@ -24,6 +28,7 @@ Read `docs/IMPLEMENTATION_PLAN.md` first. It is the source of truth for scope, p
 > 1. **At the start of EVERY turn/task:** Check `public/assets/aistudio/` (via `list_dir` or `npm run aistudio:clean`). Delete any leftover files not referenced by the **current** user prompt immediately **before** doing other work.
 > 2. **If the current prompt attaches a file under `public/assets/aistudio/`:** Read it first if needed for the task, then **immediately delete it** (`delete_file` or `npm run aistudio:clean`) right after reading—never defer deletion until the end of a long task where a token limit could interrupt cleanup.
 > 3. **Verification gate:** `npm run check` runs `npm run aistudio:check` (`node scripts/check-aistudio-assets.mjs`), which fails locally and in CI if any file remains under `public/assets/aistudio/`.
+> 4. **Other tools (Claude Code):** the directory normally does not exist or is empty. Still run `npm run aistudio:check` (included in `npm run check`); if it fails, delete the leftovers (after confirming no current task needs them) and mention it in the report.
 
 ## 1. Project at a glance
 
@@ -239,3 +244,20 @@ A change is done only when:
 7. **Section classification:** Use `Added`, `Changed`, `Fixed`, `Security`, `Removed`, and `Deprecated`. Omit empty sections. Record only files and behavior actually changed in the workspace (never unimplemented plans). Record dates using `YYYY-MM-DD` (Asia/Tokyo baseline; append `(UTC)` if only UTC is known, or `date-unknown` if unknown—never guess).
 8. **PR workflow (`[Pending]`):** Changes submitted via Pull Request must be added under `## [Pending]` without assigning a `DEV-NNNN` number. The side integrating into `main` (AI Studio direct sync or the merging maintainer) assigns the `DEV-NNNN` number.
 9. **Official releases (`vX.Y.Z`):** For an official product release (only when explicitly instructed by a maintainer), insert a `## [vX.Y.Z] - YYYY-MM-DD` heading directly above the latest `DEV-NNNN` entry included in that release, listing `Includes: DEV-xxxx … DEV-yyyy` and a user-facing summary, and tag the commit in git. Do not modify existing `DEV-NNNN` entries.
+
+## 13. Tool handoff (Google AI Studio ↔ Claude Code)
+
+The maintainer alternates between tools when one hits its token limit. Only one tool works at a time; `main` is the single source of truth. AI Studio can stop mid-task and leave `main` half-updated, so every session starts with a handoff check.
+
+**At session start (either tool):**
+1. Sync to the latest `main` (`git pull`; in AI Studio, confirm the workspace matches GitHub `main`). Ensure there are no uncommitted leftovers from another tool.
+2. Run `git log --oneline -10` and read the top of `CHANGELOG.md` (`[Pending]` and the latest `DEV-NNNN`).
+3. Run `npm ci` if needed, then `npm run check`. Treat a failure as possible interrupted work, not as noise.
+4. Look for signs of a half-finished task: failing checks, code or docs changed without a matching CHANGELOG entry, a CHANGELOG entry whose `Refs` do not exist, tests/locales (`en`/`ja`) out of parity, files under `public/assets/aistudio/`, or an unfinished plan item mentioned in the last commits.
+5. If found, **finish or repair it first** (smallest fix that restores a passing `npm run check`; do not discard another tool's work without asking). Record the repair under `### Fixed` or `### Changed` in the CHANGELOG. Then start the new task.
+
+**At session end (either tool):** leave `main` passing `npm run check`, with the CHANGELOG updated. If you must stop mid-task (e.g. token limit approaching), prefer a small consistent commit over a large partial one, and note the unfinished part in the final message so the next tool can resume.
+
+**Changelog numbering across tools (extends §12):** `DEV-NNNN` is one sequence shared by both tools. Always re-read the latest `CHANGELOG.md` from `main` before numbering. A Claude Code direct commit to `main` uses `**Sync:** direct` and the next `DEV-NNNN`, exactly as AI Studio does. A new tool session is a new session for the "one DEV entry per session" rule, so do not append to the other tool's entry; allocate the next number. Optionally add `- **Tool:** Claude Code` or `- **Tool:** AI Studio` below `Sync:`.
+
+**Tool-specific notes:** `public/assets/aistudio/` cleanup, auto-sync GitHub warnings, and `metadata.json` are AI Studio mechanisms; they stay in place. Claude Code does not read `AGENTS.md` automatically, so `CLAUDE.md` imports it.

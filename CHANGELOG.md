@@ -7,6 +7,21 @@ This changelog separates **development changelog versions** (`DEV-NNNN`, monoton
 
 (none)
 
+## [DEV-0039] - 2026-12-05
+
+- **Sync:** direct
+- **Tool:** Claude Code
+- **Refs:** CLAUDE.md, AGENTS.md, CHANGELOG.md
+
+### Added
+
+- **Claude Code support (`CLAUDE.md`):** Added `CLAUDE.md` importing `AGENTS.md` so Claude Code reads the shared rulebook, with notes on tool alternation, the AI Studio safety-net rules, and the changelog flow.
+- **Tool handoff procedure (`AGENTS.md` §13):** Documented the session-start handoff check (sync `main`, read `git log`/`CHANGELOG.md`, run `npm run check`, detect and repair half-finished AI Studio work), the session-end rule, and shared `DEV-NNNN` numbering across Google AI Studio and Claude Code (optional `Tool:` line).
+
+### Changed
+
+- **AI Studio-specific rules (`AGENTS.md` header, CRITICAL and PRE-FLIGHT boxes):** Stated that these rules apply to every tool and added a Claude Code note for `public/assets/aistudio/`. No AI Studio rule, script, or `metadata.json` was removed.
+
 ## [DEV-0038] - 2026-12-05
 
 - **Sync:** direct
