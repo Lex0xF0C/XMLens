@@ -21,6 +21,11 @@ export interface DocumentTabState<TEditorState> {
   readonly loadedFileBytes: Uint8Array | null;
   readonly loadedLineEnding: LineEnding;
   readonly loadedEncodingInfo: TabLoadedEncodingInfo | null;
+  /**
+   * Raw size in bytes when the tab holds a Huge-tier file (`ADR-0017`): the editor is an empty
+   * read-only placeholder, `loadedFileBytes` holds the file, and only streaming statistics run.
+   */
+  readonly hugeFileBytes: number | null;
   readonly documentEditState: DocumentEditState;
   readonly validationStatus: ValidationStatus;
   readonly xpathStatus: XPathStatusState;
@@ -48,6 +53,7 @@ function buildEmptyTab<TEditorState>(
     loadedFileBytes: null,
     loadedLineEnding: 'LF',
     loadedEncodingInfo: null,
+    hugeFileBytes: null,
     documentEditState: createInitialDocumentEditState(),
     validationStatus: { kind: 'empty' },
     xpathStatus: { kind: 'none' },

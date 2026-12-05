@@ -37,7 +37,8 @@ export interface XmlEditor {
   setDocument(text: string): void;
   getState(): EditorState;
   setState(state: EditorState): void;
-  createEmptyState(initialText?: string): EditorState;
+  /** `readOnly` states ignore edits and are not focusable for typing (Huge tier placeholder). */
+  createEmptyState(initialText?: string, options?: { readonly readOnly?: boolean }): EditorState;
   replaceUndoable(formattedText: string): void;
   insertSnippetUndoable(snippet: XmlSnippetDefinition): void;
   headOffset(): number;
@@ -158,8 +159,11 @@ export function mountXmlEditor(options: MountXmlEditorOptions): XmlEditor {
     }
   });
 
-  const buildState = (doc: string): EditorState => {
+  const buildState = (doc: string, readOnly = false): EditorState => {
     const extraExtensions: Extension[] = [domHandlersExtension, updateListenerExtension];
+    if (readOnly) {
+      extraExtensions.push(EditorState.readOnly.of(true), EditorView.editable.of(false));
+    }
     return EditorState.create({
       doc,
       extensions: createXmlEditorExtensions({
@@ -265,8 +269,8 @@ export function mountXmlEditor(options: MountXmlEditorOptions): XmlEditor {
       syncCaretDataset();
     },
 
-    createEmptyState(initialText = ''): EditorState {
-      return buildState(initialText);
+    createEmptyState(initialText = '', stateOptions): EditorState {
+      return buildState(initialText, stateOptions?.readOnly === true);
     },
 
     replaceUndoable(formattedText: string): void {

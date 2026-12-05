@@ -1,5 +1,5 @@
 /** Debounced, cancellable outline/stats/treemap/XPath worker scheduling. */
-import { utf8ByteLength } from '../decodeXml';
+import { isStatsComputableStatus } from '../validationView';
 import {
   OUTLINE_DEBOUNCE_MS,
   computeOutlineSourceSignature,
@@ -14,7 +14,8 @@ import {
   shouldDiscardAsyncXPathResult,
   xpathStatusFromWorkerOutcome,
 } from '../xpathCursor';
-import { MAX_PREVIEW_BYTES } from './constants';
+import { LARGE_TIER_TIMEOUT_MS } from '@xmlens/workers';
+import { MAX_EDITABLE_BYTES, policyForText } from './constants';
 import type { AppActions, AppContext } from './context';
 
 export function createAnalysisScheduling(
@@ -98,7 +99,9 @@ export function createAnalysisScheduling(
       !isActive ||
       state.editor?.isComposing() ||
       xmlText.trim().length === 0 ||
-      utf8ByteLength(xmlText) > MAX_PREVIEW_BYTES ||
+      // UTF-16 length is a lower bound of UTF-8 bytes, so this is a constant-time over-limit check.
+      xmlText.length > MAX_EDITABLE_BYTES ||
+      targetTab.validationStatus.kind === 'huge' ||
       targetTab.validationStatus.kind === 'decode-error' ||
       targetTab.validationStatus.kind === 'too-large' ||
       targetTab.validationStatus.kind === 'read-error'
@@ -134,7 +137,12 @@ export function createAnalysisScheduling(
       return;
     }
 
-    const outcome = await xpathWorkerClient.getXPathAtOffset(xmlText, cursorOffset);
+    const xpathTimeoutMs = policyForText(xmlText).timeoutMs;
+    const outcome = await xpathWorkerClient.getXPathAtOffset(
+      xmlText,
+      cursorOffset,
+      xpathTimeoutMs !== undefined ? { timeoutMs: xpathTimeoutMs } : undefined,
+    );
     const latestTab = findTabById(state.tabsManager, tabId);
     if (
       !latestTab ||
@@ -203,7 +211,12 @@ export function createAnalysisScheduling(
     }
 
     const requestEpoch = outlineStore.beginRequest(tabId);
-    const outcome = await analysisWorkerClient.buildOutline(xmlText);
+    const outlineTimeoutMs = policyForText(xmlText).timeoutMs;
+    const outcome = await analysisWorkerClient.buildOutline(
+      xmlText,
+      undefined,
+      outlineTimeoutMs !== undefined ? { timeoutMs: outlineTimeoutMs } : undefined,
+    );
     const latestTab = findTabById(state.tabsManager, tabId);
     if (
       !latestTab ||
@@ -287,17 +300,29 @@ export function createAnalysisScheduling(
       state.pendingStatsTabIds.add(tabId);
       return;
     }
-    if (
-      targetTab.validationStatus.kind !== 'checked' ||
-      !targetTab.validationStatus.result.wellFormed
-    ) {
+    if (!isStatsComputableStatus(targetTab.validationStatus)) {
       state.staleStatsTabIds.delete(tabId);
       statsStore.applyValidationStatus(tabId, targetTab.validationStatus);
       return;
     }
 
     const requestEpoch = statsStore.beginRequest(tabId);
-    const outcome = await statsWorkerClient.computeStats(xmlText);
+    // Huge tabs stream statistics from the retained raw bytes; others analyze the editor text.
+    const hugeBytes = targetTab.hugeFileBytes !== null ? targetTab.loadedFileBytes : null;
+    const statsPolicy = policyForText(hugeBytes !== null ? '' : xmlText);
+    const outcome =
+      hugeBytes !== null
+        ? await statsWorkerClient.computeStatsFromBytes(
+            hugeBytes,
+            targetTab.loadedEncodingInfo?.encoding ?? 'UTF-8',
+            undefined,
+            { timeoutMs: LARGE_TIER_TIMEOUT_MS },
+          )
+        : await statsWorkerClient.computeStats(
+            xmlText,
+            undefined,
+            statsPolicy.timeoutMs !== undefined ? { timeoutMs: statsPolicy.timeoutMs } : undefined,
+          );
     const latestTab = findTabById(state.tabsManager, tabId);
     if (
       !latestTab ||
@@ -310,8 +335,7 @@ export function createAnalysisScheduling(
         currentText: state.editor?.getText() ?? '',
         isComposing: state.editor?.isComposing() ?? false,
       }) ||
-      latestTab.validationStatus.kind !== 'checked' ||
-      !latestTab.validationStatus.result.wellFormed
+      !isStatsComputableStatus(latestTab.validationStatus)
     ) {
       statsStore.finishCancelledOrDiscarded(tabId);
       if (state.editor?.isComposing()) {
@@ -340,11 +364,7 @@ export function createAnalysisScheduling(
       return;
     }
     const targetTab = findTabById(state.tabsManager, tabId);
-    if (
-      !targetTab ||
-      targetTab.validationStatus.kind !== 'checked' ||
-      !targetTab.validationStatus.result.wellFormed
-    ) {
+    if (!targetTab || !isStatsComputableStatus(targetTab.validationStatus)) {
       return;
     }
     state.pendingStatsTabIds.delete(tabId);
@@ -389,7 +409,12 @@ export function createAnalysisScheduling(
     }
 
     const requestEpoch = treemapStore.beginRequest(tabId);
-    const outcome = await treemapWorkerClient.buildOutline(xmlText);
+    const treemapTimeoutMs = policyForText(xmlText).timeoutMs;
+    const outcome = await treemapWorkerClient.buildOutline(
+      xmlText,
+      undefined,
+      treemapTimeoutMs !== undefined ? { timeoutMs: treemapTimeoutMs } : undefined,
+    );
     const latestTab = findTabById(state.tabsManager, tabId);
     if (
       !latestTab ||

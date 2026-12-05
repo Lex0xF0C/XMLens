@@ -260,7 +260,7 @@ describe('decodeXmlBytes', () => {
 });
 
 describe('loadAndDecodeXmlFile & drag-drop helpers', () => {
-  it('enforces 3x raw safety cap and decoded UTF-8 byte boundaries consistently', async () => {
+  it('enforces the raw file cap and routes oversized documents to the huge tier', async () => {
     let arrayBufferCalled = false;
     const oversizedReported = await loadAndDecodeXmlFile(
       {
@@ -270,7 +270,7 @@ describe('loadAndDecodeXmlFile & drag-drop helpers', () => {
           return new ArrayBuffer(0);
         },
       },
-      1024,
+      { maxEditableBytes: 1024, maxFileBytes: 1024 * 3 },
       'auto',
     );
     expect(oversizedReported).toEqual({ status: 'too-large' });
@@ -281,7 +281,7 @@ describe('loadAndDecodeXmlFile & drag-drop helpers', () => {
         size: 10,
         arrayBuffer: async () => new Uint8Array(1024 * 3 + 1).buffer,
       },
-      1024,
+      { maxEditableBytes: 1024, maxFileBytes: 1024 * 3 },
       'auto',
     );
     expect(oversizedActual).toEqual({ status: 'too-large' });
@@ -299,12 +299,12 @@ describe('loadAndDecodeXmlFile & drag-drop helpers', () => {
           return ab;
         },
       },
-      1024,
+      { maxEditableBytes: 1024, maxFileBytes: 1024 * 3 },
       'auto',
     );
     expect(exactRes.status).toBe('decoded');
 
-    // Decoded UTF-8 limit + 1 (1025 bytes) fails with too-large
+    // Decoded UTF-8 limit + 1 (1025 bytes) is routed to the huge tier
     const overByOneBytes = asciiBytes(`<r>${'a'.repeat(1025 - 7)}</r>`);
     expect(overByOneBytes.byteLength).toBe(1025);
     const overByOneRes = await loadAndDecodeXmlFile(
@@ -316,12 +316,15 @@ describe('loadAndDecodeXmlFile & drag-drop helpers', () => {
           return ab;
         },
       },
-      1024,
+      { maxEditableBytes: 1024, maxFileBytes: 1024 * 3 },
       'auto',
     );
-    expect(overByOneRes).toEqual({ status: 'too-large' });
+    expect(overByOneRes.status).toBe('huge');
+    if (overByOneRes.status === 'huge') {
+      expect(overByOneRes.bytes.byteLength).toBe(1025);
+    }
 
-    // ~700,007 bytes of Shift_JIS expands past 1 MiB (1,048,576 bytes) in UTF-8 -> too-large
+    // ~700,007 bytes of Shift_JIS expands past 1 MiB (1,048,576 bytes) in UTF-8 -> huge
     const sjisHead = asciiBytes('<?xml version="1.0" encoding="Shift_JIS"?><r>');
     const sjisTail = asciiBytes('</r>');
     const sjisChars = 350_000;
@@ -343,10 +346,10 @@ describe('loadAndDecodeXmlFile & drag-drop helpers', () => {
           return ab;
         },
       },
-      1024 * 1024,
+      { maxEditableBytes: 1024 * 1024, maxFileBytes: 3 * 1024 * 1024 },
       'auto',
     );
-    expect(sjisExpandedRes).toEqual({ status: 'too-large' });
+    expect(sjisExpandedRes.status).toBe('huge');
 
     const sjisPayload = concatBytes(
       asciiBytes('<?xml version="1.0" encoding="Shift_JIS"?><root>'),
@@ -362,7 +365,7 @@ describe('loadAndDecodeXmlFile & drag-drop helpers', () => {
           return ab;
         },
       },
-      1024,
+      { maxEditableBytes: 1024, maxFileBytes: 1024 * 3 },
       'auto',
     );
     expect(loaded.status).toBe('decoded');

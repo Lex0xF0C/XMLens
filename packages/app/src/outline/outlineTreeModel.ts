@@ -198,6 +198,7 @@ export function outlineStateFromValidationStatus(status: ValidationStatus): TabO
     case 'empty':
       return { kind: 'empty' };
     case 'too-large':
+    case 'huge':
       return { kind: 'too-large', limitMb: status.limitMb };
     case 'worker-timeout':
       return { kind: 'timeout' };
@@ -208,7 +209,7 @@ export function outlineStateFromValidationStatus(status: ValidationStatus): TabO
       return { kind: 'error' };
     case 'format-failed':
       return status.reason === 'output-too-large'
-        ? { kind: 'too-large', limitMb: 1 }
+        ? { kind: 'too-large', limitMb: status.limitMb ?? 1 }
         : status.detail
           ? { kind: 'error', detail: status.detail }
           : { kind: 'error' };

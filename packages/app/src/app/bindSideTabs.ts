@@ -4,6 +4,7 @@ import { OutlinePanel } from '../outline/OutlinePanel';
 import { type SideInspectorTab } from '../outline/outlineStore';
 import { StatsPanel } from '../stats/StatsPanel';
 import { TreemapPanel } from '../treemap/TreemapPanel';
+import { isStatsComputableStatus } from '../validationView';
 import { CATALOGS } from './catalogs';
 import type { AppContext } from './context';
 
@@ -89,8 +90,7 @@ export function bindSideTabs(ctx: AppContext): void {
     } else if (isStats) {
       const activeTab = actions.getCurrentTab();
       if (
-        activeTab.validationStatus.kind === 'checked' &&
-        activeTab.validationStatus.result.wellFormed &&
+        isStatsComputableStatus(activeTab.validationStatus) &&
         !statsStore.getEntry(activeTab.id).isLoading
       ) {
         const statsKind = statsStore.getEntry(activeTab.id).statsState.kind;
@@ -101,10 +101,7 @@ export function bindSideTabs(ctx: AppContext): void {
         ) {
           actions.scheduleStatsBuildForTab(activeTab.id, state.editor?.getText() ?? '', 0);
         }
-      } else if (
-        activeTab.validationStatus.kind !== 'checked' ||
-        !activeTab.validationStatus.result.wellFormed
-      ) {
+      } else if (!isStatsComputableStatus(activeTab.validationStatus)) {
         statsStore.applyValidationStatus(activeTab.id, activeTab.validationStatus);
       }
     } else if (isTreemap) {

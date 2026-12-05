@@ -119,6 +119,9 @@ export function statsStateFromValidationStatus(status: ValidationStatus): TabSta
       return { kind: 'empty' };
     case 'too-large':
       return { kind: 'too-large', limitMb: status.limitMb };
+    case 'huge':
+      // Statistics are the one analysis available for Huge documents; they are streamed later.
+      return null;
     case 'worker-timeout':
       return { kind: 'timeout' };
     case 'worker-error':
@@ -128,7 +131,7 @@ export function statsStateFromValidationStatus(status: ValidationStatus): TabSta
       return { kind: 'error' };
     case 'format-failed':
       return status.reason === 'output-too-large'
-        ? { kind: 'too-large', limitMb: 1 }
+        ? { kind: 'too-large', limitMb: status.limitMb ?? 1 }
         : status.detail
           ? { kind: 'error', detail: status.detail }
           : { kind: 'error' };

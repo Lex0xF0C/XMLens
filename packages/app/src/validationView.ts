@@ -13,6 +13,15 @@ export type ValidationStatus =
     }
   | { readonly kind: 'too-large'; readonly limitMb: number }
   | {
+      /**
+       * Huge tier (`ADR-0017`): the file is above the editable limit. It is shown read-only (no
+       * text) and only streaming statistics are available.
+       */
+      readonly kind: 'huge';
+      readonly sizeBytes: number;
+      readonly limitMb: number;
+    }
+  | {
       readonly kind: 'decode-error';
       readonly failureReason: 'unsupported' | 'decode-error';
       readonly encoding: string;
@@ -24,6 +33,8 @@ export type ValidationStatus =
   | {
       readonly kind: 'format-failed';
       readonly reason: 'output-too-large' | 'internal-error';
+      /** Output size limit that was exceeded (`output-too-large` only). */
+      readonly limitMb?: number;
       readonly detail?: string;
       readonly detailKey?: ValidationMessageKey;
       readonly diagnostics: readonly Diagnostic[];
@@ -64,6 +75,19 @@ export function buildValidationViewModel(status: ValidationStatus): ValidationVi
         resultMessageKey: 'preview.tooLarge',
         resultMessageParams: { limitMb: status.limitMb },
         statusStateKey: 'statusBar.tooLarge',
+        elementCount: 0,
+        diagnostics: [],
+        truncatedDiagnostics: false,
+      };
+    case 'huge':
+      return {
+        resultClasses: ['has-warnings'],
+        resultMessageKey: 'preview.hugeReadOnly',
+        resultMessageParams: {
+          sizeMb: Math.max(1, Math.round(status.sizeBytes / (1024 * 1024))),
+          limitMb: status.limitMb,
+        },
+        statusStateKey: 'statusBar.hugeReadOnly',
         elementCount: 0,
         diagnostics: [],
         truncatedDiagnostics: false,
@@ -118,7 +142,9 @@ export function buildValidationViewModel(status: ValidationStatus): ValidationVi
             ? 'preview.formatOutputTooLarge'
             : 'preview.formatError',
         resultMessageParams:
-          status.reason === 'output-too-large' ? { limitMb: 1 } : { detail: status.detail ?? '' },
+          status.reason === 'output-too-large'
+            ? { limitMb: status.limitMb ?? 1 }
+            : { detail: status.detail ?? '' },
         ...(status.detailKey !== undefined ? { resultDetailKey: status.detailKey } : {}),
         statusStateKey: 'statusBar.formatFailed',
         elementCount: 0,
@@ -210,6 +236,7 @@ export function resolveEffectiveXPathStatus(
   if (
     validationStatus.kind === 'empty' ||
     validationStatus.kind === 'too-large' ||
+    validationStatus.kind === 'huge' ||
     validationStatus.kind === 'decode-error' ||
     validationStatus.kind === 'read-error' ||
     (validationStatus.kind === 'checked' && !validationStatus.result.wellFormed)
@@ -217,6 +244,14 @@ export function resolveEffectiveXPathStatus(
     return { kind: 'none' };
   }
   return xpathStatus;
+}
+
+/**
+ * True when streaming/whole-document statistics can run for this status: a well-formed checked
+ * document, or a Huge-tier file (statistics are its only analysis and report their own errors).
+ */
+export function isStatsComputableStatus(status: ValidationStatus): boolean {
+  return status.kind === 'huge' || (status.kind === 'checked' && status.result.wellFormed);
 }
 
 export interface DocumentEditState {

@@ -4,7 +4,7 @@ import { buildCodeMirrorPhrases } from '../editor/xmlEditorCore';
 import { updateTab } from '../tabsModel';
 import { transitionDocumentEditState } from '../validationView';
 import { CATALOGS } from './catalogs';
-import { INPUT_DEBOUNCE_MS } from './constants';
+import { policyForText } from './constants';
 import type { AppContext } from './context';
 
 export function bindEditor(ctx: AppContext): void {
@@ -69,6 +69,7 @@ export function bindEditor(ctx: AppContext): void {
           workerClient.cancel();
           const scheduledTabId = activeId;
           const scheduledText = currentText;
+          const debounceMs = policyForText(currentText).inputDebounceMs;
           state.debounceTimer = setTimeout(() => {
             state.debounceTimer = null;
             if (scheduledTabId !== state.tabsManager.activeTabId) {
@@ -76,7 +77,7 @@ export function bindEditor(ctx: AppContext): void {
               return;
             }
             void actions.runWorkerCheckForTab(scheduledTabId, scheduledText);
-          }, INPUT_DEBOUNCE_MS);
+          }, debounceMs);
         }
         actions.scheduleXPathLookupForTab(activeId);
       } else if (classification.selectionSet) {

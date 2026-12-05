@@ -3,6 +3,7 @@ import type { Diagnostic } from '@xmlens/core';
 import {
   buildValidationViewModel,
   createInitialDocumentEditState,
+  isStatsComputableStatus,
   resolveEffectiveXPathStatus,
   resolveStatusBarState,
   transitionDocumentEditState,
@@ -448,5 +449,56 @@ describe('saved-to-project transition', () => {
     expect(edited.isModifiedSinceLoad).toBe(true);
     const saved = transitionDocumentEditState(edited, { type: 'saved-to-project' });
     expect(saved.isModifiedSinceLoad).toBe(false);
+  });
+});
+
+describe('huge tier status (ADR-0017)', () => {
+  const huge = { kind: 'huge', sizeBytes: 21 * 1024 * 1024 + 1, limitMb: 20 } as const;
+
+  it('maps to a read-only warning view model with rounded size', () => {
+    const vm = buildValidationViewModel(huge);
+    expect(vm.resultClasses).toEqual(['has-warnings']);
+    expect(vm.resultMessageKey).toBe('preview.hugeReadOnly');
+    expect(vm.resultMessageParams).toEqual({ sizeMb: 21, limitMb: 20 });
+    expect(vm.statusStateKey).toBe('statusBar.hugeReadOnly');
+    expect(vm.diagnostics).toEqual([]);
+  });
+
+  it('hides the cursor XPath breadcrumb', () => {
+    expect(resolveEffectiveXPathStatus(huge, { kind: 'path', breadcrumb: '/a' })).toEqual({
+      kind: 'none',
+    });
+  });
+
+  it('allows statistics only for huge or well-formed checked documents', () => {
+    expect(isStatsComputableStatus(huge)).toBe(true);
+    expect(
+      isStatsComputableStatus({
+        kind: 'checked',
+        result: { wellFormed: true, diagnostics: [], elementCount: 1, truncatedDiagnostics: false },
+      }),
+    ).toBe(true);
+    expect(
+      isStatsComputableStatus({
+        kind: 'checked',
+        result: {
+          wellFormed: false,
+          diagnostics: [],
+          elementCount: 0,
+          truncatedDiagnostics: false,
+        },
+      }),
+    ).toBe(false);
+    expect(isStatsComputableStatus({ kind: 'too-large', limitMb: 20 })).toBe(false);
+  });
+
+  it('reports the tier-specific Format output limit', () => {
+    const vm = buildValidationViewModel({
+      kind: 'format-failed',
+      reason: 'output-too-large',
+      limitMb: 32,
+      diagnostics: [],
+    });
+    expect(vm.resultMessageParams).toEqual({ limitMb: 32 });
   });
 });

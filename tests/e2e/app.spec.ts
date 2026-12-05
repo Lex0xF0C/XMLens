@@ -317,7 +317,7 @@ for (const locale of LOCALES) {
       await assertCleanPage(collectors);
     });
 
-    test('opens UTF-8, UTF-8 BOM, UTF-16LE BOM, Shift_JIS, and rejects >1 MiB files via file input', async ({
+    test('opens UTF-8, UTF-8 BOM, UTF-16LE BOM, Shift_JIS, and >1 MiB files via file input (ADR-0017 tiers)', async ({
       page,
     }) => {
       const collectors = await attachDiagnosticsCollectors(page);
@@ -368,14 +368,13 @@ for (const locale of LOCALES) {
       );
       await expect(statusBar).toContainText(t(locale, 'statusBar.wellFormed'));
 
-      const oversizedPayload = `<root>${'a'.repeat(1024 * 1024 + 64)}</root>`;
+      const previouslyOversizedPayload = `<root>${'a'.repeat(1024 * 1024 + 64)}</root>`;
       await fileInput.setInputFiles(
-        buildInputFilePayload('too-large.xml', encodeUtf8Bytes(oversizedPayload)),
+        buildInputFilePayload('over-one-mib.xml', encodeUtf8Bytes(previouslyOversizedPayload)),
       );
-      await expect(statusBar).toContainText(t(locale, 'statusBar.tooLarge'));
-      await expect(page.locator('.diag-message')).toContainText(
-        t(locale, 'preview.tooLarge', { limitMb: 1 }),
-      );
+      // ADR-0017 raised the 1 MiB cap: a ~1 MiB document is now a normal, fully editable file.
+      await expect(statusBar).toContainText(t(locale, 'statusBar.wellFormed'));
+      await expect(statusBar).not.toContainText(t(locale, 'statusBar.tooLarge'));
 
       await assertCleanPage(collectors);
     });

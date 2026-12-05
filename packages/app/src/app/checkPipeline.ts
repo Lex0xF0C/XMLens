@@ -1,11 +1,16 @@
 /** Well-formedness check pipeline: decode, check, and file open. */
-import { type Diagnostic, type WellFormednessResult } from '@xmlens/core';
+import {
+  detectXmlEncoding,
+  normalizeXmlEncodingLabel,
+  utf8ByteLengthOfString,
+  type Diagnostic,
+  type WellFormednessResult,
+} from '@xmlens/core';
 import {
   decodeXmlBytes,
   loadAndDecodeXmlFile,
   normalizeDecodedTextForEditor,
   type DecodeXmlResult,
-  utf8ByteLength,
 } from '../decodeXml';
 import { OUTLINE_DEBOUNCE_MS } from '../outline/outlineTreeModel';
 import type { ProjectBinding } from '../project/projectContext';
@@ -13,7 +18,13 @@ import { STATS_DEBOUNCE_MS } from '../stats/statsModel';
 import { findTabById, openTabForFile, updateTab } from '../tabsModel';
 import { TREEMAP_DEBOUNCE_MS } from '../treemap/treemapModel';
 import { transitionDocumentEditState, type ValidationStatus } from '../validationView';
-import { MAX_PREVIEW_BYTES } from './constants';
+import {
+  MAX_EDITABLE_BYTES,
+  MAX_EDITABLE_MB,
+  MAX_FILE_BYTES,
+  MAX_FILE_MB,
+  policyForText,
+} from './constants';
 import type { AppActions, AppContext } from './context';
 
 export function createCheckPipeline(
@@ -32,6 +43,10 @@ export function createCheckPipeline(
       readonly preDiagnostics?: readonly Diagnostic[];
     },
   ): Promise<void> => {
+    // Huge-tier tabs hold no editor text; only streaming statistics apply (`ADR-0017`).
+    if (findTabById(state.tabsManager, tabId)?.hugeFileBytes != null) {
+      return;
+    }
     let epoch = 0;
     state.tabsManager = updateTab(state.tabsManager, tabId, (tab) => {
       epoch = tab.checkEpoch + 1;
@@ -66,7 +81,8 @@ export function createCheckPipeline(
       return;
     }
 
-    if (utf8ByteLength(xmlText) > MAX_PREVIEW_BYTES) {
+    const policy = policyForText(xmlText);
+    if (policy.tier === 'huge' || policy.tier === 'refused') {
       workerClient.cancel();
       actions.clearOutlineDebounce();
       actions.clearStatsDebounce();
@@ -82,11 +98,11 @@ export function createCheckPipeline(
       state.tabsManager = updateTab(state.tabsManager, tabId, (tab) => ({
         ...tab,
         isProcessing: false,
-        validationStatus: { kind: 'too-large', limitMb: 1 },
+        validationStatus: { kind: 'too-large', limitMb: MAX_EDITABLE_MB },
       }));
-      outlineStore.applyValidationStatus(tabId, { kind: 'too-large', limitMb: 1 });
-      statsStore.applyValidationStatus(tabId, { kind: 'too-large', limitMb: 1 });
-      treemapStore.applyValidationStatus(tabId, { kind: 'too-large', limitMb: 1 });
+      outlineStore.applyValidationStatus(tabId, { kind: 'too-large', limitMb: MAX_EDITABLE_MB });
+      statsStore.applyValidationStatus(tabId, { kind: 'too-large', limitMb: MAX_EDITABLE_MB });
+      treemapStore.applyValidationStatus(tabId, { kind: 'too-large', limitMb: MAX_EDITABLE_MB });
       if (tabId === state.tabsManager.activeTabId) {
         actions.updateStatusViews();
       }
@@ -98,7 +114,11 @@ export function createCheckPipeline(
       checkOptions?.assumedEncoding !== undefined
         ? { assumedEncoding: checkOptions.assumedEncoding }
         : undefined;
-    const outcome = await workerClient.check(xmlText, workerOptions);
+    const outcome = await workerClient.check(
+      xmlText,
+      workerOptions,
+      policy.timeoutMs !== undefined ? { timeoutMs: policy.timeoutMs } : undefined,
+    );
     const latestTab = findTabById(state.tabsManager, tabId);
     if (!latestTab || latestTab.checkEpoch !== epoch || outcome.status === 'cancelled') {
       return;
@@ -168,9 +188,135 @@ export function createCheckPipeline(
     }
   };
 
+  /** A file above the hard cap (`ADR-0017`) is refused: the tab is reset to an empty document. */
+  const applyTooLargeFileForTab = (tabId: string): void => {
+    if (tabId === state.tabsManager.activeTabId) {
+      workerClient.cancel();
+      actions.clearOutlineDebounce();
+      actions.clearStatsDebounce();
+      actions.clearTreemapDebounce();
+      analysisWorkerClient.cancel();
+      statsWorkerClient.cancel();
+      treemapWorkerClient.cancel();
+    }
+    state.pendingOutlineTabIds.delete(tabId);
+    state.pendingStatsTabIds.delete(tabId);
+    state.staleStatsTabIds.delete(tabId);
+    state.pendingTreemapTabIds.delete(tabId);
+    state.staleTreemapTabIds.delete(tabId);
+    const emptyState = state.editor?.createEmptyState('') ?? null;
+    const status: ValidationStatus = { kind: 'too-large', limitMb: MAX_FILE_MB };
+    state.tabsManager = updateTab(state.tabsManager, tabId, (tab) => ({
+      ...tab,
+      editorState: emptyState,
+      checkEpoch: tab.checkEpoch + 1,
+      loadedFileBytes: null,
+      hugeFileBytes: null,
+      loadedLineEnding: 'LF',
+      loadedEncodingInfo: null,
+      isProcessing: false,
+      documentEditState: transitionDocumentEditState(tab.documentEditState, {
+        type: 'sample-loaded',
+      }),
+      validationStatus: status,
+    }));
+    outlineStore.applyValidationStatus(tabId, status);
+    statsStore.applyValidationStatus(tabId, status);
+    treemapStore.applyValidationStatus(tabId, status);
+    if (tabId === state.tabsManager.activeTabId && emptyState) {
+      state.editor?.setState(emptyState);
+    }
+    actions.clearXPathStatusForTab(tabId);
+    if (tabId === state.tabsManager.activeTabId) {
+      actions.updateStatusViews();
+      actions.renderTabBar();
+    }
+  };
+
+  /**
+   * Switches a tab to the Huge tier (`ADR-0017`): read-only empty editor, raw bytes retained, and
+   * only streaming statistics available. Outline, Treemap, XPath, Format, Save, and validation
+   * are unavailable because they need the whole text in memory.
+   */
+  const applyHugeFileForTab = (tabId: string, bytes: Uint8Array): void => {
+    if (!findTabById(state.tabsManager, tabId)) {
+      return;
+    }
+    actions.clearXsdResultForTab(tabId);
+    actions.clearDtdResultForTab(tabId);
+    actions.clearSchematronResultForTab(tabId);
+    if (tabId === state.tabsManager.activeTabId) {
+      workerClient.cancel();
+      actions.clearDebounce();
+      actions.clearOutlineDebounce();
+      actions.clearStatsDebounce();
+      actions.clearTreemapDebounce();
+      analysisWorkerClient.cancel();
+      statsWorkerClient.cancel();
+      treemapWorkerClient.cancel();
+    }
+    state.pendingOutlineTabIds.delete(tabId);
+    state.pendingStatsTabIds.delete(tabId);
+    state.pendingTreemapTabIds.delete(tabId);
+    state.staleTreemapTabIds.delete(tabId);
+    state.pendingRecheckTabIds.delete(tabId);
+
+    const detection = detectXmlEncoding(bytes);
+    const overridden = state.encodingOverride !== 'auto';
+    const encoding = overridden
+      ? normalizeXmlEncodingLabel(state.encodingOverride)
+      : detection.encoding;
+    const readOnlyState = state.editor?.createEmptyState('', { readOnly: true }) ?? null;
+    const status: ValidationStatus =
+      !overridden && !detection.supported
+        ? {
+            kind: 'decode-error',
+            failureReason: 'unsupported',
+            encoding: detection.encoding,
+            diagnostics: detection.diagnostics,
+          }
+        : { kind: 'huge', sizeBytes: bytes.byteLength, limitMb: MAX_EDITABLE_MB };
+    const isHuge = status.kind === 'huge';
+    state.tabsManager = updateTab(state.tabsManager, tabId, (tab) => ({
+      ...tab,
+      editorState: readOnlyState,
+      checkEpoch: tab.checkEpoch + 1,
+      isProcessing: false,
+      loadedFileBytes: bytes,
+      hugeFileBytes: isHuge ? bytes.byteLength : null,
+      loadedLineEnding: 'LF',
+      loadedEncodingInfo: { encoding, hasBom: detection.bomLength > 0 },
+      documentEditState: transitionDocumentEditState(tab.documentEditState, {
+        type: 'sample-loaded',
+      }),
+      validationStatus: status,
+    }));
+    outlineStore.applyValidationStatus(tabId, status, { resetExpanded: true });
+    statsStore.applyValidationStatus(tabId, { kind: 'empty' });
+    statsStore.applyValidationStatus(tabId, status);
+    treemapStore.applyValidationStatus(tabId, status);
+    if (isHuge) {
+      state.staleStatsTabIds.add(tabId);
+    } else {
+      state.staleStatsTabIds.delete(tabId);
+    }
+    if (tabId === state.tabsManager.activeTabId) {
+      if (readOnlyState) {
+        state.editor?.setState(readOnlyState);
+      }
+      actions.clearXPathStatusForTab(tabId);
+      actions.updateStatusViews();
+      actions.renderTabBar();
+      if (isHuge && outlineStore.activeSideTab.value === 'stats') {
+        actions.scheduleStatsBuildForTab(tabId, '', 0);
+      }
+    }
+  };
+
   const applyDecodedBytesResultForTab = async (
     tabId: string,
     decoded: DecodeXmlResult,
+    bytes: Uint8Array,
   ): Promise<void> => {
     if (state.editor?.isComposing() || !findTabById(state.tabsManager, tabId)) {
       return;
@@ -178,6 +324,10 @@ export function createCheckPipeline(
     actions.clearXsdResultForTab(tabId);
     actions.clearDtdResultForTab(tabId);
     actions.clearSchematronResultForTab(tabId);
+    state.tabsManager = updateTab(state.tabsManager, tabId, (tab) => ({
+      ...tab,
+      hugeFileBytes: null,
+    }));
 
     if (!decoded.ok) {
       workerClient.cancel();
@@ -228,43 +378,8 @@ export function createCheckPipeline(
     // Detect dominant line ending before normalizing CRLF/CR to LF so tab EditorState, size checks,
     // worker diagnostic offsets, and CodeMirror doc share identical LF coordinates.
     const normalizedEditor = normalizeDecodedTextForEditor(decoded.text);
-    if (utf8ByteLength(normalizedEditor.text) > MAX_PREVIEW_BYTES) {
-      workerClient.cancel();
-      actions.clearOutlineDebounce();
-      actions.clearStatsDebounce();
-      actions.clearTreemapDebounce();
-      analysisWorkerClient.cancel();
-      statsWorkerClient.cancel();
-      treemapWorkerClient.cancel();
-      state.pendingOutlineTabIds.delete(tabId);
-      state.pendingStatsTabIds.delete(tabId);
-      state.staleStatsTabIds.delete(tabId);
-      state.pendingTreemapTabIds.delete(tabId);
-      state.staleTreemapTabIds.delete(tabId);
-      const emptyState = state.editor?.createEmptyState('') ?? null;
-      state.tabsManager = updateTab(state.tabsManager, tabId, (tab) => ({
-        ...tab,
-        editorState: emptyState,
-        checkEpoch: tab.checkEpoch + 1,
-        isProcessing: false,
-        loadedEncodingInfo: null,
-        loadedLineEnding: 'LF',
-        documentEditState: transitionDocumentEditState(tab.documentEditState, {
-          type: 'file-decode-cleared',
-        }),
-        validationStatus: { kind: 'too-large', limitMb: 1 },
-      }));
-      outlineStore.applyValidationStatus(tabId, { kind: 'too-large', limitMb: 1 });
-      statsStore.applyValidationStatus(tabId, { kind: 'too-large', limitMb: 1 });
-      treemapStore.applyValidationStatus(tabId, { kind: 'too-large', limitMb: 1 });
-      if (tabId === state.tabsManager.activeTabId && emptyState) {
-        state.editor?.setState(emptyState);
-      }
-      actions.clearXPathStatusForTab(tabId);
-      if (tabId === state.tabsManager.activeTabId) {
-        actions.updateStatusViews();
-        actions.renderTabBar();
-      }
+    if (utf8ByteLengthOfString(normalizedEditor.text) > MAX_EDITABLE_BYTES) {
+      applyHugeFileForTab(tabId, bytes);
       return;
     }
 
@@ -314,8 +429,16 @@ export function createCheckPipeline(
       return;
     }
     actions.clearDebounce();
+    if (bytes.byteLength > MAX_FILE_BYTES) {
+      applyTooLargeFileForTab(tabId);
+      return;
+    }
+    if (bytes.byteLength > MAX_EDITABLE_BYTES) {
+      applyHugeFileForTab(tabId, bytes);
+      return;
+    }
     const decoded = decodeXmlBytes(bytes, state.encodingOverride);
-    await applyDecodedBytesResultForTab(tabId, decoded);
+    await applyDecodedBytesResultForTab(tabId, decoded, bytes);
   };
 
   const openXmlFile = async (file: File, binding?: ProjectBinding): Promise<void> => {
@@ -364,51 +487,27 @@ export function createCheckPipeline(
     actions.renderTabBar();
     actions.updateStatusViews();
 
-    const outcome = await loadAndDecodeXmlFile(file, MAX_PREVIEW_BYTES, state.encodingOverride);
+    const outcome = await loadAndDecodeXmlFile(
+      file,
+      { maxEditableBytes: MAX_EDITABLE_BYTES, maxFileBytes: MAX_FILE_BYTES },
+      state.encodingOverride,
+    );
     const latestTab = findTabById(state.tabsManager, targetTabId);
     if (!latestTab || latestTab.checkEpoch !== fileEpoch || state.editor?.isComposing()) {
       return;
     }
 
     if (outcome.status === 'too-large') {
-      if (targetTabId === state.tabsManager.activeTabId) {
-        workerClient.cancel();
-        actions.clearOutlineDebounce();
-        actions.clearStatsDebounce();
-        actions.clearTreemapDebounce();
-        analysisWorkerClient.cancel();
-        statsWorkerClient.cancel();
-        treemapWorkerClient.cancel();
-      }
-      state.pendingOutlineTabIds.delete(targetTabId);
-      state.pendingStatsTabIds.delete(targetTabId);
-      state.staleStatsTabIds.delete(targetTabId);
-      state.pendingTreemapTabIds.delete(targetTabId);
-      state.staleTreemapTabIds.delete(targetTabId);
-      const emptyState = state.editor?.createEmptyState('') ?? null;
+      applyTooLargeFileForTab(targetTabId);
+      return;
+    }
+
+    if (outcome.status === 'huge') {
       state.tabsManager = updateTab(state.tabsManager, targetTabId, (tab) => ({
         ...tab,
-        editorState: emptyState,
-        loadedFileBytes: null,
-        loadedLineEnding: 'LF',
-        loadedEncodingInfo: null,
-        isProcessing: false,
-        documentEditState: transitionDocumentEditState(tab.documentEditState, {
-          type: 'sample-loaded',
-        }),
-        validationStatus: { kind: 'too-large', limitMb: 1 },
+        filename: file.name,
       }));
-      outlineStore.applyValidationStatus(targetTabId, { kind: 'too-large', limitMb: 1 });
-      statsStore.applyValidationStatus(targetTabId, { kind: 'too-large', limitMb: 1 });
-      treemapStore.applyValidationStatus(targetTabId, { kind: 'too-large', limitMb: 1 });
-      if (targetTabId === state.tabsManager.activeTabId && emptyState) {
-        state.editor?.setState(emptyState);
-      }
-      actions.clearXPathStatusForTab(targetTabId);
-      if (targetTabId === state.tabsManager.activeTabId) {
-        actions.updateStatusViews();
-        actions.renderTabBar();
-      }
+      applyHugeFileForTab(targetTabId, outcome.bytes);
       return;
     }
 
@@ -432,6 +531,7 @@ export function createCheckPipeline(
         ...tab,
         editorState: emptyState,
         loadedFileBytes: null,
+        hugeFileBytes: null,
         loadedLineEnding: 'LF',
         loadedEncodingInfo: null,
         isProcessing: false,
@@ -468,7 +568,7 @@ export function createCheckPipeline(
       loadedFileBytes: outcome.bytes,
       filename: file.name,
     }));
-    await applyDecodedBytesResultForTab(targetTabId, outcome.decoded);
+    await applyDecodedBytesResultForTab(targetTabId, outcome.decoded, outcome.bytes);
   };
   return {
     runWorkerCheckForTab,

@@ -9,6 +9,7 @@ import {
   type FormatXmlResult,
   type IndentStyle,
   type LineEnding,
+  utf8ByteLengthOfString,
 } from '@xmlens/core';
 
 export const ENCODING_OVERRIDE_OPTIONS = [
@@ -271,35 +272,53 @@ export type LoadAndDecodeFileResult =
   | { readonly status: 'too-large' }
   | { readonly status: 'read-error'; readonly detail: string }
   | {
+      /** Larger than the editable limit: the raw bytes are kept for read-only/streaming handling. */
+      readonly status: 'huge';
+      readonly bytes: Uint8Array;
+    }
+  | {
       readonly status: 'decoded';
       readonly bytes: Uint8Array;
       readonly decoded: DecodeXmlResult;
     };
 
+export interface FileSizeLimits {
+  /** Largest decoded (LF-normalized UTF-8) document that is loaded into the editor. */
+  readonly maxEditableBytes: number;
+  /** Largest raw file that is accepted at all (read-only above `maxEditableBytes`). */
+  readonly maxFileBytes: number;
+}
+
 /**
- * Shared file-opening pipeline used by both the file picker and drag-and-drop:
- * enforces a 3x raw-byte safety cap before/after reading to protect memory, decodes bytes,
- * and enforces `maxBytes` against the decoded UTF-8 byte length.
+ * Shared file-opening pipeline used by both the file picker and drag-and-drop (`ADR-0017`):
+ * refuses files above `maxFileBytes` before/after reading to protect memory, returns `huge` (raw
+ * bytes only, no full decode) above `maxEditableBytes`, otherwise decodes and returns `huge` when
+ * the decoded UTF-8 length still exceeds `maxEditableBytes` (for example expanded legacy encodings).
  */
 export async function loadAndDecodeXmlFile(
   file: BinaryFileLike,
-  maxBytes: number,
+  limits: FileSizeLimits,
   override: string = 'auto',
 ): Promise<LoadAndDecodeFileResult> {
-  const maxRawBytes = maxBytes * 3;
-  if (file.size > maxRawBytes) {
+  if (file.size > limits.maxFileBytes) {
     return { status: 'too-large' };
   }
 
   try {
     const buffer = await file.arrayBuffer();
     const bytes = new Uint8Array(buffer);
-    if (bytes.byteLength > maxRawBytes) {
+    if (bytes.byteLength > limits.maxFileBytes) {
       return { status: 'too-large' };
     }
+    if (bytes.byteLength > limits.maxEditableBytes) {
+      return { status: 'huge', bytes };
+    }
     const decoded = decodeXmlBytes(bytes, override);
-    if (decoded.ok && utf8ByteLength(convertLineEndings(decoded.text, 'LF')) > maxBytes) {
-      return { status: 'too-large' };
+    if (
+      decoded.ok &&
+      utf8ByteLengthOfString(convertLineEndings(decoded.text, 'LF')) > limits.maxEditableBytes
+    ) {
+      return { status: 'huge', bytes };
     }
     return {
       status: 'decoded',

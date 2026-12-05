@@ -28,6 +28,21 @@ export function createTabActions(
   } = ctx.clients;
   const { outlineStore, statsStore, treemapStore } = ctx.stores;
 
+  /** Huge tabs have no outline/treemap; streaming statistics are their only analysis. */
+  const scheduleHugeStatsIfNeeded = (tabId: string): void => {
+    if (outlineStore.activeSideTab.value !== 'stats') {
+      return;
+    }
+    const statsKind = statsStore.getEntry(tabId).statsState.kind;
+    if (
+      state.pendingStatsTabIds.delete(tabId) ||
+      state.staleStatsTabIds.has(tabId) ||
+      (statsKind !== 'ok' && statsKind !== 'truncated')
+    ) {
+      actions.scheduleStatsBuildForTab(tabId, '', 0);
+    }
+  };
+
   function switchToTab(targetTabId: string): void {
     if (
       targetTabId === state.tabsManager.activeTabId ||
@@ -112,6 +127,8 @@ export function createTabActions(
       } else if (treemapKind === 'ok') {
         treemapStore.syncFromCaretOffset(nextTab.id, state.editor?.headOffset() ?? 0);
       }
+    } else if (nextTab.validationStatus.kind === 'huge') {
+      scheduleHugeStatsIfNeeded(nextTab.id);
     }
   }
 
@@ -236,6 +253,8 @@ export function createTabActions(
       } else if (treemapKind === 'ok') {
         treemapStore.syncFromCaretOffset(nextActive.id, state.editor?.headOffset() ?? 0);
       }
+    } else if (wasActive && nextActive.validationStatus.kind === 'huge') {
+      scheduleHugeStatsIfNeeded(nextActive.id);
     }
   };
 

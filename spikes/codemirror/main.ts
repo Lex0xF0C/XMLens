@@ -531,7 +531,11 @@ function mountSpike(): void {
   });
 
   const handleOpenFile = async (file: File): Promise<void> => {
-    const res = await loadAndDecodeXmlFile(file, MAX_PREVIEW_BYTES, 'auto');
+    const res = await loadAndDecodeXmlFile(
+      file,
+      { maxEditableBytes: MAX_PREVIEW_BYTES, maxFileBytes: MAX_PREVIEW_BYTES * 3 },
+      'auto',
+    );
     if (res.status !== 'decoded' || !res.decoded.ok) {
       return;
     }

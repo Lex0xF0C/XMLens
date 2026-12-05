@@ -114,6 +114,7 @@ export function bindToolbar(ctx: AppContext): void {
       filename: null,
       editorState: freshState,
       loadedFileBytes: null,
+      hugeFileBytes: null,
       loadedLineEnding: 'LF',
       loadedEncodingInfo: null,
       documentEditState: transitionDocumentEditState(tab.documentEditState, {

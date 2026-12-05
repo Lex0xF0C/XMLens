@@ -264,6 +264,20 @@ export function createView(
           : activeTab.loadedEncodingInfo.encoding;
     statusEncodingField.textContent = t('statusBar.encoding', { value: encodingValue });
 
+    // Huge-tier tabs have no text to save, format, check, or validate (`ADR-0017`).
+    const isHugeTab = activeTab.hugeFileBytes !== null;
+    for (const btn of [
+      saveBtn,
+      formatBtn,
+      checkBtn,
+      insertSnippetBtn,
+      ctx.dom.xsd.openBtn,
+      ctx.dom.dtd.openBtn,
+      ctx.dom.schematron.openBtn,
+    ]) {
+      btn.disabled = isHugeTab;
+    }
+
     const viewModel = buildValidationViewModel(activeTab.validationStatus);
     for (const cls of viewModel.resultClasses) {
       resultBox.classList.add(cls);

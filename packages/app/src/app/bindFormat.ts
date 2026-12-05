@@ -4,11 +4,10 @@ import {
   enforceFormattedByteLimit,
   resolveFormatWorkerOptions,
   shouldDiscardAsyncFormatResult,
-  utf8ByteLength,
 } from '../decodeXml';
 import { findTabById, updateTab } from '../tabsModel';
 import { transitionDocumentEditState, type ValidationStatus } from '../validationView';
-import { MAX_PREVIEW_BYTES } from './constants';
+import { MAX_EDITABLE_MB, policyForText } from './constants';
 import type { AppContext } from './context';
 
 export function bindFormat(ctx: AppContext): void {
@@ -28,7 +27,12 @@ export function bindFormat(ctx: AppContext): void {
     const targetTab = actions.getCurrentTab();
     const sentText = state.editor?.getText() ?? '';
 
-    if (utf8ByteLength(sentText) > MAX_PREVIEW_BYTES) {
+    if (targetTab.hugeFileBytes !== null) {
+      return;
+    }
+    const policy = policyForText(sentText);
+    const formatLimitMb = Math.round(policy.formatMaxOutputBytes / (1024 * 1024));
+    if (policy.tier === 'huge' || policy.tier === 'refused') {
       workerClient.cancel();
       actions.clearOutlineDebounce();
       actions.clearStatsDebounce();
@@ -44,11 +48,20 @@ export function bindFormat(ctx: AppContext): void {
         ...tab,
         checkEpoch: tab.checkEpoch + 1,
         isProcessing: false,
-        validationStatus: { kind: 'too-large', limitMb: 1 },
+        validationStatus: { kind: 'too-large', limitMb: MAX_EDITABLE_MB },
       }));
-      outlineStore.applyValidationStatus(targetTabId, { kind: 'too-large', limitMb: 1 });
-      statsStore.applyValidationStatus(targetTabId, { kind: 'too-large', limitMb: 1 });
-      treemapStore.applyValidationStatus(targetTabId, { kind: 'too-large', limitMb: 1 });
+      outlineStore.applyValidationStatus(targetTabId, {
+        kind: 'too-large',
+        limitMb: MAX_EDITABLE_MB,
+      });
+      statsStore.applyValidationStatus(targetTabId, {
+        kind: 'too-large',
+        limitMb: MAX_EDITABLE_MB,
+      });
+      treemapStore.applyValidationStatus(targetTabId, {
+        kind: 'too-large',
+        limitMb: MAX_EDITABLE_MB,
+      });
       actions.clearXPathStatusForTab(targetTabId);
       actions.updateStatusViews();
       return;
@@ -70,7 +83,7 @@ export function bindFormat(ctx: AppContext): void {
       indentStyle: state.indentStyle,
       hasLoadedFile: targetTab.loadedFileBytes !== null,
       isModifiedSinceLoad: targetTab.documentEditState.isModifiedSinceLoad,
-      maxOutputChars: MAX_PREVIEW_BYTES,
+      maxOutputChars: policy.formatMaxOutputBytes,
       ...(formatAssumedEncoding !== undefined ? { assumedEncoding: formatAssumedEncoding } : {}),
     });
 
@@ -91,7 +104,11 @@ export function bindFormat(ctx: AppContext): void {
 
     let outcome;
     try {
-      outcome = await workerClient.format(sentText, formatOptions);
+      outcome = await workerClient.format(
+        sentText,
+        formatOptions,
+        policy.timeoutMs !== undefined ? { timeoutMs: policy.timeoutMs } : undefined,
+      );
     } catch (err: unknown) {
       if (isStaleOrSwitched()) {
         return;
@@ -163,7 +180,7 @@ export function bindFormat(ctx: AppContext): void {
       return;
     }
 
-    const formattedResult = enforceFormattedByteLimit(outcome.result, MAX_PREVIEW_BYTES);
+    const formattedResult = enforceFormattedByteLimit(outcome.result, policy.formatMaxOutputBytes);
     if (!formattedResult.ok) {
       const failureReason = classifyFormatFailure(formattedResult.diagnostics);
       let nextStatus: ValidationStatus;
@@ -188,6 +205,7 @@ export function bindFormat(ctx: AppContext): void {
         nextStatus = {
           kind: 'format-failed',
           reason: failureReason,
+          ...(failureReason === 'output-too-large' ? { limitMb: formatLimitMb } : {}),
           ...(detail !== undefined ? { detail } : {}),
           diagnostics: formattedResult.diagnostics,
         };
