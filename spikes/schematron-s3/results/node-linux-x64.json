@@ -1,0 +1,74 @@
+{
+  "correctness": {
+    "ids": {
+      "fired": 120,
+      "dupAsserts": 6,
+      "brokenRefs": 2,
+      "reportsNoHeading": 1,
+      "headingTooLong": 1,
+      "sample": [
+        {
+          "kind": "failed-assert",
+          "location": "/d:doc/d:section[1]",
+          "line": 3,
+          "col": 3,
+          "text": "Duplicate eId s0 on d:section."
+        },
+        {
+          "kind": "failed-assert",
+          "location": "/d:doc/d:section[2]",
+          "line": 4,
+          "col": 3,
+          "text": "Duplicate eId s1 on d:section."
+        },
+        {
+          "kind": "failed-assert",
+          "location": "/d:doc/d:section[3]",
+          "line": 5,
+          "col": 3,
+          "text": "Duplicate eId s2 on d:section."
+        }
+      ],
+      "diagnostics": [],
+      "expected": {
+        "dupAsserts": 6,
+        "brokenRefs": 2,
+        "reportsNoHeading": 1,
+        "headingTooLong": 1
+      }
+    },
+    "phase": {
+      "fired": 40,
+      "failures": 2,
+      "expected": "only pattern structure (2)"
+    },
+    "abstract": [
+      "Element d:section is missing a required attribute.",
+      "Element d:ref is missing a required attribute."
+    ],
+    "xsltOnly": {
+      "failures": 0,
+      "diagnostics": [
+        "XPATH_UNKNOWN_FUNCTION: count(key('k', @eId)) = 1: Unknown function key()",
+        "XPATH_UNKNOWN_FUNCTION: //d:section[@eId = current()/@eId]: Unknown function current()"
+      ]
+    }
+  },
+  "perf": {
+    "200 sections (0.02 MB)": {
+      "ms": 102,
+      "failures": 10,
+      "fired": 600
+    },
+    "1000 sections (0.11 MB)": {
+      "ms": 2150.8,
+      "failures": 10,
+      "fired": 3000
+    },
+    "2000 sections (0.23 MB)": {
+      "ms": 9467.2,
+      "failures": 10,
+      "fired": 6000
+    }
+  }
+}

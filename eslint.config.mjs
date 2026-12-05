@@ -7,6 +7,7 @@ export default tseslint.config(
       'dist/**',
       'node_modules/**',
       '.spike-dist/**',
+      '**/.spike-dist/**',
       'playwright-report/**',
       'test-results/**',
     ],
@@ -31,6 +32,20 @@ export default tseslint.config(
         performance: 'readonly',
         process: 'readonly',
         setTimeout: 'readonly',
+      },
+    },
+  },
+  {
+    // Spike S2 runs engines inside browser Workers.
+    files: ['spikes/xslt-s2/**/*.mjs'],
+    languageOptions: {
+      globals: {
+        Response: 'readonly',
+        URLSearchParams: 'readonly',
+        WebAssembly: 'readonly',
+        Worker: 'readonly',
+        location: 'readonly',
+        self: 'readonly',
       },
     },
   },

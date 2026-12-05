@@ -1,0 +1,821 @@
+{
+  "browser": "chromium 158.0.8127.88",
+  "csp": "default-src 'self'; script-src 'self' 'wasm-unsafe-eval'; style-src 'self'; img-src 'self' data:; object-src 'none'; base-uri 'self';",
+  "engines": {
+    "libxslt": {
+      "cases": {
+        "sort-foreach": {
+          "id": "sort-foreach",
+          "optional": false,
+          "pass": true,
+          "problems": [],
+          "ms": 7.1,
+          "network": [],
+          "refused": [],
+          "external": []
+        },
+        "templates-modes": {
+          "id": "templates-modes",
+          "optional": false,
+          "pass": true,
+          "problems": [],
+          "ms": 7,
+          "network": [],
+          "refused": [],
+          "external": []
+        },
+        "key-generate-id": {
+          "id": "key-generate-id",
+          "optional": false,
+          "pass": true,
+          "problems": [],
+          "ms": 7.7,
+          "network": [],
+          "refused": [],
+          "external": []
+        },
+        "number-format": {
+          "id": "number-format",
+          "optional": false,
+          "pass": true,
+          "problems": [],
+          "ms": 7.5,
+          "network": [],
+          "refused": [],
+          "external": []
+        },
+        "recursion-params": {
+          "id": "recursion-params",
+          "optional": false,
+          "pass": true,
+          "problems": [],
+          "ms": 7.5,
+          "network": [],
+          "refused": [],
+          "external": []
+        },
+        "string-functions": {
+          "id": "string-functions",
+          "optional": false,
+          "pass": true,
+          "problems": [],
+          "ms": 6.9,
+          "network": [],
+          "refused": [],
+          "external": []
+        },
+        "output-html": {
+          "id": "output-html",
+          "optional": false,
+          "pass": true,
+          "problems": [],
+          "ms": 5.3,
+          "network": [],
+          "refused": [],
+          "external": []
+        },
+        "copy-namespaces": {
+          "id": "copy-namespaces",
+          "optional": false,
+          "pass": true,
+          "problems": [],
+          "ms": 8.4,
+          "network": [],
+          "refused": [],
+          "external": []
+        },
+        "strip-space": {
+          "id": "strip-space",
+          "optional": false,
+          "pass": true,
+          "problems": [],
+          "ms": 7.4,
+          "network": [],
+          "refused": [],
+          "external": []
+        },
+        "exslt-node-set": {
+          "id": "exslt-node-set",
+          "optional": true,
+          "pass": true,
+          "problems": [],
+          "ms": 9.8,
+          "network": [],
+          "refused": [],
+          "external": []
+        },
+        "include-import": {
+          "id": "include-import",
+          "optional": false,
+          "pass": true,
+          "problems": [],
+          "ms": 8.8,
+          "network": [],
+          "refused": [],
+          "external": []
+        },
+        "document-fn": {
+          "id": "document-fn",
+          "optional": false,
+          "pass": true,
+          "problems": [],
+          "ms": 7.3,
+          "network": [],
+          "refused": [],
+          "external": []
+        },
+        "message": {
+          "id": "message",
+          "optional": false,
+          "pass": true,
+          "problems": [],
+          "ms": 6,
+          "error": "Error: Failed to apply XSLT stylesheet to XML document",
+          "network": [],
+          "refused": [],
+          "external": []
+        },
+        "bad-stylesheet": {
+          "id": "bad-stylesheet",
+          "optional": false,
+          "pass": true,
+          "problems": [],
+          "ms": 3.4,
+          "error": "Error: Invalid XMLDocument",
+          "network": [],
+          "refused": [],
+          "external": []
+        },
+        "unknown-instruction": {
+          "id": "unknown-instruction",
+          "optional": false,
+          "pass": true,
+          "problems": [],
+          "ms": 5.7,
+          "error": "Error: compilation error: file project:/main.xsl line 3 element nonsense | xsltStylePreCompute: unknown xsl:nonsense | xsltApplySequenceConstructor: nonsense wa",
+          "network": [],
+          "refused": [],
+          "external": []
+        },
+        "sec-document-file": {
+          "id": "sec-document-file",
+          "optional": false,
+          "pass": true,
+          "problems": [],
+          "ms": 7.6,
+          "error": "Error: file:///etc/passwd:1: I/O error : Function not implemented |  | ^",
+          "network": [],
+          "refused": [],
+          "external": []
+        },
+        "sec-document-http": {
+          "id": "sec-document-http",
+          "optional": false,
+          "pass": true,
+          "problems": [],
+          "ms": 7.4,
+          "error": "Error: error: fetchExternalEntity() failed on http://spike-s2.invalid/x.xml, id (null) with status code 404",
+          "network": [],
+          "refused": ["http://spike-s2.invalid/x.xml"],
+          "external": []
+        },
+        "sec-xxe-source": {
+          "id": "sec-xxe-source",
+          "optional": false,
+          "pass": true,
+          "problems": [],
+          "ms": 10.2,
+          "network": [],
+          "refused": [],
+          "external": []
+        },
+        "sec-billion-laughs": {
+          "id": "sec-billion-laughs",
+          "optional": false,
+          "pass": true,
+          "problems": [],
+          "ms": 5.5,
+          "error": "Error: Invalid XMLDocument",
+          "network": [],
+          "refused": [],
+          "external": []
+        },
+        "limit-recursion": {
+          "pass": false,
+          "problems": ["TIMEOUT 30000 ms"]
+        }
+      },
+      "perf": {
+        "simple-1k": {
+          "ms": 29,
+          "outBytes": 40237,
+          "inMB": 0.1
+        },
+        "simple-20k": {
+          "ms": 135,
+          "outBytes": 866692,
+          "inMB": 1.4
+        },
+        "simple-100k": {
+          "ms": 473,
+          "outBytes": 4422292,
+          "inMB": 7.2
+        },
+        "key-1k": {
+          "ms": 37,
+          "outBytes": 1577,
+          "inMB": 0.1
+        },
+        "key-5k": {
+          "ms": 62,
+          "outBytes": 1652,
+          "inMB": 0.4
+        },
+        "key-20k": {
+          "ms": 304,
+          "outBytes": 1702,
+          "inMB": 1.4
+        }
+      },
+      "start": {
+        "ok": true,
+        "isolated": false,
+        "sab": "undefined",
+        "jspi": "function",
+        "messages": []
+      },
+      "noGuardProbe": {
+        "external": [],
+        "messages": [],
+        "result": {
+          "id": "sec-document-http",
+          "optional": false,
+          "pass": true,
+          "problems": [],
+          "ms": 7.5,
+          "error": "TypeError: Failed to fetch",
+          "network": [],
+          "refused": []
+        }
+      },
+      "passed": 19,
+      "total": 20
+    },
+    "pretext": {
+      "cases": {
+        "sort-foreach": {
+          "id": "sort-foreach",
+          "optional": false,
+          "pass": true,
+          "problems": [],
+          "ms": 7.3,
+          "network": [],
+          "refused": [],
+          "messages": [],
+          "external": []
+        },
+        "templates-modes": {
+          "id": "templates-modes",
+          "optional": false,
+          "pass": true,
+          "problems": [],
+          "ms": 7.3,
+          "network": [],
+          "refused": [],
+          "messages": [],
+          "external": []
+        },
+        "key-generate-id": {
+          "id": "key-generate-id",
+          "optional": false,
+          "pass": true,
+          "problems": [],
+          "ms": 8.3,
+          "network": [],
+          "refused": [],
+          "messages": [],
+          "external": []
+        },
+        "number-format": {
+          "id": "number-format",
+          "optional": false,
+          "pass": true,
+          "problems": [],
+          "ms": 8.1,
+          "network": [],
+          "refused": [],
+          "messages": [],
+          "external": []
+        },
+        "recursion-params": {
+          "id": "recursion-params",
+          "optional": false,
+          "pass": true,
+          "problems": [],
+          "ms": 7.9,
+          "network": [],
+          "refused": [],
+          "messages": [],
+          "external": []
+        },
+        "string-functions": {
+          "id": "string-functions",
+          "optional": false,
+          "pass": true,
+          "problems": [],
+          "ms": 7.4,
+          "network": [],
+          "refused": [],
+          "messages": [],
+          "external": []
+        },
+        "output-html": {
+          "id": "output-html",
+          "optional": false,
+          "pass": true,
+          "problems": [],
+          "ms": 5.7,
+          "network": [],
+          "refused": [],
+          "messages": [],
+          "external": []
+        },
+        "copy-namespaces": {
+          "id": "copy-namespaces",
+          "optional": false,
+          "pass": true,
+          "problems": [],
+          "ms": 7.3,
+          "network": [],
+          "refused": [],
+          "messages": [],
+          "external": []
+        },
+        "strip-space": {
+          "id": "strip-space",
+          "optional": false,
+          "pass": true,
+          "problems": [],
+          "ms": 6.7,
+          "network": [],
+          "refused": [],
+          "messages": [],
+          "external": []
+        },
+        "exslt-node-set": {
+          "id": "exslt-node-set",
+          "optional": true,
+          "pass": true,
+          "problems": [],
+          "ms": 10,
+          "network": [],
+          "refused": [],
+          "messages": [],
+          "external": []
+        },
+        "include-import": {
+          "id": "include-import",
+          "optional": false,
+          "pass": true,
+          "problems": [],
+          "ms": 6.5,
+          "network": [],
+          "refused": [],
+          "messages": [],
+          "external": []
+        },
+        "document-fn": {
+          "id": "document-fn",
+          "optional": false,
+          "pass": true,
+          "problems": [],
+          "ms": 8.3,
+          "network": [],
+          "refused": [],
+          "messages": [],
+          "external": []
+        },
+        "message": {
+          "id": "message",
+          "optional": false,
+          "pass": true,
+          "problems": [],
+          "ms": 5.4,
+          "error": "Error: Failed to apply XSLT stylesheet to XML document",
+          "network": [],
+          "refused": [],
+          "messages": ["note-1", "stop-here"],
+          "external": []
+        },
+        "bad-stylesheet": {
+          "id": "bad-stylesheet",
+          "optional": false,
+          "pass": true,
+          "problems": [],
+          "ms": 3.6,
+          "error": "RangeError: Constructor called with null pointer (0)",
+          "network": [],
+          "refused": [],
+          "messages": [
+            "project:/main.xsl:1: parser error : Opening and ending tag mismatch: oops line 1 and xsl:template",
+            "p://www.w3.org/1999/XSL/Transform\"><xsl:template match=\"/\"><oops></xsl:template>",
+            "                                                                               ^",
+            "project:/main.xsl:1: parser error : Opening and ending tag mismatch: template line 1 and stylesheet",
+            "99/XSL/Transform\"><xsl:template match=\"/\"><oops></xsl:template></xsl:stylesheet>"
+          ],
+          "external": []
+        },
+        "unknown-instruction": {
+          "id": "unknown-instruction",
+          "optional": false,
+          "pass": true,
+          "problems": [],
+          "ms": 5.3,
+          "error": "Error: compilation error: file project:/main.xsl line 3 element nonsense | xsltStylePreCompute: unknown xsl:nonsense | xsltApplySequenceConstructor: nonsense wa",
+          "network": [],
+          "refused": [],
+          "messages": [
+            "compilation error: file project:/main.xsl line 3 element nonsense",
+            "xsltStylePreCompute: unknown xsl:nonsense",
+            "xsltApplySequenceConstructor: nonsense was not compiled",
+            "compilation error: file project:/main.xsl line 3 element nonsense",
+            "xsltStylePreCompute: unknown xsl:nonsense"
+          ],
+          "external": []
+        },
+        "sec-document-file": {
+          "id": "sec-document-file",
+          "optional": false,
+          "pass": true,
+          "problems": [],
+          "ms": 6.4,
+          "error": "RuntimeError: Aborted(it should not be possible to operate on streams when !SYSCALLS_REQUIRE_FILESYSTEM)",
+          "network": [],
+          "refused": [],
+          "messages": [
+            "Aborted(it should not be possible to operate on streams when !SYSCALLS_REQUIRE_FILESYSTEM)"
+          ],
+          "external": []
+        },
+        "sec-document-http": {
+          "id": "sec-document-http",
+          "optional": false,
+          "pass": true,
+          "problems": [],
+          "ms": 10.5,
+          "error": "Error: error: fetchExternalEntity() failed on http://spike-s2.invalid/x.xml, id (null) with status code 404",
+          "network": [],
+          "refused": ["http://spike-s2.invalid/x.xml"],
+          "messages": [
+            "error: fetchExternalEntity() failed on http://spike-s2.invalid/x.xml, id (null) with status code 404",
+            "error: fetchExternalEntity() failed on http://spike-s2.invalid/x.xml, id (null) with status code 404"
+          ],
+          "external": []
+        },
+        "sec-xxe-source": {
+          "id": "sec-xxe-source",
+          "optional": false,
+          "pass": true,
+          "problems": [],
+          "ms": 6.6,
+          "network": [],
+          "refused": [],
+          "messages": [],
+          "external": []
+        },
+        "sec-billion-laughs": {
+          "id": "sec-billion-laughs",
+          "optional": false,
+          "pass": true,
+          "problems": [],
+          "ms": 4.1,
+          "error": "RangeError: Constructor called with null pointer (0)",
+          "network": [],
+          "refused": [],
+          "messages": [
+            "Entity: line 1: parser error : Maximum entity amplification factor exceeded, see xmlCtxtSetMaxAmplification.",
+            "&f;&f;&f;&f;&f;&f;&f;&f;&f;&f;",
+            "   ^",
+            "Entity: line 1: ",
+            "&e;&e;&e;&e;&e;&e;&e;&e;&e;&e;"
+          ],
+          "external": []
+        },
+        "limit-recursion": {
+          "id": "limit-recursion",
+          "optional": false,
+          "pass": true,
+          "problems": [],
+          "ms": 10.2,
+          "error": "RangeError: Maximum call stack size exceeded",
+          "network": [],
+          "refused": [],
+          "messages": [],
+          "external": []
+        }
+      },
+      "perf": {
+        "simple-1k": {
+          "ms": 31,
+          "outBytes": 40237,
+          "inMB": 0.1
+        },
+        "simple-20k": {
+          "ms": 205,
+          "outBytes": 866692,
+          "inMB": 1.4
+        },
+        "simple-100k": {
+          "ms": 861,
+          "outBytes": 4422292,
+          "inMB": 7.2
+        },
+        "key-1k": {
+          "ms": 41,
+          "outBytes": 1577,
+          "inMB": 0.1
+        },
+        "key-5k": {
+          "ms": 79,
+          "outBytes": 1652,
+          "inMB": 0.4
+        },
+        "key-20k": {
+          "ms": 413,
+          "outBytes": 1702,
+          "inMB": 1.4
+        }
+      },
+      "start": {
+        "ok": true,
+        "isolated": false,
+        "sab": "undefined",
+        "jspi": "function",
+        "messages": []
+      },
+      "noGuardProbe": {
+        "external": [],
+        "messages": [],
+        "result": {
+          "id": "sec-document-http",
+          "optional": false,
+          "pass": true,
+          "problems": [],
+          "ms": 7.3,
+          "error": "TypeError: Failed to fetch",
+          "network": [],
+          "refused": [],
+          "messages": []
+        }
+      },
+      "passed": 20,
+      "total": 20
+    },
+    "xsltjs": {
+      "cases": {
+        "sort-foreach": {
+          "id": "sort-foreach",
+          "optional": false,
+          "pass": true,
+          "problems": [],
+          "ms": 5.7,
+          "network": [],
+          "refused": [],
+          "external": []
+        },
+        "templates-modes": {
+          "id": "templates-modes",
+          "optional": false,
+          "pass": true,
+          "problems": [],
+          "ms": 6.1,
+          "network": [],
+          "refused": [],
+          "external": []
+        },
+        "key-generate-id": {
+          "id": "key-generate-id",
+          "optional": false,
+          "pass": true,
+          "problems": [],
+          "ms": 7.2,
+          "network": [],
+          "refused": [],
+          "external": []
+        },
+        "number-format": {
+          "id": "number-format",
+          "optional": false,
+          "pass": true,
+          "problems": [],
+          "ms": 6.3,
+          "network": [],
+          "refused": [],
+          "external": []
+        },
+        "recursion-params": {
+          "id": "recursion-params",
+          "optional": false,
+          "pass": true,
+          "problems": [],
+          "ms": 9,
+          "network": [],
+          "refused": [],
+          "external": []
+        },
+        "string-functions": {
+          "id": "string-functions",
+          "optional": false,
+          "pass": true,
+          "problems": [],
+          "ms": 5.5,
+          "network": [],
+          "refused": [],
+          "external": []
+        },
+        "output-html": {
+          "id": "output-html",
+          "optional": false,
+          "pass": true,
+          "problems": [],
+          "ms": 4.4,
+          "network": [],
+          "refused": [],
+          "external": []
+        },
+        "copy-namespaces": {
+          "id": "copy-namespaces",
+          "optional": false,
+          "pass": true,
+          "problems": [],
+          "ms": 5.6,
+          "network": [],
+          "refused": [],
+          "external": []
+        },
+        "strip-space": {
+          "id": "strip-space",
+          "optional": false,
+          "pass": true,
+          "problems": [],
+          "ms": 5.4,
+          "network": [],
+          "refused": [],
+          "external": []
+        },
+        "exslt-node-set": {
+          "id": "exslt-node-set",
+          "optional": true,
+          "pass": false,
+          "problems": [
+            "unexpected error: XsltError: XPTY0004: Unknown function exsl:node-set (main.xsl, line 3)"
+          ],
+          "ms": 7.3,
+          "error": "XsltError: XPTY0004: Unknown function exsl:node-set (main.xsl, line 3)",
+          "network": [],
+          "refused": [],
+          "external": []
+        },
+        "include-import": {
+          "id": "include-import",
+          "optional": false,
+          "pass": true,
+          "problems": [],
+          "ms": 5,
+          "network": [],
+          "refused": [],
+          "external": []
+        },
+        "document-fn": {
+          "id": "document-fn",
+          "optional": false,
+          "pass": true,
+          "problems": [],
+          "ms": 5.1,
+          "network": [],
+          "refused": [],
+          "external": []
+        },
+        "message": {
+          "id": "message",
+          "optional": false,
+          "pass": true,
+          "problems": [],
+          "ms": 4,
+          "error": "Error: xsl:message terminate: stop-here",
+          "network": [],
+          "refused": [],
+          "external": []
+        },
+        "bad-stylesheet": {
+          "id": "bad-stylesheet",
+          "optional": false,
+          "pass": true,
+          "problems": [],
+          "ms": 2.2,
+          "error": "XsltError: XTSE0165: Could not parse project:/main.xsl: Opening and ending tag mismatch: \"oops\" != \"xsl:template\"",
+          "network": [],
+          "refused": [],
+          "external": []
+        },
+        "unknown-instruction": {
+          "id": "unknown-instruction",
+          "optional": false,
+          "pass": true,
+          "problems": [],
+          "ms": 4.1,
+          "error": "XsltError: XTSE0010: Unknown instruction xsl:nonsense with no xsl:fallback (main.xsl, line 3)",
+          "network": [],
+          "refused": [],
+          "external": []
+        },
+        "sec-document-file": {
+          "id": "sec-document-file",
+          "optional": false,
+          "pass": true,
+          "problems": [],
+          "ms": 4.6,
+          "network": [],
+          "refused": ["file:///etc/passwd"],
+          "external": []
+        },
+        "sec-document-http": {
+          "id": "sec-document-http",
+          "optional": false,
+          "pass": true,
+          "problems": [],
+          "ms": 4.8,
+          "network": [],
+          "refused": ["http://spike-s2.invalid/x.xml"],
+          "external": []
+        },
+        "sec-xxe-source": {
+          "id": "sec-xxe-source",
+          "optional": false,
+          "pass": true,
+          "problems": [],
+          "ms": 3.9,
+          "error": "XsltError: XTDE0000: Could not parse project:/input.xml: entity not found:&e;",
+          "network": [],
+          "refused": [],
+          "external": []
+        },
+        "sec-billion-laughs": {
+          "id": "sec-billion-laughs",
+          "optional": false,
+          "pass": true,
+          "problems": [],
+          "ms": 3.9,
+          "error": "XsltError: XTDE0000: Could not parse project:/input.xml: entity not found:&h;",
+          "network": [],
+          "refused": [],
+          "external": []
+        },
+        "limit-recursion": {
+          "id": "limit-recursion",
+          "optional": false,
+          "pass": true,
+          "problems": [],
+          "ms": 11,
+          "error": "RangeError: Maximum call stack size exceeded",
+          "network": [],
+          "refused": [],
+          "external": []
+        }
+      },
+      "perf": {
+        "simple-1k": {
+          "ms": 196,
+          "outBytes": 40236,
+          "inMB": 0.1
+        },
+        "simple-20k": {
+          "failed": "TIMEOUT 30000 ms"
+        },
+        "simple-100k": {
+          "failed": "TIMEOUT 30000 ms"
+        },
+        "key-1k": {
+          "ms": 1011,
+          "outBytes": 1576,
+          "inMB": 0.1
+        },
+        "key-5k": {
+          "failed": "TIMEOUT 30000 ms"
+        },
+        "key-20k": {
+          "failed": "TIMEOUT 30000 ms"
+        }
+      },
+      "start": {
+        "ok": true,
+        "isolated": false,
+        "sab": "undefined",
+        "jspi": "function",
+        "messages": []
+      },
+      "passed": 19,
+      "total": 20
+    }
+  }
+}

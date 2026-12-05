@@ -1,0 +1,16 @@
+{
+  "name": "xmlens-spike-xslt-s2",
+  "version": "0.0.0",
+  "private": true,
+  "description": "Spike S2: isolated install of XSLT 1.0 engine candidates. Not a workspace and not part of the root dependency graph.",
+  "license": "MIT",
+  "type": "module",
+  "dependencies": {
+    "@pretextbook/libxslt-wasm": "0.1.1",
+    "libxslt-wasm": "0.0.20",
+    "polyxslt": "1.1.1",
+    "xslt-bridge": "1.0.0",
+    "xslt-polyfill": "1.0.38",
+    "xsltjs": "1.0.1"
+  }
+}

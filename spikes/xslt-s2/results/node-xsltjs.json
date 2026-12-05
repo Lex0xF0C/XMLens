@@ -1,0 +1,221 @@
+{
+  "engine": "xsltjs 1.0.1",
+  "node": "v22.23.5",
+  "cases": {
+    "sort-foreach": {
+      "id": "sort-foreach",
+      "optional": false,
+      "pass": true,
+      "problems": [],
+      "ms": 7.4,
+      "network": [],
+      "refused": []
+    },
+    "templates-modes": {
+      "id": "templates-modes",
+      "optional": false,
+      "pass": true,
+      "problems": [],
+      "ms": 7.3,
+      "network": [],
+      "refused": []
+    },
+    "key-generate-id": {
+      "id": "key-generate-id",
+      "optional": false,
+      "pass": true,
+      "problems": [],
+      "ms": 8.4,
+      "network": [],
+      "refused": []
+    },
+    "number-format": {
+      "id": "number-format",
+      "optional": false,
+      "pass": true,
+      "problems": [],
+      "ms": 8.2,
+      "network": [],
+      "refused": []
+    },
+    "recursion-params": {
+      "id": "recursion-params",
+      "optional": false,
+      "pass": true,
+      "problems": [],
+      "ms": 7,
+      "network": [],
+      "refused": []
+    },
+    "string-functions": {
+      "id": "string-functions",
+      "optional": false,
+      "pass": true,
+      "problems": [],
+      "ms": 6.8,
+      "network": [],
+      "refused": []
+    },
+    "output-html": {
+      "id": "output-html",
+      "optional": false,
+      "pass": true,
+      "problems": [],
+      "ms": 5.4,
+      "network": [],
+      "refused": []
+    },
+    "copy-namespaces": {
+      "id": "copy-namespaces",
+      "optional": false,
+      "pass": true,
+      "problems": [],
+      "ms": 7.2,
+      "network": [],
+      "refused": []
+    },
+    "strip-space": {
+      "id": "strip-space",
+      "optional": false,
+      "pass": true,
+      "problems": [],
+      "ms": 6.8,
+      "network": [],
+      "refused": []
+    },
+    "exslt-node-set": {
+      "id": "exslt-node-set",
+      "optional": true,
+      "pass": false,
+      "problems": [
+        "unexpected error: XsltError: XPTY0004: Unknown function exsl:node-set (main.xsl, line 3)"
+      ],
+      "ms": 6.1,
+      "error": "XsltError: XPTY0004: Unknown function exsl:node-set (main.xsl, line 3)",
+      "network": [],
+      "refused": []
+    },
+    "include-import": {
+      "id": "include-import",
+      "optional": false,
+      "pass": true,
+      "problems": [],
+      "ms": 5.5,
+      "network": [],
+      "refused": []
+    },
+    "document-fn": {
+      "id": "document-fn",
+      "optional": false,
+      "pass": true,
+      "problems": [],
+      "ms": 6,
+      "network": [],
+      "refused": []
+    },
+    "message": {
+      "id": "message",
+      "optional": false,
+      "pass": true,
+      "problems": [],
+      "ms": 4.7,
+      "error": "Error: xsl:message terminate: stop-here",
+      "network": [],
+      "refused": []
+    },
+    "bad-stylesheet": {
+      "id": "bad-stylesheet",
+      "optional": false,
+      "pass": true,
+      "problems": [],
+      "ms": 1.9,
+      "error": "XsltError: XTSE0165: Could not parse project:/main.xsl: Opening and ending tag mismatch: \"oops\" != \"xsl:template\"",
+      "network": [],
+      "refused": []
+    },
+    "unknown-instruction": {
+      "id": "unknown-instruction",
+      "optional": false,
+      "pass": true,
+      "problems": [],
+      "ms": 4.1,
+      "error": "XsltError: XTSE0010: Unknown instruction xsl:nonsense with no xsl:fallback (main.xsl, line 3)",
+      "network": [],
+      "refused": []
+    },
+    "sec-document-file": {
+      "id": "sec-document-file",
+      "optional": false,
+      "pass": true,
+      "problems": [],
+      "ms": 7.3,
+      "network": [],
+      "refused": ["file:///etc/passwd"]
+    },
+    "sec-document-http": {
+      "id": "sec-document-http",
+      "optional": false,
+      "pass": true,
+      "problems": [],
+      "ms": 5.6,
+      "network": [],
+      "refused": ["http://spike-s2.invalid/x.xml"]
+    },
+    "sec-xxe-source": {
+      "id": "sec-xxe-source",
+      "optional": false,
+      "pass": true,
+      "problems": [],
+      "ms": 4.6,
+      "error": "XsltError: XTDE0000: Could not parse project:/input.xml: entity not found:&e;",
+      "network": [],
+      "refused": []
+    },
+    "sec-billion-laughs": {
+      "id": "sec-billion-laughs",
+      "optional": false,
+      "pass": true,
+      "problems": [],
+      "ms": 4.9,
+      "error": "XsltError: XTDE0000: Could not parse project:/input.xml: entity not found:&h;",
+      "network": [],
+      "refused": []
+    },
+    "limit-recursion": {
+      "id": "limit-recursion",
+      "optional": false,
+      "pass": true,
+      "problems": [],
+      "ms": 18,
+      "error": "RangeError: Maximum call stack size exceeded",
+      "network": [],
+      "refused": []
+    }
+  },
+  "perf": {
+    "simple-1k": {
+      "ms": 235,
+      "outBytes": 40236,
+      "inMB": 0.1
+    },
+    "simple-20k": {
+      "failed": "TIMEOUT after 30000 ms (process killed)"
+    },
+    "simple-100k": {
+      "failed": "TIMEOUT after 30000 ms (process killed)"
+    },
+    "key-1k": {
+      "ms": 1119,
+      "outBytes": 1576,
+      "inMB": 0.1
+    },
+    "key-5k": {
+      "failed": "TIMEOUT after 30000 ms (process killed)"
+    },
+    "key-20k": {
+      "failed": "TIMEOUT after 30000 ms (process killed)"
+    }
+  },
+  "passed": 19,
+  "total": 20
+}
