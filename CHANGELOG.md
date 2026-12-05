@@ -43,6 +43,10 @@ This changelog separates **development changelog versions** (`DEV-NNNN`, monoton
 
 - **ID reference graph (`buildReferenceGraph` in `@xmlens/core`, `packages/core/src/referenceGraph.ts`):** pure intra-document analysis of identifiers (`xml:id`, `id`, `eId`, `wId`, `GUID`) and references (`#fragment` values of `href`, `xlink:href`, `refersTo`, `src`; `idref`/`idrefs`), with unresolved (broken) references, duplicate identifiers, external-href count, and source ranges. The Diagrams dialog gains an "ID reference graph" mode with the layered SVG graph (broken targets dashed), a reference table (broken first, per-row go-to-line button), and the duplicate list.
 
+- **Multi-file XSD diagram:** `buildXsdDiagram` accepts `additionalSchemas` (declarations merged by local name, main document wins); for a Project-bound schema the dialog passes the `xs:include`/`xs:import` closure from the `ResourceBundle`, so included types expand instead of showing `external`.
+- **Cross-file reference check (`checkCrossFileReferences`, `packages/app/src/diagram/crossFileRefs.ts`):** `buildReferenceGraph` now returns `externalRefs`; for a Project-bound document each `file#fragment` link is resolved against the document's Project path (RFC 3986) and its fragment is looked up among the target's identifiers (`ok`, `missing-file`, `missing-fragment`, `unsupported`; URLs with a scheme are listed as `external-url` and never fetched). Results appear in the reference mode with per-row go-to-line.
+- **PNG export:** "Save PNG…" renders the SVG through a `data:` image onto a canvas (2x, capped at 8192 px) without any CSP change.
+
 ### Changed
 
 - **Localization:** added `toolbar.diagram` and `diagram.*` (Japanese wording flagged `needs-ja-review`).

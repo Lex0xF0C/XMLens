@@ -89,4 +89,17 @@ describe('buildXsdDiagram', () => {
     const r = buildXsdDiagram(xsd, { maxBoxes: 10 });
     expect(r.ok && r.truncated).toBe(true);
   });
+
+  it('merges declarations from additional schema documents', () => {
+    const main = wrap('<xs:element name="doc" type="PartType"/>');
+    const part = wrap(
+      '<xs:complexType name="PartType"><xs:sequence><xs:element name="p" type="xs:string"/></xs:sequence></xs:complexType><xs:element name="extra" type="xs:int"/>',
+    );
+    const alone = buildXsdDiagram(main);
+    expect(alone.ok && describeXsdDiagram(alone.root).join('|')).toContain('PartType (external)');
+    const merged = buildXsdDiagram(main, { additionalSchemas: [part, '<broken', '<a/>'] });
+    if (!merged.ok) throw new Error(merged.reason);
+    expect(describeXsdDiagram(merged.root).join('\n')).toContain('p : xs:string');
+    expect(merged.globalElements).toEqual(['doc', 'extra']);
+  });
 });

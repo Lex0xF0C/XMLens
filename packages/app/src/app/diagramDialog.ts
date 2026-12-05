@@ -17,6 +17,7 @@ import {
   type DiagramLinkInput,
   type DiagramTreeInput,
 } from '@xmlens/viz';
+import { checkCrossFileReferences } from '../diagram/crossFileRefs';
 import { createEl } from './dom';
 import { triggerBlobDownload } from '../saveXml';
 import { buildProjectXsdBundle } from '../xsd/xsdBundle';
@@ -66,13 +67,51 @@ export function createDiagramDialog(ctx: AppContext): Pick<AppActions, 'applyDia
     d.rootLabel.textContent = t('diagram.root.label');
     d.fileLabel.textContent = t('diagram.file.label');
     d.saveSvgBtn.textContent = t('diagram.save');
+    d.savePngBtn.textContent = t('diagram.savePng');
     d.closeBtn.textContent = t('diagram.close');
     d.textSummary.textContent = t('diagram.text.summary');
+  };
+
+  const savePng = (): void => {
+    if (svgText === '') {
+      return;
+    }
+    const bytes = new TextEncoder().encode(svgText);
+    let binary = '';
+    for (const b of bytes) {
+      binary += String.fromCharCode(b);
+    }
+    const img = new Image();
+    img.addEventListener('load', () => {
+      const scale = Math.min(2, 8192 / Math.max(img.naturalWidth, img.naturalHeight, 1));
+      const canvas = document.createElement('canvas');
+      canvas.width = Math.max(1, Math.round(img.naturalWidth * scale));
+      canvas.height = Math.max(1, Math.round(img.naturalHeight * scale));
+      const g = canvas.getContext('2d');
+      if (g === null) {
+        say(t('diagram.png.failed'));
+        return;
+      }
+      g.drawImage(img, 0, 0, canvas.width, canvas.height);
+      canvas.toBlob((blob) => {
+        if (blob === null) {
+          say(t('diagram.png.failed'));
+          return;
+        }
+        void blob.arrayBuffer().then((buf) => {
+          triggerBlobDownload(new Uint8Array(buf), 'diagram.png', 'image/png');
+        });
+      }, 'image/png');
+    });
+    img.addEventListener('error', () => say(t('diagram.png.failed')));
+    // A data: URL keeps the image same-origin for the strict CSP (`img-src 'self' data:`).
+    img.src = `data:image/svg+xml;base64,${btoa(binary)}`;
   };
 
   const showSvg = (svg: string, label: string): void => {
     svgText = svg;
     d.saveSvgBtn.disabled = svg === '';
+    d.savePngBtn.disabled = svg === '';
     d.figure.replaceChildren();
     d.figure.setAttribute('aria-label', label);
     if (svg !== '') {
@@ -86,13 +125,45 @@ export function createDiagramDialog(ctx: AppContext): Pick<AppActions, 'applyDia
     d.textBody.replaceChildren();
   };
 
-  const renderSchema = (): void => {
+  /** Schema documents reachable from the active Project file (include/import closure), if any. */
+  const projectSchemaTexts = async (): Promise<string[]> => {
+    const binding = state.projectBindings.get(state.tabsManager.activeTabId);
+    const ctxProject = binding === undefined ? null : await actions.loadProjectContext();
+    if (
+      binding === undefined ||
+      ctxProject === null ||
+      binding.projectId !== ctxProject.projectId
+    ) {
+      return [];
+    }
+    const built = await buildProjectXsdBundle(
+      ctxProject.fs,
+      ctxProject.manifest,
+      ctxProject.paths,
+      binding.path,
+    );
+    if (!built.ok) {
+      return [];
+    }
+    const decoder = new TextDecoder('utf-8');
+    return [...built.bundle.entries]
+      .filter(([uri]) => uri !== built.bundle.rootUri)
+      .map(([, bytes]) => decoder.decode(bytes));
+  };
+
+  const renderSchema = async (): Promise<void> => {
+    const seq = ++renderSeq;
     d.rootField.hidden = false;
     d.fileField.hidden = true;
     actions.saveActiveEditorSnapshot();
     const text = state.editor?.getText() ?? '';
     const wanted = d.rootSelect.value === '' ? undefined : d.rootSelect.value;
-    const result = buildXsdDiagram(text, wanted === undefined ? {} : { rootElement: wanted });
+    const additionalSchemas = await projectSchemaTexts();
+    if (seq !== renderSeq) return;
+    const result = buildXsdDiagram(text, {
+      ...(wanted === undefined ? {} : { rootElement: wanted }),
+      additionalSchemas,
+    });
     if (!result.ok) {
       d.rootSelect.replaceChildren();
       d.rootSelect.disabled = true;
@@ -221,7 +292,8 @@ export function createDiagramDialog(ctx: AppContext): Pick<AppActions, 'applyDia
 
   const GRAPH_EDGE_LIMIT = 300;
 
-  const renderReferences = (): void => {
+  const renderReferences = async (): Promise<void> => {
+    const seq = ++renderSeq;
     d.rootField.hidden = true;
     d.fileField.hidden = true;
     actions.saveActiveEditorSnapshot();
@@ -345,18 +417,72 @@ export function createDiagramDialog(ctx: AppContext): Pick<AppActions, 'applyDia
       }
       parts.push(createEl('p', { text: t('diagram.refs.duplicatesHeading') }), list);
     }
+    if (result.externalRefs.length > 0) {
+      parts.push(createEl('p', { text: t('diagram.refs.crossHeading') }));
+      const binding = state.projectBindings.get(state.tabsManager.activeTabId);
+      const proj = binding === undefined ? null : await actions.loadProjectContext();
+      if (seq !== renderSeq) return;
+      if (binding === undefined || proj === null || proj.projectId !== binding.projectId) {
+        parts.push(createEl('p', { text: t('diagram.refs.crossNeedProject') }));
+      } else {
+        const rows = await checkCrossFileReferences(
+          result.externalRefs,
+          binding.path,
+          new Set(proj.paths),
+          async (path) => {
+            const read = await proj.fs.read(path);
+            return read.ok ? new TextDecoder('utf-8').decode(read.bytes) : undefined;
+          },
+        );
+        if (seq !== renderSeq) return;
+        const cross = createEl('table', { className: 'diagram-table' });
+        const crossHead = createEl('tr');
+        for (const key of [
+          'diagram.refs.line',
+          'diagram.refs.attribute',
+          'diagram.refs.link',
+          'diagram.refs.status',
+        ] as const) {
+          crossHead.appendChild(createEl('th', { text: t(key), attrs: { scope: 'col' } }));
+        }
+        cross.appendChild(crossHead);
+        const rank = (s: string): number => (s === 'ok' || s === 'external-url' ? 1 : 0);
+        for (const row of [...rows]
+          .sort((a, b) => rank(a.status) - rank(b.status))
+          .slice(0, 1000)) {
+          const tr = createEl('tr');
+          const lineCell = createEl('td');
+          const btn = createEl('button', {
+            className: 'tb-btn',
+            text: String(row.reference.range.line),
+            attrs: {
+              type: 'button',
+              'aria-label': t('diagram.refs.goto', { line: row.reference.range.line }),
+            },
+          });
+          btn.addEventListener('click', () => jump(row.reference.range.offset));
+          lineCell.appendChild(btn);
+          tr.append(
+            lineCell,
+            createEl('td', { text: row.reference.attribute }),
+            createEl('td', { text: row.reference.href }),
+            createEl('td', { text: t(`diagram.refs.cross.${row.status}`) }),
+          );
+          cross.appendChild(tr);
+        }
+        parts.push(cross);
+      }
+    }
     d.textBody.replaceChildren(...parts);
   };
 
   const render = (): void => {
     if (d.modeSelect.value === 'references') {
-      renderSeq += 1;
-      renderReferences();
+      void renderReferences();
     } else if (d.modeSelect.value === 'dependency') {
       void renderDependencies();
     } else {
-      renderSeq += 1;
-      renderSchema();
+      void renderSchema();
     }
   };
 
@@ -378,6 +504,7 @@ export function createDiagramDialog(ctx: AppContext): Pick<AppActions, 'applyDia
       triggerBlobDownload(new TextEncoder().encode(svgText), 'diagram.svg', 'image/svg+xml');
     }
   });
+  d.savePngBtn.addEventListener('click', savePng);
   d.closeBtn.addEventListener('click', () => d.dialog.close());
   d.dialog.addEventListener('close', () => {
     renderSeq += 1;

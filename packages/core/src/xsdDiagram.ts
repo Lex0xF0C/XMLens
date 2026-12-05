@@ -27,6 +27,12 @@ export interface XsdDiagramNode {
 export interface XsdDiagramOptions {
   /** Global element to use as the diagram root (default: the first global element). */
   readonly rootElement?: string;
+  /**
+   * Texts of other schema documents (for example the `xs:include`/`xs:import` closure from a
+   * `ResourceBundle`) whose global declarations are merged after the main document's. Declarations
+   * match by local name; the main document wins on a name clash. Unparseable texts are skipped.
+   */
+  readonly additionalSchemas?: readonly string[];
   /** Maximum number of diagram boxes (default 1,500). */
   readonly maxBoxes?: number;
   /** Maximum nesting depth (default 30). */
@@ -118,12 +124,30 @@ export function buildXsdDiagram(
     return { ok: false, reason: 'not-schema' };
   }
   const targetNamespace = attr(schema, 'targetNamespace') ?? '';
+  const schemas: XNode[] = [schema];
+  for (const extra of options.additionalSchemas ?? []) {
+    if (!checkWellFormedness(extra).wellFormed) {
+      continue;
+    }
+    const extraTree = buildXmlTree(extra, options.maxNodes ?? 500_000);
+    const extraRoot = extraTree.document.children.find((c) => c.kind === 'element');
+    if (
+      !extraTree.truncated &&
+      extraRoot !== undefined &&
+      extraRoot.namespaceURI === XSD_NS &&
+      extraRoot.localName === 'schema'
+    ) {
+      schemas.push(extraRoot);
+    }
+  }
   const byName = (kind: string): Map<string, XNode> => {
     const map = new Map<string, XNode>();
-    for (const c of xsChildren(schema, kind)) {
-      const name = attr(c, 'name');
-      if (name !== undefined && !map.has(name)) {
-        map.set(name, c);
+    for (const s of schemas) {
+      for (const c of xsChildren(s, kind)) {
+        const name = attr(c, 'name');
+        if (name !== undefined && !map.has(name)) {
+          map.set(name, c);
+        }
       }
     }
     return map;

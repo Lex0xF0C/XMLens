@@ -16,6 +16,15 @@ export interface ReferenceGraphOptions {
   readonly maxReferences?: number;
 }
 
+/** A reference that points outside the document (or to another document's fragment). */
+export interface ExternalReference {
+  readonly attribute: string;
+  /** Raw attribute value (for example `other.xml#s1`). */
+  readonly href: string;
+  readonly sourceName: string;
+  readonly range: SourceRange;
+}
+
 /** An element that declares an identifier. */
 export interface ReferenceTarget {
   readonly id: string;
@@ -49,6 +58,8 @@ export type ReferenceGraphResult =
       }[];
       /** External (non-fragment) `href`-style references, listed but not followed. */
       readonly externalCount: number;
+      /** The same references as `externalCount`, in document order (capped like `edges`). */
+      readonly externalRefs: readonly ExternalReference[];
       readonly truncated: boolean;
     }
   | { readonly ok: false; readonly reason: 'empty' | 'not-well-formed' | 'limit' };
@@ -78,7 +89,7 @@ export function buildReferenceGraph(
   const targets: ReferenceTarget[] = [];
   const byId = new Map<string, SourceRange[]>();
   const pending: Omit<ReferenceEdge, 'resolved'>[] = [];
-  let externalCount = 0;
+  const externalRefs: ExternalReference[] = [];
   let truncated = false;
 
   const stack: XNode[] = [...tree.document.children].reverse();
@@ -106,7 +117,16 @@ export function buildReferenceGraph(
         if (value.startsWith('#') && value.length > 1) {
           ids.push(value.slice(1));
         } else {
-          externalCount += 1;
+          if (externalRefs.length < maxReferences) {
+            externalRefs.push({
+              attribute: a.qname,
+              href: value,
+              sourceName: node.qname,
+              range,
+            });
+          } else {
+            truncated = true;
+          }
         }
       } else if (IDREF_ATTRIBUTES.has(a.qname)) {
         ids.push(...value.split(/\s+/));
@@ -134,5 +154,13 @@ export function buildReferenceGraph(
   const duplicates = [...byId.entries()]
     .filter(([, ranges]) => ranges.length > 1)
     .map(([id, ranges]) => ({ id, ranges }));
-  return { ok: true, targets, edges, duplicates, externalCount, truncated };
+  return {
+    ok: true,
+    targets,
+    edges,
+    duplicates,
+    externalCount: externalRefs.length,
+    externalRefs,
+    truncated,
+  };
 }

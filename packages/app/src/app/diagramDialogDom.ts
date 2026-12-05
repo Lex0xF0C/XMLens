@@ -85,7 +85,11 @@ export function buildDiagramDom() {
     className: 'tb-btn',
     attrs: { id: 'diagram-close', type: 'button' },
   });
-  footer.append(saveSvgBtn, closeBtn);
+  const savePngBtn = createEl('button', {
+    className: 'tb-btn',
+    attrs: { id: 'diagram-save-png', type: 'button' },
+  });
+  footer.append(saveSvgBtn, savePngBtn, closeBtn);
   dialog.append(header, body, footer);
 
   return {
@@ -109,6 +113,7 @@ export function buildDiagramDom() {
     textSummary,
     textBody,
     saveSvgBtn,
+    savePngBtn,
     closeBtn,
   };
 }

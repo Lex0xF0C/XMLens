@@ -136,5 +136,68 @@ for (const locale of LOCALES) {
 
       await assertCleanPage(collectors);
     });
+
+    test('expands included schema documents, exports PNG, and checks links to other files', async ({
+      page,
+    }) => {
+      const collectors = await attachDiagnosticsCollectors(page);
+      await page.goto(`./?lang=${locale}`);
+
+      await page.locator('#project-button').click();
+      await page.locator('#explorer-new-button').click();
+      await page.locator('#explorer-name-input').fill('Multi');
+      await page.locator('#explorer-create-button').click();
+      const main =
+        '<xs:schema xmlns:xs="http://www.w3.org/2001/XMLSchema"><xs:include schemaLocation="types.xsd"/><xs:element name="doc" type="PartType"/></xs:schema>';
+      const types =
+        '<xs:schema xmlns:xs="http://www.w3.org/2001/XMLSchema"><xs:complexType name="PartType"><xs:sequence><xs:element name="inner" type="xs:string"/></xs:sequence></xs:complexType></xs:schema>';
+      const linked =
+        '<doc><a href="target.xml#t1"/><a href="target.xml#nope"/><a href="missing.xml"/><a href="https://example.com/x"/></doc>';
+      const target = '<doc><x id="t1"/></doc>';
+      await page
+        .locator('#explorer-files-input')
+        .setInputFiles([
+          file('main.xsd', main),
+          file('types.xsd', types),
+          file('linked.xml', linked),
+          file('target.xml', target),
+        ]);
+      await expect(page.locator('.explorer-item')).toHaveCount(4);
+
+      // Included type content appears in the diagram of the Project-bound schema.
+      await page.locator('.explorer-item', { hasText: 'main.xsd' }).click();
+      await page.locator('#explorer-open-file-button').click();
+      await page.locator('#diagram-button').click();
+      await expect(page.locator('#diagram-text-body')).toContainText('inner : xs:string');
+      await expect(page.locator('#diagram-text-body')).not.toContainText('(external)');
+
+      const [png] = await Promise.all([
+        page.waitForEvent('download'),
+        page.locator('#diagram-save-png').click(),
+      ]);
+      expect(png.suggestedFilename()).toBe('diagram.png');
+      const stream = await png.createReadStream();
+      let first: Uint8Array | undefined;
+      for await (const chunk of stream) {
+        first = chunk as Uint8Array;
+        break;
+      }
+      expect(Array.from((first ?? new Uint8Array()).slice(0, 4))).toEqual([0x89, 0x50, 0x4e, 0x47]);
+      await page.locator('#diagram-close').click();
+
+      // Cross-file link check on a Project document.
+      await page.locator('.explorer-item', { hasText: 'linked.xml' }).click();
+      await page.locator('#explorer-open-file-button').click();
+      await page.locator('#diagram-button').click();
+      await page.locator('#diagram-mode-select').selectOption('references');
+      const body = page.locator('#diagram-text-body');
+      await expect(body).toContainText(t(locale, 'diagram.refs.cross.missing-fragment'));
+      await expect(body).toContainText(t(locale, 'diagram.refs.cross.missing-file'));
+      await expect(body).toContainText(t(locale, 'diagram.refs.cross.external-url'));
+      await expect(body).toContainText(t(locale, 'diagram.refs.cross.ok'));
+      await expectNoAxeViolations(page, `${locale}:diagram-cross-file`);
+
+      await assertCleanPage(collectors);
+    });
   });
 }

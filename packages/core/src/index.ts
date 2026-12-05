@@ -198,6 +198,7 @@ export {
 } from './xsdDiagram';
 export {
   buildReferenceGraph,
+  type ExternalReference,
   type ReferenceEdge,
   type ReferenceGraphOptions,
   type ReferenceGraphResult,
