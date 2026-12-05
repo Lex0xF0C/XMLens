@@ -94,9 +94,7 @@ function findUnsupportedPredicateCall(expr: Expr): string | undefined {
       return undefined;
     case 'binary':
     case 'union':
-      return (
-        findUnsupportedPredicateCall(expr.left) ?? findUnsupportedPredicateCall(expr.right)
-      );
+      return findUnsupportedPredicateCall(expr.left) ?? findUnsupportedPredicateCall(expr.right);
     case 'neg':
       return findUnsupportedPredicateCall(expr.operand);
     case 'filter': {

@@ -1,4 +1,5 @@
-import { checkWellFormedness, type Diagnostic } from '../wellFormedness';
+import type { Diagnostic } from '../index';
+import { checkWellFormedness } from '../wellFormedness';
 import { compileKeyDefinitions, type XPathKeyDefinition } from '../xpath/keyIndex';
 import { buildXmlTree, type XNode } from '../xpath/xmlTree';
 import { XPathError } from '../xpath/xpath1Parser';
@@ -42,10 +43,7 @@ function mapWellFormednessToEngine(diags: readonly Diagnostic[]): SchematronEngi
     code: d.code,
     messageKey: d.messageKey,
     ...(d.params !== undefined ? { params: d.params } : {}),
-    detail:
-      typeof d.params?.detail === 'string'
-        ? d.params.detail
-        : d.messageKey,
+    detail: typeof d.params?.detail === 'string' ? d.params.detail : d.messageKey,
     ...(d.range !== undefined ? { range: d.range } : {}),
   }));
 }
@@ -585,9 +583,7 @@ export function parseSchematron(
         const id = getAttr(chk, 'id');
         const role = getAttr(chk, 'role') ?? rRole;
         const flag = getAttr(chk, 'flag') ?? rFlag;
-        const diagnosticIds = (getAttr(chk, 'diagnostics') ?? '')
-          .split(/\s+/)
-          .filter(Boolean);
+        const diagnosticIds = (getAttr(chk, 'diagnostics') ?? '').split(/\s+/).filter(Boolean);
         for (const diagId of diagnosticIds) {
           if (!diagnosticsById.has(diagId)) {
             const detail = `Diagnostic reference "${diagId}" is not declared in <sch:diagnostics>`;

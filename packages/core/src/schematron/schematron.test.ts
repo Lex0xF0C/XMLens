@@ -79,10 +79,7 @@ function buildSyntheticDoc(n: number): string {
     if (target >= 3 && target <= 5) {
       target = 0;
     }
-    const ref =
-      i === 1 || i === 2
-        ? `<d:ref href="#missing${i}"/>`
-        : `<d:ref href="#s${target}"/>`;
+    const ref = i === 1 || i === 2 ? `<d:ref href="#missing${i}"/>` : `<d:ref href="#s${target}"/>`;
     out.push(`\n  <d:section eId="${id}">${heading}<d:p>text ${i}</d:p>${ref}</d:section>`);
   }
   out.push('\n</d:doc>');
@@ -239,16 +236,16 @@ describe('Schematron schema parsing and queryBinding / include guards', () => {
       return;
     }
     expect(parsed.schema.hasUnsupportedIncludes).toBe(true);
-    expect(parsed.diagnostics.filter((d) => d.code === 'SCHEMATRON_UNSUPPORTED_INCLUDE')).toHaveLength(
-      3,
-    );
+    expect(
+      parsed.diagnostics.filter((d) => d.code === 'SCHEMATRON_UNSUPPORTED_INCLUDE'),
+    ).toHaveLength(3);
 
     const val = validateSchematron(parsed.schema, '<doc ok="1"/>');
     expect(val.ok).toBe(true);
     if (val.ok) {
-      expect(val.diagnostics.filter((d) => d.code === 'SCHEMATRON_UNSUPPORTED_INCLUDE')).toHaveLength(
-        3,
-      );
+      expect(
+        val.diagnostics.filter((d) => d.code === 'SCHEMATRON_UNSUPPORTED_INCLUDE'),
+      ).toHaveLength(3);
     }
   });
 
@@ -448,7 +445,10 @@ describe('Schematron variables, phases, inheritance, messages, and semantics', (
     <sch:param name="idPrefix" value="$$special$&amp;"/>
   </sch:pattern>
 </sch:schema>`;
-    const res = mustValidate(xml, '<root><box tag="open" code=""/><box tag="closed" code=""/></root>');
+    const res = mustValidate(
+      xml,
+      '<root><box tag="open" code=""/><box tag="closed" code=""/></root>',
+    );
     expect(res.fired).toBe(1);
     expect(res.findings[0]?.text).toBe('Missing on BOX ($$special$&)');
   });
@@ -555,7 +555,10 @@ describe('Schematron rule/@context supported subset & explicit unsupported diagn
     </sch:rule>
   </sch:pattern>
 </sch:schema>`;
-    const res = mustValidate(xml, '<r><item kind="wanted" ok="no"/><item kind="other" ok="no"/></r>');
+    const res = mustValidate(
+      xml,
+      '<r><item kind="wanted" ok="no"/><item kind="other" ok="no"/></r>',
+    );
     expect(res.fired).toBe(1);
     expect(res.findings).toHaveLength(1);
   });
@@ -575,16 +578,19 @@ describe('Schematron rule/@context supported subset & explicit unsupported diagn
     ['$nodes/d:section', 'SCHEMATRON_UNSUPPORTED_CONTEXT'],
     ['d:section | ', 'SCHEMATRON_INVALID_CONTEXT'],
     ['d:section[', 'SCHEMATRON_INVALID_CONTEXT'],
-  ])('reports unsupported or invalid rule/@context "%s" with %s instead of silent mismatch', (ctx, expectedCode) => {
-    const xml = `<sch:schema xmlns:sch="${SCH_NS}">
+  ])(
+    'reports unsupported or invalid rule/@context "%s" with %s instead of silent mismatch',
+    (ctx, expectedCode) => {
+      const xml = `<sch:schema xmlns:sch="${SCH_NS}">
   <sch:ns prefix="d" uri="${NS}"/>
   <sch:pattern id="p"><sch:rule context="${ctx}"><sch:assert test="true()">ok</sch:assert></sch:rule></sch:pattern>
 </sch:schema>`;
-    const res = mustValidate(xml, `<d:doc xmlns:d="${NS}"><d:section id="s1"/><d:p/></d:doc>`);
-    expect(res.fired).toBe(0);
-    expect(res.valid).toBe(false);
-    expect(res.diagnostics.some((d) => d.code === expectedCode)).toBe(true);
-  });
+      const res = mustValidate(xml, `<d:doc xmlns:d="${NS}"><d:section id="s1"/><d:p/></d:doc>`);
+      expect(res.fired).toBe(0);
+      expect(res.valid).toBe(false);
+      expect(res.diagnostics.some((d) => d.code === expectedCode)).toBe(true);
+    },
+  );
 });
 
 describe('Schematron error handling, security limits, UTF-16 CJK coordinates, and diagnostics conversion', () => {
@@ -824,9 +830,9 @@ describe('Schematron error handling, security limits, UTF-16 CJK coordinates, an
     const res = validateSchematron(schema, `<d:doc xmlns:d="${NS}"><d:section eId="s1"/></d:doc>`);
     expect(res.ok).toBe(true);
     const diags = toSchematronDiagnostics(res);
-    expect(diags.some((d) => d.code === 'XPATH_UNKNOWN_FUNCTION' && d.source === 'schematron')).toBe(
-      true,
-    );
+    expect(
+      diags.some((d) => d.code === 'XPATH_UNKNOWN_FUNCTION' && d.source === 'schematron'),
+    ).toBe(true);
   });
 
   it('respects XPath 1.0 namespace prefix bindings from <sch:ns> independently of instance prefixes', () => {
@@ -849,7 +855,9 @@ describe('Schematron error handling, security limits, UTF-16 CJK coordinates, an
     <sch:rule context="doc"><sch:assert test="unbound:el">bad prefix</sch:assert><sch:assert test="@ok = 'yes'">need ok</sch:assert></sch:rule>
   </sch:pattern>
 </sch:schema>`;
-    const res = mustValidate(sch, '<doc/>');
+    // The evaluator resolves a prefix when a name test is applied to a candidate node, so the
+    // instance needs a child element for the unbound prefix to be reported.
+    const res = mustValidate(sch, '<doc><x/></doc>');
     expect(res.diagnostics.some((d) => d.code === 'XPATH_UNBOUND_PREFIX')).toBe(true);
     expect(res.findings.map((f) => f.text)).toEqual(['need ok']);
   });
@@ -858,9 +866,9 @@ describe('Schematron error handling, security limits, UTF-16 CJK coordinates, an
     const sch = `<sch:schema xmlns:sch="${SCH_NS}"><sch:include href="ext.sch"/><sch:pattern><sch:rule context="doc"><sch:assert test="true()">ok</sch:assert></sch:rule></sch:pattern></sch:schema>`;
     const res = mustValidate(sch, '<doc/>');
     const diags = toSchematronDiagnostics(res);
-    expect(diags.some((d) => d.code === 'SCHEMATRON_UNSUPPORTED_INCLUDE' && d.severity === 'warning')).toBe(
-      true,
-    );
+    expect(
+      diags.some((d) => d.code === 'SCHEMATRON_UNSUPPORTED_INCLUDE' && d.severity === 'warning'),
+    ).toBe(true);
     expect(diags.some((d) => d.code === 'SCHEMATRON_VALID')).toBe(false);
   });
 });

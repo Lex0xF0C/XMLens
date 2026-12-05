@@ -50,14 +50,20 @@ describe('XPath 1.0 current() support', () => {
   const sections = docEl.children.filter((c) => c.kind === 'element' && c.localName === 'section');
   const sec1 = sections[0] as XNode;
   const sec2 = sections[1] as XNode;
-  const refInSec1 = sec1.children.find((c) => c.kind === 'element' && c.localName === 'ref') as XNode;
+  const refInSec1 = sec1.children.find(
+    (c) => c.kind === 'element' && c.localName === 'ref',
+  ) as XNode;
 
   it('keeps current() throwing XPATH_UNKNOWN_FUNCTION when currentNode is omitted', () => {
     expectXPathErrorCode(
       () => evaluateParsed('current()', tree.document, sec1, NS, LIMITS),
       'XPATH_UNKNOWN_FUNCTION',
     );
-    expect(evaluateXPath(DOC, '//d:section[@eId = current()/@eId]', { namespaces: { d: 'urn:xmlens:test:doc' } })).toMatchObject({
+    expect(
+      evaluateXPath(DOC, '//d:section[@eId = current()/@eId]', {
+        namespaces: { d: 'urn:xmlens:test:doc' },
+      }),
+    ).toMatchObject({
       ok: false,
       reason: 'error',
       code: 'XPATH_UNKNOWN_FUNCTION',
@@ -66,13 +72,23 @@ describe('XPath 1.0 current() support', () => {
 
   it('throws XPATH_ARITY when current() is called with arguments and currentNode is provided', () => {
     expectXPathErrorCode(
-      () => evaluateParsed('current(.)', tree.document, sec1, NS, LIMITS, undefined, undefined, sec1),
+      () =>
+        evaluateParsed('current(.)', tree.document, sec1, NS, LIMITS, undefined, undefined, sec1),
       'XPATH_ARITY',
     );
   });
 
   it('returns the outer currentNode as a 1-node node-set regardless of predicate context shifts', () => {
-    const selfVal = evaluateParsed('current()', tree.document, sec1, NS, LIMITS, undefined, undefined, sec1);
+    const selfVal = evaluateParsed(
+      'current()',
+      tree.document,
+      sec1,
+      NS,
+      LIMITS,
+      undefined,
+      undefined,
+      sec1,
+    );
     expect(isNodeSet(selfVal) && selfVal).toEqual([sec1]);
 
     // Inside //d:section[...], '.' shifts to each section while current() remains sec1 even when contextNode is refInSec1
@@ -103,9 +119,7 @@ describe('XPath 1.0 current() support', () => {
   });
 
   it('combines current(), key(), and variables in evaluateParsedWithStats', () => {
-    const keys: readonly XPathKeyDefinition[] = [
-      { name: 'byId', match: 'd:*[@eId]', use: '@eId' },
-    ];
+    const keys: readonly XPathKeyDefinition[] = [{ name: 'byId', match: 'd:*[@eId]', use: '@eId' }];
     const index = createKeyIndex(tree.document, NS, keys, LIMITS);
     const vars = new Map<string, XValue>([['wantCat', 'law']]);
 
@@ -128,7 +142,17 @@ describe('XPath 1.0 current() support', () => {
       { name: 'badUse', match: 'd:section', use: 'current()/@eId' },
     ];
     expectXPathErrorCode(
-      () => evaluateParsed('key("badUse", "s1")', tree.document, sec1, NS, LIMITS, undefined, keys, sec1),
+      () =>
+        evaluateParsed(
+          'key("badUse", "s1")',
+          tree.document,
+          sec1,
+          NS,
+          LIMITS,
+          undefined,
+          keys,
+          sec1,
+        ),
       'XPATH_UNKNOWN_FUNCTION',
     );
   });

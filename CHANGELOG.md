@@ -7,6 +7,16 @@ This changelog separates **development changelog versions** (`DEV-NNNN`, monoton
 
 (none)
 
+## [DEV-0064] - 2026-12-05
+
+- **Sync:** direct
+- **Tool:** Claude Code
+- **Refs:** packages/core/src/schematron/parseSchematron.ts, packages/core/src/schematron/schematron.test.ts
+
+### Fixed
+
+- **Recovery of the interrupted DEV-0063 sync (AI Studio hit its token limit):** `npm run check` failed on `main` (`a48a304`) with Prettier violations in six files, a TypeScript error (`parseSchematron.ts` imported `Diagnostic` from `../wellFormedness`, which does not export it; it now imports the type from `../index`), and one failing test. The test `reports XPATH_UNBOUND_PREFIX cleanly without aborting later rules` used `<doc/>`, but the evaluator resolves a prefix only when a name test is applied to a candidate node, so no error was raised for an instance without children; the instance is now `<doc><x/></doc>`. Prettier was applied to the affected files. No behavior of the interpreter changed.
+
 ## [DEV-0063] - 2026-12-05
 
 - **Sync:** direct

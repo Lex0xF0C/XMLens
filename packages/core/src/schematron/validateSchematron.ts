@@ -38,9 +38,7 @@ function escapeRegExp(s: string): string {
   return s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 }
 
-function buildParamSubstitutor(
-  params: readonly SchematronParam[],
-): (value: string) => string {
+function buildParamSubstitutor(params: readonly SchematronParam[]): (value: string) => string {
   if (params.length === 0) {
     return (value) => value;
   }
@@ -74,10 +72,7 @@ function substituteMessageParts(
   });
 }
 
-function substituteRuleParams(
-  rule: SchematronRule,
-  sub: (s: string) => string,
-): SchematronRule {
+function substituteRuleParams(rule: SchematronRule, sub: (s: string) => string): SchematronRule {
   return {
     ...rule,
     ...(rule.context !== undefined ? { context: sub(rule.context) } : {}),
@@ -312,8 +307,7 @@ export function validateSchematron(
   }
 
   const requestedPhase = options?.phase ?? schema.defaultPhase ?? '#ALL';
-  const phase =
-    requestedPhase === '#DEFAULT' ? (schema.defaultPhase ?? '#ALL') : requestedPhase;
+  const phase = requestedPhase === '#DEFAULT' ? (schema.defaultPhase ?? '#ALL') : requestedPhase;
 
   let activePatternIds: Set<string> | null = null;
   const runDiagnostics: SchematronEngineDiagnostic[] = [...schema.schemaDiagnostics];
@@ -371,8 +365,7 @@ export function validateSchematron(
   );
   if (!wf.wellFormed) {
     const mapped: SchematronEngineDiagnostic[] = wf.diagnostics.map((d) => {
-      const detail =
-        typeof d.params?.detail === 'string' ? d.params.detail : d.messageKey;
+      const detail = typeof d.params?.detail === 'string' ? d.params.detail : d.messageKey;
       return {
         severity: d.severity,
         code: d.code,
@@ -401,8 +394,7 @@ export function validateSchematron(
         code: d.code,
         messageKey: d.messageKey,
         ...(d.params !== undefined ? { params: d.params } : {}),
-        detail:
-          typeof d.params?.detail === 'string' ? d.params.detail : d.messageKey,
+        detail: typeof d.params?.detail === 'string' ? d.params.detail : d.messageKey,
         ...(d.range !== undefined ? { range: d.range } : {}),
       });
     }
@@ -470,11 +462,7 @@ export function validateSchematron(
   }
 
   const expandedPatterns = expandAbstractPatterns(schema, runDiagnostics);
-  const rulesByPattern = expandRuleInheritance(
-    expandedPatterns,
-    schema.patterns,
-    runDiagnostics,
-  );
+  const rulesByPattern = expandRuleInheritance(expandedPatterns, schema.patterns, runDiagnostics);
 
   // Report active patterns referenced by the chosen phase that do not resolve to concrete patterns.
   if (activePatternIds) {
@@ -818,9 +806,7 @@ function severityForFinding(finding: SchematronFinding): DiagnosticSeverity {
  * Converts a {@link SchematronValidationResult} into standardized `@xmlens/core`
  * {@link Diagnostic} items (`source: 'schematron'`).
  */
-export function toSchematronDiagnostics(
-  result: SchematronValidationResult,
-): readonly Diagnostic[] {
+export function toSchematronDiagnostics(result: SchematronValidationResult): readonly Diagnostic[] {
   const engineDiags: Diagnostic[] = result.diagnostics.map((d) => ({
     severity: d.severity,
     code: d.code,
@@ -837,16 +823,12 @@ export function toSchematronDiagnostics(
 
   const findingDiags: Diagnostic[] = result.findings.map((f) => {
     const diagSuffix =
-      f.diagnostics.length > 0
-        ? ` (${f.diagnostics.map((d) => d.text).join('; ')})`
-        : '';
+      f.diagnostics.length > 0 ? ` (${f.diagnostics.map((d) => d.text).join('; ')})` : '';
     return {
       severity: severityForFinding(f),
       code:
         f.id ??
-        (f.kind === 'failed-assert'
-          ? 'SCHEMATRON_FAILED_ASSERT'
-          : 'SCHEMATRON_SUCCESSFUL_REPORT'),
+        (f.kind === 'failed-assert' ? 'SCHEMATRON_FAILED_ASSERT' : 'SCHEMATRON_SUCCESSFUL_REPORT'),
       messageKey:
         f.kind === 'failed-assert'
           ? SCHEMATRON_DIAGNOSTIC_KEYS.FAILED_ASSERT
