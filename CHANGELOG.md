@@ -7,6 +7,22 @@ This changelog separates **development changelog versions** (`DEV-NNNN`, monoton
 
 (none)
 
+## [DEV-0046] - 2026-12-05
+
+- **Sync:** direct
+- **Tool:** Claude Code
+- **Refs:** packages/project/src/manifest.ts, packages/project/src/manifest.test.ts, packages/project/src/index.ts, packages/app/src/projectStorage/indexedDbFs.ts, packages/app/src/projectStorage/indexedDbFs.test.ts, packages/app/package.json, package.json, package-lock.json, docs/adr/0008-xml-project-model-and-packages.md, docs/feature-matrix.md, docs/IMPLEMENTATION_PLAN.md, CHANGELOG.md
+
+### Added
+
+- **`xmlens.project.json` manifest (`packages/project/src/manifest.ts`, 9 tests):** schemaVersion 1 intent-only manifest (`roots`, `catalogs`, `roleOverrides`, `limits`, `scenarios`) with `parseProjectManifest` / `parseProjectManifestBytes` / `validateProjectManifest`, deterministic `serializeProjectManifest`, and `loadProjectManifest` / `saveProjectManifest` over `ProjectFileSystem`. Untrusted-input handling: 1 MiB cap, paths normalized via `normalizeProjectPath`, permission-like keys and `files` inventory ignored with warnings, `limits` can only lower `BUNDLE_HARD_LIMITS`, invalid entries dropped with structured diagnostics (`MANIFEST_*`, keys constant-only, not yet in `locales/*.json`).
+- **IndexedDB `ProjectFileSystem` (`packages/app/src/projectStorage/indexedDbFs.ts`, 7 tests):** `IndexedDbFs` with `ifVersion` optimistic concurrency, per-project monotonic version tokens, project registry helpers (`createProject`, `listProjects`, `deleteProject`), and a best-effort `requestPersistentStorage()`. Not yet wired into the UI. `@xmlens/project` is now an `@xmlens/app` workspace dependency.
+
+### Changed
+
+- **Dependencies (`package.json`, `package-lock.json`):** added dev-only `fake-indexeddb@6.2.9` (license Apache-2.0, verified from the npm registry; actively maintained, last published 2026-12-04) for IndexedDB adapter unit tests. It is not bundled into the app.
+- **Documentation (`docs/adr/0008-xml-project-model-and-packages.md`, `docs/feature-matrix.md`, `docs/IMPLEMENTATION_PLAN.md`):** recorded the manifest v1 field set and IndexedDB layout; open decision 11 marked drafted, pending maintainer confirmation.
+
 ## [DEV-0045] - 2026-12-05
 
 - **Sync:** direct

@@ -1,6 +1,6 @@
 # ADR-0008: XML Project Model, Package Boundaries, and Persistence Layering
 
-- **Status:** Accepted (direction, 2026-11-27; core DOM-free `@xmlens/project` primitives — URI/Catalog/Path/`ProjectFileSystem`/`MemoryFs`/`ResourceResolver.locate()` — implemented incrementally in M3 2026-12-05; manifest/IndexedDB/FSA/Bundle remain pending extended Spike S4 & M3/M5 work)
+- **Status:** Accepted (direction, 2026-11-27; core DOM-free `@xmlens/project` primitives — URI/Catalog/Path/`ProjectFileSystem`/`MemoryFs`/`ResourceResolver.locate()` — implemented incrementally in M3 2026-12-05; `xmlens.project.json` v1 manifest model and IndexedDB adapter implemented 2026-12-05; FSA/ZIP/Explorer UI remain pending M3/M5 work)
 - **Date:** 2026-11-25 (updated 2026-12-05)
 
 ## Context
@@ -21,7 +21,7 @@ This ADR defines the adapted **XML Project** model, clean package boundaries, ma
    - `packages/project` (`@xmlens/project`, created 2026-12-05) is pure TypeScript, strictly DOM-free (`lib: ["ES2022"]`), and depends on `@xmlens/core` **only** for the `Diagnostic` type (`Diagnostic.source` now includes `'resolver'`, plus `saxes@6.0.0` matching `@xmlens/core`).
    - `@xmlens/core` never depends on `@xmlens/project`.
    - `@xmlens/workers` may depend on `@xmlens/project` **only** for bundle types (`ResourceBundle`, not yet implemented), never touching persistent storage.
-   - **Browser storage adapters** (IndexedDB, File System Access API, `<input webkitdirectory>` import fallback) live in **`packages/app`** (not yet implemented). `packages/project` defines the `ProjectFileSystem` interface, `normalizeProjectPath` / `findCaseCollisions` (`projectPath.ts`), and the in-memory `MemoryFs` implementation (`projectFileSystem.ts`).
+   - **Browser storage adapters** (IndexedDB, File System Access API, `<input webkitdirectory>` import fallback) live in **`packages/app`** (IndexedDB adapter implemented in `packages/app/src/projectStorage/indexedDbFs.ts`; FSA and `webkitdirectory` not yet). `packages/project` defines the `ProjectFileSystem` interface, `normalizeProjectPath` / `findCaseCollisions` (`projectPath.ts`), and the in-memory `MemoryFs` implementation (`projectFileSystem.ts`).
    - `packages/project/tsconfig.json` enforces `lib: ["ES2022"]` via the root `typecheck` script, and `eslint.config.mjs` applies `no-restricted-globals` (including DOM globals, `URL`, `fetch`, and `indexedDB`) on `packages/project/**/*.ts`.
 4. **Manifest (`xmlens.project.json`, with `schemaVersion`) stores intent only:**
    - Stores root document URIs, catalog entry points, scenarios, role overrides, and optionally lowered resource limits.
@@ -30,8 +30,11 @@ This ADR defines the adapted **XML Project** model, clean package boundaries, ma
 5. **Storage backend layering (`ProjectFileSystem` interface + `MemoryFs` implemented in `packages/project`):**
    - `ProjectFileSystem` (`packages/project/src/projectFileSystem.ts`) exposes async `stat`, `list`, `read`, `write` (with `ifVersion` optimistic concurrency version tokens), and `remove` methods operating on `Uint8Array` bytes and returning typed `FsResult` unions (`not-found`, `version-conflict`, `invalid-path`, `io-error`) rather than throwing.
    - `MemoryFs` (`packages/project/src/projectFileSystem.ts`) implements `ProjectFileSystem` using `normalizeProjectPath` (`packages/project/src/projectPath.ts`: Unicode NFC, `/` normalization, dot/empty cleanup, root-escape / drive / UNC / control-char / Windows reserved device name rejection, and `findCaseCollisions`) with defensive `Uint8Array` copies on `write` and `read`.
-   - **IndexedDB** is the planned primary persistent backend in `packages/app` (not yet implemented; will call `navigator.storage.persist()` where available and pair with project export to mitigate browser storage eviction).
-   - **File System Access API** is the planned opt-in backend (Chromium only, M5, not yet implemented) suited to projects with heavy relative references, paired with `<input webkitdirectory>` directory import fallback into IndexedDB for Firefox and Safari.
+   - **IndexedDB** is the primary persistent backend (`IndexedDbFs` in `packages/app/src/projectStorage/indexedDbFs.ts`: database `xmlens-projects`, stores `projects`/`files`/`counters`, per-project monotonic `v<N>` version tokens never reused after delete, `requestPersistentStorage()` helper wrapping `navigator.storage.persist()`; to be paired with project export to mitigate eviction).
+
+- **Manifest schemaVersion 1 (`packages/project/src/manifest.ts`):** `{ schemaVersion: 1, name?, roots?: path[], catalogs?: path[], roleOverrides?: {path: role}, limits?: {maxDepth,maxFiles,maxTotalBytes,maxBytesPerFile}, scenarios?: [{id, kind: 'validation'|'transformation', name?, input: path, resources?: path[], params?: {string: string}}] }`. All paths go through `normalizeProjectPath`. Permission-like keys (`allowExternalEntities`, `allowNetwork`, `permissions`, `security`) and a `files` inventory are ignored with a warning. `limits` entries above `BUNDLE_HARD_LIMITS` or invalid are dropped with a warning (never raised). Invalid entries are dropped with warnings; an unsupported `schemaVersion` or non-object root fails. Manifest size is capped at 1 MiB. Scenario execution and diagnostic locale keys are not yet implemented.
+  - **File System Access API** is the planned opt-in backend (Chromium only, M5, not yet implemented) suited to projects with heavy relative references, paired with `<input webkitdirectory>` directory import fallback into IndexedDB for Firefox and Safari.
+
 6. **Profile Packs as read-only Project layers:** Domain Profile Packs (`profiles/<id>/`, `IMPLEMENTATION_PLAN.md` §4) are modeled as read-only Project layers participating in resolution after user project files (see `ADR-0009`).
 7. **Domain isolation:** LegalDocML / LegalRuleML / CVRF / XLIFF specifics remain outside the generic Project model and live in Profile Packs and pluggable extractors.
 8. **Explicitly out of v1 scope:**

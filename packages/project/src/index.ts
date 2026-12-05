@@ -107,3 +107,22 @@ export {
   type UnresolvedReason,
   type UnresolvedReference,
 } from './resourceBundle';
+
+export {
+  createEmptyManifest,
+  loadProjectManifest,
+  MANIFEST_DIAGNOSTIC_KEYS,
+  MAX_MANIFEST_BYTES,
+  parseProjectManifest,
+  parseProjectManifestBytes,
+  PROJECT_MANIFEST_PATH,
+  PROJECT_MANIFEST_SCHEMA_VERSION,
+  saveProjectManifest,
+  serializeProjectManifest,
+  validateProjectManifest,
+  type LoadManifestResult,
+  type ParseManifestResult,
+  type ProjectManifest,
+  type ProjectScenario,
+  type ScenarioKind,
+} from './manifest';
