@@ -188,3 +188,11 @@ export {
   type SchematronValidationResult,
   type ValidateSchematronOptions,
 } from './schematron';
+export {
+  buildXsdDiagram,
+  describeXsdDiagram,
+  type XsdDiagramKind,
+  type XsdDiagramNode,
+  type XsdDiagramOptions,
+  type XsdDiagramResult,
+} from './xsdDiagram';

@@ -1545,3 +1545,40 @@ select {
   font-family: ui-monospace, SFMono-Regular, Consolas, 'Liberation Mono', monospace;
   font-size: 11px;
 }
+
+.diagram-dialog {
+  max-width: min(960px, 96vw);
+  width: 96vw;
+}
+
+.diagram-figure {
+  max-height: 50vh;
+  overflow: auto;
+  border: 1px solid var(--border-subtle);
+  background: #ffffff;
+  margin: 6px 0;
+}
+
+.diagram-figure svg {
+  display: block;
+}
+
+.diagram-text-pre {
+  margin: 0;
+  max-height: 22vh;
+  overflow: auto;
+  font-family: var(--font-mono);
+  font-size: 12px;
+}
+
+.diagram-table {
+  border-collapse: collapse;
+  font-size: 12px;
+}
+
+.diagram-table th,
+.diagram-table td {
+  border: 1px solid var(--border-subtle);
+  padding: 2px 6px;
+  text-align: left;
+}

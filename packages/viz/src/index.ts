@@ -17,3 +17,20 @@ export {
   LIGHT_TREEMAP_EXPORT_PALETTE,
   type TreemapExportPalette,
 } from './treemapExport';
+
+export {
+  clipDiagramLabel,
+  layoutLayeredGraph,
+  layoutTreeDiagram,
+  type DiagramBox,
+  type DiagramBoxInput,
+  type DiagramLayout,
+  type DiagramLink,
+  type DiagramLinkInput,
+  type DiagramTreeInput,
+} from './diagramLayout';
+export {
+  buildDiagramSvgDocument,
+  LIGHT_DIAGRAM_PALETTE,
+  type DiagramSvgPalette,
+} from './diagramSvg';

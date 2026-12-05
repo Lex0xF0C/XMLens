@@ -183,6 +183,8 @@ export interface AppActions {
   }): Promise<boolean>;
   // diffDialog.ts
   applyDiffLocale(): void;
+  // diagramDialog.ts
+  applyDiagramLocale(): void;
   // xsltTransform.ts
   applyXsltLocale(): void;
   /** A `run` argument (used by scenarios) forces the Project source with that stylesheet. */

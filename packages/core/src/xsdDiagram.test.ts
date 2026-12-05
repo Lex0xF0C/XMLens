@@ -1,0 +1,92 @@
+import { describe, expect, it } from 'vitest';
+import { buildXsdDiagram, describeXsdDiagram } from './index';
+
+const XS = 'xmlns:xs="http://www.w3.org/2001/XMLSchema"';
+const wrap = (body: string, extra = '') =>
+  `<xs:schema ${XS} targetNamespace="urn:t" xmlns="urn:t" ${extra}>${body}</xs:schema>`;
+
+function lines(xsd: string, root?: string): string[] {
+  const r = buildXsdDiagram(xsd, root === undefined ? {} : { rootElement: root });
+  if (!r.ok) throw new Error(r.reason);
+  return describeXsdDiagram(r.root);
+}
+
+describe('buildXsdDiagram', () => {
+  it('expands inline types, compositors, occurrences, and attributes', () => {
+    const out = lines(
+      wrap(`<xs:element name="book"><xs:complexType>
+        <xs:sequence>
+          <xs:element name="title" type="xs:string"/>
+          <xs:choice minOccurs="0" maxOccurs="unbounded">
+            <xs:element name="a" type="xs:int"/><xs:element name="b" type="xs:int"/>
+          </xs:choice>
+        </xs:sequence>
+        <xs:attribute name="id" type="xs:ID" use="required"/>
+      </xs:complexType></xs:element>`),
+    );
+    expect(out).toEqual([
+      'book',
+      '  sequence (sequence)',
+      '    title : xs:string',
+      '    choice (choice) [0..unbounded]',
+      '      a : xs:int',
+      '      b : xs:int',
+      '  @id : xs:ID [required]',
+    ]);
+  });
+
+  it('resolves named types, groups, element refs, and extension bases', () => {
+    const out = lines(
+      wrap(`
+      <xs:element name="root" type="Derived"/>
+      <xs:element name="leaf" type="xs:string"/>
+      <xs:complexType name="Base"><xs:sequence><xs:element ref="leaf"/></xs:sequence></xs:complexType>
+      <xs:complexType name="Derived"><xs:complexContent><xs:extension base="Base">
+        <xs:sequence><xs:group ref="G"/></xs:sequence></xs:extension></xs:complexContent></xs:complexType>
+      <xs:group name="G"><xs:sequence><xs:element name="g1" type="xs:string"/></xs:sequence></xs:group>`),
+    );
+    expect(out.join('\n')).toContain('leaf : xs:string');
+    expect(out.join('\n')).toContain('g1 : xs:string');
+    expect(out.indexOf('    leaf : xs:string')).toBeLessThan(
+      out.findIndex((l) => l.includes('g1')),
+    );
+  });
+
+  it('stops at recursive structures and reports unknown types as external', () => {
+    const out = lines(
+      wrap(`<xs:element name="node"><xs:complexType><xs:sequence>
+        <xs:element ref="node" minOccurs="0"/>
+        <xs:element name="x" type="o:Other" xmlns:o="urn:other"/>
+      </xs:sequence></xs:complexType></xs:element>`),
+    );
+    expect(out.some((l) => l.includes('node (recursive) [0..1]'))).toBe(true);
+    expect(out.some((l) => l.includes('o:Other (external)'))).toBe(true);
+  });
+
+  it('selects the root element and reports errors', () => {
+    const xsd = wrap('<xs:element name="a" type="xs:string"/><xs:element name="b" type="xs:int"/>');
+    const r = buildXsdDiagram(xsd, { rootElement: 'b' });
+    expect(r.ok && r.rootElement).toBe('b');
+    expect(r.ok && r.globalElements).toEqual(['a', 'b']);
+    expect(buildXsdDiagram(xsd, { rootElement: 'zz' })).toEqual({
+      ok: false,
+      reason: 'unknown-root',
+    });
+    expect(buildXsdDiagram('')).toEqual({ ok: false, reason: 'empty' });
+    expect(buildXsdDiagram('<a>')).toEqual({ ok: false, reason: 'not-well-formed' });
+    expect(buildXsdDiagram('<a/>')).toEqual({ ok: false, reason: 'not-schema' });
+    expect(buildXsdDiagram(wrap(''))).toEqual({ ok: false, reason: 'no-elements' });
+  });
+
+  it('caps the number of boxes', () => {
+    const els = Array.from(
+      { length: 50 },
+      (_, i) => `<xs:element name="e${i}" type="xs:string"/>`,
+    ).join('');
+    const xsd = wrap(
+      `<xs:element name="r"><xs:complexType><xs:sequence>${els}</xs:sequence></xs:complexType></xs:element>`,
+    );
+    const r = buildXsdDiagram(xsd, { maxBoxes: 10 });
+    expect(r.ok && r.truncated).toBe(true);
+  });
+});

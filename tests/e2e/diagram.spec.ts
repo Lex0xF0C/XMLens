@@ -1,0 +1,105 @@
+import { expect, test } from '@playwright/test';
+import {
+  assertCleanPage,
+  attachDiagnosticsCollectors,
+  buildInputFilePayload,
+  detectPlatformShortcuts,
+  encodeUtf8Bytes,
+  expectNoAxeViolations,
+  t,
+  type LocaleCode,
+} from './helpers';
+
+const LOCALES: readonly LocaleCode[] = ['en', 'ja'];
+
+const XSD = `<xs:schema xmlns:xs="http://www.w3.org/2001/XMLSchema">
+  <xs:element name="book"><xs:complexType><xs:sequence>
+    <xs:element name="title" type="xs:string"/>
+    <xs:element name="note" type="xs:string" minOccurs="0" maxOccurs="unbounded"/>
+  </xs:sequence><xs:attribute name="id" type="xs:ID" use="required"/></xs:complexType></xs:element>
+  <xs:element name="other" type="xs:int"/>
+</xs:schema>`;
+
+const file = (name: string, body: string) => buildInputFilePayload(name, encodeUtf8Bytes(body));
+
+for (const locale of LOCALES) {
+  test.describe(`XMLens diagrams (${locale})`, () => {
+    test('draws the XSD structure with a text alternative and exports SVG', async ({ page }) => {
+      const collectors = await attachDiagnosticsCollectors(page);
+      const shortcuts = await detectPlatformShortcuts(page);
+      await page.goto(`./?lang=${locale}`);
+
+      const editor = page.locator('#cm-host .cm-content');
+      await editor.click();
+      await page.keyboard.press(`${shortcuts.mod}+a`);
+      await page.keyboard.insertText(XSD);
+
+      await page.locator('#diagram-button').click();
+      const dialog = page.locator('dialog.diagram-dialog');
+      await expect(dialog).toBeVisible();
+      await expect(page.locator('#diagram-figure svg')).toBeVisible();
+      await expect(page.locator('#diagram-root-select option')).toHaveCount(2);
+      await expect(page.locator('#diagram-text-body')).toContainText('title : xs:string');
+      await expect(page.locator('#diagram-text-body')).toContainText(
+        'note : xs:string [0..unbounded]',
+      );
+      await expect(page.locator('#diagram-text-body')).toContainText('@id : xs:ID [required]');
+      await expectNoAxeViolations(page, `${locale}:diagram-schema`);
+
+      await page.locator('#diagram-root-select').selectOption('other');
+      await expect(page.locator('#diagram-text-body')).toContainText('other : xs:int');
+
+      const [download] = await Promise.all([
+        page.waitForEvent('download'),
+        page.locator('#diagram-save-svg').click(),
+      ]);
+      expect(download.suggestedFilename()).toBe('diagram.svg');
+
+      await page.locator('#diagram-close').click();
+      await expect(page.locator('#diagram-button')).toBeFocused();
+
+      // A non-schema document gets a localized message instead of a diagram.
+      await editor.click();
+      await page.keyboard.press(`${shortcuts.mod}+a`);
+      await page.keyboard.insertText('<root/>');
+      await page.locator('#diagram-button').click();
+      await expect(page.locator('#diagram-dialog-status')).toContainText(
+        t(locale, 'diagram.error.not-schema'),
+      );
+      await expect(page.locator('#diagram-figure svg')).toHaveCount(0);
+
+      await assertCleanPage(collectors);
+    });
+
+    test('draws the Project dependency graph including unresolved references', async ({ page }) => {
+      const collectors = await attachDiagnosticsCollectors(page);
+      await page.goto(`./?lang=${locale}`);
+
+      await page.locator('#project-button').click();
+      await page.locator('#explorer-new-button').click();
+      await page.locator('#explorer-name-input').fill('Graph');
+      await page.locator('#explorer-create-button').click();
+      const main =
+        '<xs:schema xmlns:xs="http://www.w3.org/2001/XMLSchema"><xs:include schemaLocation="part.xsd"/><xs:include schemaLocation="gone.xsd"/></xs:schema>';
+      const part = '<xs:schema xmlns:xs="http://www.w3.org/2001/XMLSchema"/>';
+      await page
+        .locator('#explorer-files-input')
+        .setInputFiles([file('main.xsd', main), file('part.xsd', part)]);
+      await expect(page.locator('.explorer-item')).toHaveCount(2);
+      await page.locator('.explorer-item', { hasText: 'main.xsd' }).click();
+      await page.locator('#explorer-open-file-button').click();
+
+      await page.locator('#diagram-button').click();
+      await page.locator('#diagram-mode-select').selectOption('dependency');
+      await expect(page.locator('#diagram-file-select')).toHaveValue('main.xsd');
+      await expect(page.locator('#diagram-figure svg')).toBeVisible();
+      const table = page.locator('#diagram-text-body table');
+      await expect(table).toContainText('part.xsd');
+      await expect(table).toContainText('gone.xsd');
+      await expect(table).toContainText(t(locale, 'diagram.deps.unresolved'));
+      await expectNoAxeViolations(page, `${locale}:diagram-dependency`);
+
+      await assertCleanPage(collectors);
+    });
+  });
+}

@@ -7,6 +7,24 @@ This changelog separates **development changelog versions** (`DEV-NNNN`, monoton
 
 (none)
 
+## [DEV-0071] - 2026-12-05
+
+- **Sync:** direct
+- **Tool:** Claude Code
+- **Refs:** packages/core/src/xsdDiagram.ts, packages/viz/src/diagramLayout.ts, packages/viz/src/diagramSvg.ts, packages/app/src/app/diagramDialog.ts, packages/app/src/app/diagramDialogDom.ts, tests/e2e/diagram.spec.ts, locales/en.json, locales/ja.json, docs/feature-matrix.md
+
+### Added
+
+- **XSD structure diagram model (`buildXsdDiagram`, `describeXsdDiagram` in `@xmlens/core`):** pure, DOM-free read-only diagram of one global element's content model from a single XSD 1.0 document: inline and named complex types, `sequence`/`choice`/`all` with cardinalities, element refs, groups, attribute groups, `extension` bases expanded in place, attributes with `use`, wildcards, and `xs:documentation` excerpts. Recursion stops at a `recursive` box, types from other namespaces/files appear as `external`, and box/depth/node limits set `truncated` instead of failing. No imports are fetched.
+- **Diagram layout and SVG (`packages/viz/src/diagramLayout.ts`, `diagramSvg.ts`):** iterative left-to-right tree layout, longest-path layered graph layout (cycle-safe), and a standalone SVG serializer (escaped text, no inline styles or scripts).
+- **Diagrams dialog (toolbar "Diagrams…"):** the XSD structure of the active document (root element choice) and a Project dependency graph (`ResourceBundle` edges from a chosen start file, unresolved references drawn dashed). Each diagram has an always-visible text alternative (indented outline or edge table) and "Save SVG…". The button is disabled for huge-tier tabs.
+
+### Changed
+
+- **Localization:** added `toolbar.diagram` and `diagram.*` (Japanese wording flagged `needs-ja-review`).
+- **Documentation (`docs/feature-matrix.md`):** XSD diagram and dependency graph rows updated; ID/IDREF reference graph, PNG export, and diagram editing remain open.
+- **Tests:** unit tests for the diagram model, layouts, and SVG; e2e in `en` and `ja` with axe checks.
+
 ## [DEV-0070] - 2026-12-05
 
 - **Sync:** direct
