@@ -36,7 +36,11 @@ import { mountXmlEditor, type XmlEditor, type XmlEditorState } from './editor/xm
 import { buildCodeMirrorPhrases } from './editor/xmlEditorCore';
 import { OutlinePanel } from './outline/OutlinePanel';
 import { createOutlineStore, type SideInspectorTab } from './outline/outlineStore';
-import { OUTLINE_DEBOUNCE_MS, shouldDiscardAsyncOutlineResult } from './outline/outlineTreeModel';
+import {
+  computeOutlineSourceSignature,
+  OUTLINE_DEBOUNCE_MS,
+  shouldDiscardAsyncOutlineResult,
+} from './outline/outlineTreeModel';
 import {
   getDefaultSavePreferences,
   isLineEnding,
@@ -80,6 +84,7 @@ import {
   type ValidationStatus,
 } from './validationView';
 import {
+  resolveCursorXPathFromOutline,
   shouldDiscardAsyncXPathResult,
   XPATH_DEBOUNCE_MS,
   xpathStatusFromWorkerOutcome,
@@ -1220,6 +1225,24 @@ function mountApp(): void {
       return;
     }
 
+    const outlineEntry = outlineStore.getEntry(tabId);
+    const outlineResolution = resolveCursorXPathFromOutline({
+      outlineState: outlineEntry.outlineState,
+      outlineSourceSignature: outlineEntry.sourceSignature,
+      currentText: xmlText,
+      currentOffset: cursorOffset,
+      isComposing: editor?.isComposing() ?? false,
+    });
+    if (outlineResolution.usedOutline) {
+      xpathWorkerClient.cancel();
+      tabsManager = updateTab(tabsManager, tabId, (tab) => ({
+        ...tab,
+        xpathStatus: outlineResolution.status,
+      }));
+      updateXPathStatusView();
+      return;
+    }
+
     const outcome = await xpathWorkerClient.getXPathAtOffset(xmlText, cursorOffset);
     const latestTab = findTabById(tabsManager, tabId);
     if (
@@ -1308,7 +1331,9 @@ function mountApp(): void {
       return;
     }
 
-    outlineStore.applyWorkerOutcome(tabId, outcome);
+    outlineStore.applyWorkerOutcome(tabId, outcome, {
+      sourceSignature: computeOutlineSourceSignature(xmlText),
+    });
     outlineStore.syncFromCaretOffset(tabId, editor?.headOffset() ?? 0);
   };
 

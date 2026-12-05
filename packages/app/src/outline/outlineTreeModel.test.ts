@@ -5,9 +5,11 @@ import {
   activateOutlineNode,
   applyOutlineResultToEntry,
   buildOutlineTreeMeta,
+  computeOutlineSourceSignature,
   createInitialTabOutlineEntry,
   flattenVisibleOutlineRows,
   handleOutlineTreeKeyDown,
+  outlineSourceSignaturesMatch,
   outlineStateFromValidationStatus,
   outlineStateFromWorkerOutcome,
   shouldDiscardAsyncOutlineResult,
@@ -333,5 +335,33 @@ describe('outlineStore (signals)', () => {
     // Removing tab-2 cleans up its entry.
     store.removeTab('tab-2');
     expect(store.getEntry('tab-2').outlineState.kind).toBe('empty');
+  });
+
+  it('tracks lightweight sourceSignature across ok/truncated outcomes and resets on non-node states', () => {
+    const store = createOutlineStore({ initialTabId: 'tab-1', initialLocale: 'en' });
+    const sample = buildSampleNodes();
+    const sig = computeOutlineSourceSignature(SAMPLE_XML);
+
+    expect(outlineSourceSignaturesMatch(sig, computeOutlineSourceSignature(SAMPLE_XML))).toBe(true);
+    expect(
+      outlineSourceSignaturesMatch(
+        sig,
+        computeOutlineSourceSignature(SAMPLE_XML.replace('Doc', 'Dco')),
+      ),
+    ).toBe(false);
+    expect(outlineSourceSignaturesMatch(sig, null)).toBe(false);
+
+    store.applyWorkerOutcome('tab-1', { status: 'ok', result: sample }, { sourceSignature: sig });
+    expect(outlineSourceSignaturesMatch(store.getEntry('tab-1').sourceSignature, sig)).toBe(true);
+
+    // invalidateTab bumps epoch for in-flight cancellation without wiping completed sourceSignature.
+    store.invalidateTab('tab-1');
+    expect(outlineSourceSignaturesMatch(store.getEntry('tab-1').sourceSignature, sig)).toBe(true);
+
+    store.applyValidationStatus('tab-1', {
+      kind: 'checked',
+      result: { wellFormed: false, diagnostics: [], elementCount: 0, truncatedDiagnostics: false },
+    });
+    expect(store.getEntry('tab-1').sourceSignature).toBeNull();
   });
 });

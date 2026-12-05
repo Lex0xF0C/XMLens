@@ -7,6 +7,23 @@ This changelog separates **development changelog versions** (`DEV-NNNN`, monoton
 
 (none)
 
+## [DEV-0037] - 2026-12-05
+
+- **Sync:** direct
+- **Refs:** packages/app/src/outline/outlineTreeModel.ts, packages/app/src/outline/outlineStore.ts, packages/app/src/xpathCursor.ts, packages/app/src/main.ts, packages/app/src/outline/outlineTreeModel.test.ts, packages/app/src/xpathCursor.test.ts, docs/adr/0017-large-document-tiers.md, docs/feature-matrix.md, CHANGELOG.md
+
+### Added
+
+- **Outline-backed cursor XPath fast path & lightweight source signature (`packages/app`):**
+  - Added DOM-free `OutlineSourceSignature`, `computeOutlineSourceSignature`, and `outlineSourceSignaturesMatch` in `packages/app/src/outline/outlineTreeModel.ts` (UTF-16 `length` plus two independent 32-bit hashes stored per tab on `TabOutlineEntry` via `outlineStore.applyWorkerOutcome` instead of duplicating full XML strings in memory), resetting `sourceSignature` to `null` on non-node outline states while preserving completed signatures across tab switches (`invalidateTab` only bumps in-flight epochs).
+  - Added DOM-free `xpathStatusFromOutlineResult` and `resolveCursorXPathFromOutline` in `packages/app/src/xpathCursor.ts`, resolving cursor XPath synchronously via `@xmlens/core` `getXPathFromOutline` only when `!isComposing`, `outlineState.kind === 'ok'` (falling back on `'truncated'` outlines because `maxNodes` truncation drops trailing elements and would alter sibling indices or ancestor paths), and `OutlineSourceSignature` matches `currentText`.
+  - Added Vitest unit tests in `packages/app/src/outline/outlineTreeModel.test.ts` and `packages/app/src/xpathCursor.test.ts` covering `'ok'` fast-path hits, `'truncated'` / text-mismatch / non-ready / IME-composing fallbacks, and full parity with `getXPathAtOffset` across namespaces, BOM, CJK text, and tag boundaries.
+
+### Changed
+
+- **Wired outline-backed cursor XPath lookup in `packages/app/src/main.ts`:** Updated `runOutlineBuildForTab` to store `computeOutlineSourceSignature(xmlText)` on `outlineStore`, and updated `runXPathLookupForTab` to resolve `#status-xpath` synchronously via `resolveCursorXPathFromOutline` when eligible and fall back transparently to `xpathWorkerClient.getXPathAtOffset` otherwise, preserving existing stale-discard guards (`epoch`, `sentText`, `sentOffset`, `isComposing`), `MAX_PREVIEW_BYTES` (`1 MiB`), and worker timeouts without altering `@xmlens/core` or `@xmlens/workers` public APIs.
+- **CI & ADR documentation sync (`docs/adr/0017-large-document-tiers.md`, `docs/feature-matrix.md`):** Recorded `DEV-0036` (`commit abb75c2`) GitHub Actions CI run `47309892119` (`Success`, `4m16s`), marked `ADR-0017` Open Decision #3 `Approved & Implemented (DEV-0037)` while keeping `ADR-0017` `Status: Proposed` and Open Decisions `#1`, `#2`, `#4`–`#6` open, and kept browser-side metrics including perceived cursor XPath latency explicitly **`unverified`**.
+
 ## [DEV-0036] - 2026-12-04
 
 - **Sync:** direct

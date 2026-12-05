@@ -14,6 +14,7 @@ import {
   outlineStateFromWorkerOutcome,
   syncEntrySelectionFromOffset,
   toggleOutlineNodeExpanded,
+  type OutlineSourceSignature,
   type OutlineTreeNodeMeta,
   type TabOutlineEntry,
   type TabOutlineState,
@@ -51,7 +52,10 @@ export interface OutlineStore {
   applyWorkerOutcome(
     tabId: string,
     outcome: WorkerOutlineCallResult,
-    options?: { readonly resetExpanded?: boolean },
+    options?: {
+      readonly resetExpanded?: boolean;
+      readonly sourceSignature?: OutlineSourceSignature | null;
+    },
   ): void;
   applyValidationStatus(
     tabId: string,
@@ -204,7 +208,10 @@ export function createOutlineStore(options?: OutlineStoreOptions): OutlineStore 
     applyWorkerOutcome(
       tabId: string,
       outcome: WorkerOutlineCallResult,
-      applyOptions?: { readonly resetExpanded?: boolean },
+      applyOptions?: {
+        readonly resetExpanded?: boolean;
+        readonly sourceSignature?: OutlineSourceSignature | null;
+      },
     ): void {
       const nextState = outlineStateFromWorkerOutcome(outcome);
       if (!nextState) {
