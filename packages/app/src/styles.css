@@ -828,6 +828,41 @@ select {
   word-break: break-word;
 }
 
+.outline-virtual-stage {
+  position: relative;
+}
+
+.outline-spacer {
+  height: 0;
+  pointer-events: none;
+}
+
+.outline-tree.is-virtualized > .outline-item {
+  height: 28px;
+  margin: 0;
+  overflow: hidden;
+}
+
+.outline-tree.is-virtualized > .outline-item.is-pinned-outside {
+  position: absolute;
+  left: 0;
+  right: 0;
+}
+
+.outline-tree.is-virtualized .outline-row {
+  height: 28px;
+  min-width: 0;
+}
+
+.outline-tree.is-virtualized .outline-qname {
+  min-width: 0;
+  flex: 1 1 auto;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  word-break: normal;
+}
+
 .diag-message {
   margin: 0;
   padding: 6px 8px;

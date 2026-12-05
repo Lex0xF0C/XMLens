@@ -6,9 +6,14 @@ import {
   applyOutlineResultToEntry,
   buildOutlineTreeMeta,
   computeOutlineSourceSignature,
+  computeOutlineVirtualWindow,
+  computeScrollTopForOutlineRow,
   createInitialTabOutlineEntry,
   flattenVisibleOutlineRows,
   handleOutlineTreeKeyDown,
+  OUTLINE_ROW_HEIGHT_PX,
+  OUTLINE_VIRTUAL_OVERSCAN,
+  OUTLINE_VIRTUALIZATION_THRESHOLD,
   outlineSourceSignaturesMatch,
   outlineStateFromValidationStatus,
   outlineStateFromWorkerOutcome,
@@ -363,5 +368,227 @@ describe('outlineStore (signals)', () => {
       result: { wellFormed: false, diagnostics: [], elementCount: 0, truncatedDiagnostics: false },
     });
     expect(store.getEntry('tab-1').sourceSignature).toBeNull();
+  });
+});
+
+describe('outlineTreeModel virtualization helpers', () => {
+  it('computes non-virtualized window when totalCount <= threshold (including empty and 500)', () => {
+    expect(
+      computeOutlineVirtualWindow({
+        totalCount: 0,
+        scrollTop: 120,
+        viewportHeight: 300,
+        rowHeight: OUTLINE_ROW_HEIGHT_PX,
+        overscan: OUTLINE_VIRTUAL_OVERSCAN,
+        pinnedIndex: 0,
+      }),
+    ).toEqual({
+      isVirtualized: false,
+      totalCount: 0,
+      startIndex: 0,
+      endIndex: -1,
+      pinnedBeforeIndex: null,
+      pinnedAfterIndex: null,
+      topSpacerHeightPx: 0,
+      bottomSpacerHeightPx: 0,
+      totalHeightPx: 0,
+    });
+
+    const atThreshold = computeOutlineVirtualWindow({
+      totalCount: OUTLINE_VIRTUALIZATION_THRESHOLD,
+      scrollTop: 500,
+      viewportHeight: 280,
+      rowHeight: OUTLINE_ROW_HEIGHT_PX,
+      overscan: OUTLINE_VIRTUAL_OVERSCAN,
+      pinnedIndex: 10,
+    });
+    expect(atThreshold).toEqual({
+      isVirtualized: false,
+      totalCount: OUTLINE_VIRTUALIZATION_THRESHOLD,
+      startIndex: 0,
+      endIndex: OUTLINE_VIRTUALIZATION_THRESHOLD - 1,
+      pinnedBeforeIndex: null,
+      pinnedAfterIndex: null,
+      topSpacerHeightPx: 0,
+      bottomSpacerHeightPx: 0,
+      totalHeightPx: OUTLINE_VIRTUALIZATION_THRESHOLD * OUTLINE_ROW_HEIGHT_PX,
+    });
+
+    const aboveThreshold = computeOutlineVirtualWindow({
+      totalCount: OUTLINE_VIRTUALIZATION_THRESHOLD + 1,
+      scrollTop: 0,
+      viewportHeight: 280,
+      rowHeight: OUTLINE_ROW_HEIGHT_PX,
+      overscan: OUTLINE_VIRTUAL_OVERSCAN,
+      pinnedIndex: null,
+    });
+    expect(aboveThreshold.isVirtualized).toBe(true);
+    expect(aboveThreshold.startIndex).toBe(0);
+    expect(aboveThreshold.endIndex).toBe(17);
+  });
+
+  it('computes head, middle, clamped tail, zero-viewport, custom overscan, and pinned row placement', () => {
+    const rowH = OUTLINE_ROW_HEIGHT_PX;
+    const totalCount = 2500;
+
+    // Head + pinned row far below
+    const headWin = computeOutlineVirtualWindow({
+      totalCount,
+      scrollTop: 0,
+      viewportHeight: rowH * 10,
+      rowHeight: rowH,
+      overscan: 8,
+      pinnedIndex: 2499,
+    });
+    expect(headWin).toEqual({
+      isVirtualized: true,
+      totalCount,
+      startIndex: 0,
+      endIndex: 17,
+      pinnedBeforeIndex: null,
+      pinnedAfterIndex: 2499,
+      topSpacerHeightPx: 0,
+      bottomSpacerHeightPx: (totalCount - 18) * rowH,
+      totalHeightPx: totalCount * rowH,
+    });
+
+    // Middle + height conservation + pinned row inside vs before vs after
+    const midWin = computeOutlineVirtualWindow({
+      totalCount,
+      scrollTop: rowH * 100,
+      viewportHeight: rowH * 10,
+      rowHeight: rowH,
+      overscan: 8,
+      pinnedIndex: 5,
+    });
+    expect(midWin.startIndex).toBe(92);
+    expect(midWin.endIndex).toBe(117);
+    expect(midWin.pinnedBeforeIndex).toBe(5);
+    expect(midWin.pinnedAfterIndex).toBeNull();
+    expect(
+      midWin.topSpacerHeightPx +
+        (midWin.endIndex - midWin.startIndex + 1) * rowH +
+        midWin.bottomSpacerHeightPx,
+    ).toBe(midWin.totalHeightPx);
+
+    const midInsidePinned = computeOutlineVirtualWindow({
+      totalCount,
+      scrollTop: rowH * 100,
+      viewportHeight: rowH * 10,
+      rowHeight: rowH,
+      overscan: 8,
+      pinnedIndex: 105,
+    });
+    expect(midInsidePinned.pinnedBeforeIndex).toBeNull();
+    expect(midInsidePinned.pinnedAfterIndex).toBeNull();
+
+    // Overflow scrollTop clamps to tail without negative bottom spacer
+    const tailOverflow = computeOutlineVirtualWindow({
+      totalCount,
+      scrollTop: 999_999,
+      viewportHeight: rowH * 10,
+      rowHeight: rowH,
+      overscan: 0,
+      pinnedIndex: 9999,
+    });
+    expect(tailOverflow.startIndex).toBe(2490);
+    expect(tailOverflow.endIndex).toBe(2499);
+    expect(tailOverflow.bottomSpacerHeightPx).toBe(0);
+    expect(tailOverflow.pinnedBeforeIndex).toBeNull();
+    expect(tailOverflow.pinnedAfterIndex).toBeNull();
+
+    // Zero viewport height falls back safely to a single visible anchor row + custom overscan
+    const zeroViewport = computeOutlineVirtualWindow({
+      totalCount,
+      scrollTop: rowH * 50,
+      viewportHeight: 0,
+      rowHeight: rowH,
+      overscan: 20,
+      pinnedIndex: -1,
+    });
+    expect(zeroViewport.startIndex).toBe(30);
+    expect(zeroViewport.endIndex).toBe(70);
+    expect(zeroViewport.pinnedBeforeIndex).toBeNull();
+    expect(zeroViewport.pinnedAfterIndex).toBeNull();
+  });
+
+  it('computes nearest scrollTop adjustment for offscreen rows and ignores visible/invalid targets', () => {
+    const rowH = OUTLINE_ROW_HEIGHT_PX;
+    expect(
+      computeScrollTopForOutlineRow({
+        rowIndex: -1,
+        totalCount: 2500,
+        currentScrollTop: 0,
+        viewportHeight: rowH * 10,
+        rowHeight: rowH,
+        stageOffsetTop: 0,
+      }),
+    ).toBeNull();
+    expect(
+      computeScrollTopForOutlineRow({
+        rowIndex: 2500,
+        totalCount: 2500,
+        currentScrollTop: 0,
+        viewportHeight: rowH * 10,
+        rowHeight: rowH,
+        stageOffsetTop: 0,
+      }),
+    ).toBeNull();
+    expect(
+      computeScrollTopForOutlineRow({
+        rowIndex: 10,
+        totalCount: 2500,
+        currentScrollTop: 0,
+        viewportHeight: 0,
+        rowHeight: rowH,
+        stageOffsetTop: 0,
+      }),
+    ).toBeNull();
+
+    // Already completely visible inside [100 * rowH, 110 * rowH]
+    expect(
+      computeScrollTopForOutlineRow({
+        rowIndex: 105,
+        totalCount: 2500,
+        currentScrollTop: rowH * 100,
+        viewportHeight: rowH * 10,
+        rowHeight: rowH,
+        stageOffsetTop: 0,
+      }),
+    ).toBeNull();
+
+    // Above viewport scrolls up to rowTop (including row 0 revealing truncated banner stageOffsetTop)
+    expect(
+      computeScrollTopForOutlineRow({
+        rowIndex: 50,
+        totalCount: 2500,
+        currentScrollTop: rowH * 100,
+        viewportHeight: rowH * 10,
+        rowHeight: rowH,
+        stageOffsetTop: 26,
+      }),
+    ).toBe(26 + 50 * rowH);
+    expect(
+      computeScrollTopForOutlineRow({
+        rowIndex: 0,
+        totalCount: 2500,
+        currentScrollTop: rowH * 100,
+        viewportHeight: rowH * 10,
+        rowHeight: rowH,
+        stageOffsetTop: 26,
+      }),
+    ).toBe(0);
+
+    // Below viewport scrolls down just enough to reveal row bottom
+    expect(
+      computeScrollTopForOutlineRow({
+        rowIndex: 2499,
+        totalCount: 2500,
+        currentScrollTop: 0,
+        viewportHeight: rowH * 10,
+        rowHeight: rowH,
+        stageOffsetTop: 26,
+      }),
+    ).toBe(26 + 2500 * rowH - rowH * 10);
   });
 });

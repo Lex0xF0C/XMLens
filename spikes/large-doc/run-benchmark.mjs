@@ -49,7 +49,7 @@ const envInfo = {
 };
 
 const TABLE_HEADER =
-  'shape | targetMiB | utf8Bytes | utf16Chars | wf_ms (elems) | outline_ms (nodes,maxD,trunc) | stats_ms (elems,trunc) | xpath_ms (segs) | xpath_outline_ms (segs) | format_ms (ok,outChars,ratio,coreLimit) | treemap_ms (tiles,omitted)';
+  'shape | targetMiB | utf8Bytes | utf16Chars | wf_ms (elems) | outline_ms (nodes,maxD,trunc) | stats_ms (elems,trunc) | xpath_ms (segs) | xpath_outline_ms (segs) | sig_ms (len) | format_ms (ok,outChars,ratio,coreLimit) | treemap_ms (tiles,omitted)';
 
 const formatRowLine = (r) =>
   [
@@ -62,6 +62,7 @@ const formatRowLine = (r) =>
     `${r.computeXmlStats.medianMs.toFixed(1)} (${r.computeXmlStats.elementCount},${r.computeXmlStats.truncated})`,
     `${r.getXPathAtOffset.medianMs.toFixed(1)} (${r.getXPathAtOffset.segmentCount})`,
     `${r.getXPathFromOutline.medianMs.toFixed(3)} (${r.getXPathFromOutline.segmentCount})`,
+    `${r.outlineSourceSignature.medianMs.toFixed(3)} (${r.outlineSourceSignature.length})`,
     `${r.formatXml.medianMs.toFixed(1)} (${r.formatXml.ok},${r.formatXml.outputChars},${r.formatXml.expansionRatio}x,${r.formatXml.coreLimitReached})`,
     `${r.buildTreemapLayout.medianMs.toFixed(1)} (${r.buildTreemapLayout.terminalTileCount},${r.buildTreemapLayout.omittedCount})`,
   ].join(' | ');

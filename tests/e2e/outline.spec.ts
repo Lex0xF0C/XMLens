@@ -2,7 +2,9 @@ import { expect, test } from '@playwright/test';
 import {
   assertCleanPage,
   attachDiagnosticsCollectors,
+  buildInputFilePayload,
   detectPlatformShortcuts,
+  encodeUtf8Bytes,
   expectNoAxeViolations,
   readEditorCaretOffset,
   readShadowEditorDomState,
@@ -160,6 +162,130 @@ for (const locale of LOCALES) {
       await expect(diagTab).toHaveAttribute('aria-selected', 'true');
       await expect(diagPanel.locator('.diag-message')).toBeVisible();
       await expect(diagPanel.locator('.diag-list .diag-item-btn').first()).toBeVisible();
+
+      await assertCleanPage(collectors);
+    });
+
+    test('virtualizes large outlines (> 500 visible rows) while keeping WAI-ARIA tree, roving focus during manual scroll, keyboard nav, and caret sync', async ({
+      page,
+      browserName,
+    }) => {
+      const collectors = await attachDiagnosticsCollectors(page);
+      await page.goto(`./?lang=${locale}`);
+
+      const totalItems = 2500;
+      const longTagName = 'veryLongElementNameForEllipsisCheckInVirtualizedOutlineTree';
+      const xmlLines = ['<catalog xmlns="urn:example">'];
+      for (let i = 1; i <= totalItems; i += 1) {
+        if (i === 1) {
+          xmlLines.push(`  <${longTagName}>target-1</${longTagName}>`);
+        } else {
+          xmlLines.push(`  <item n="${i}">target-${i}</item>`);
+        }
+      }
+      xmlLines.push('</catalog>');
+      const largeXml = xmlLines.join('\n');
+
+      await page
+        .locator('input.hidden-file-input')
+        .setInputFiles(buildInputFilePayload('virtual-outline.xml', encodeUtf8Bytes(largeXml)));
+
+      await expect(page.locator('footer.status-bar')).toContainText(
+        t(locale, 'statusBar.wellFormed'),
+      );
+
+      const outlineTab = page.locator('#side-tab-outline');
+      const outlinePanel = page.locator('#outline-tabpanel');
+      await outlineTab.click();
+      await expect(outlinePanel).toBeVisible();
+
+      const tree = outlinePanel.getByRole('tree', { name: t(locale, 'outline.treeLabel') });
+      await expect(tree).toBeVisible();
+      await expect(tree).toHaveClass(/is-virtualized/);
+      await expect(tree.locator('[role="group"]')).toHaveCount(0);
+      await expect(tree.locator(':scope > :not([role="treeitem"])')).toHaveCount(0);
+
+      const treeItems = tree.locator(':scope > [role="treeitem"]');
+      await expect.poll(() => treeItems.count()).toBeGreaterThan(0);
+      await expect.poll(() => treeItems.count()).toBeLessThan(150);
+
+      const readSpacerHeights = async () =>
+        outlinePanel.evaluate((panel) => {
+          const top = panel.querySelector('.outline-spacer-top');
+          const bottom = panel.querySelector('.outline-spacer-bottom');
+          return {
+            top: top ? top.getBoundingClientRect().height : -1,
+            bottom: bottom ? bottom.getBoundingClientRect().height : -1,
+          };
+        });
+
+      await expect.poll(async () => (await readSpacerHeights()).top).toBe(0);
+      await expect.poll(async () => (await readSpacerHeights()).bottom).toBeGreaterThan(50000);
+
+      const firstChildRow = tree.locator('[data-node-id="1"] > .outline-row');
+      await expect(firstChildRow).toHaveAttribute('title', `${longTagName} — urn:example`);
+      const firstRowHeight = await firstChildRow.evaluate(
+        (el) => el.getBoundingClientRect().height,
+      );
+      expect(firstRowHeight).toBe(28);
+
+      // End -> tail item focused, bottom spacer drops to 0, top spacer expands
+      const rootItem = tree.locator('[data-node-id="0"]');
+      await rootItem.focus();
+      await expect(rootItem).toBeFocused();
+      await page.keyboard.press('End');
+
+      const lastItem = tree.locator(`[data-node-id="${totalItems}"]`);
+      await expect(lastItem).toBeFocused();
+      await expect(lastItem).toHaveAttribute('aria-level', '2');
+      await expect(lastItem).toHaveAttribute('aria-setsize', String(totalItems));
+      await expect(lastItem).toHaveAttribute('aria-posinset', String(totalItems));
+      await expect.poll(() => outlinePanel.evaluate((el) => el.scrollTop)).toBeGreaterThan(30000);
+      await expect.poll(async () => (await readSpacerHeights()).top).toBeGreaterThan(50000);
+      await expect.poll(async () => (await readSpacerHeights()).bottom).toBe(0);
+      await expect.poll(() => treeItems.count()).toBeLessThan(150);
+
+      if (browserName !== 'firefox') {
+        await expectNoAxeViolations(page, `${locale}:outline-virtualized-tail`);
+      }
+
+      // Home -> root item focused at top again
+      await page.keyboard.press('Home');
+      await expect(rootItem).toBeFocused();
+      await expect.poll(async () => (await readSpacerHeights()).top).toBe(0);
+      await expect.poll(async () => (await readSpacerHeights()).bottom).toBeGreaterThan(50000);
+
+      // Manual scroll away from focused root keeps roving focus intact in DOM (.is-pinned-outside)
+      await outlinePanel.evaluate((el) => {
+        el.scrollTop = 35000;
+        el.dispatchEvent(new Event('scroll'));
+      });
+      await expect.poll(async () => (await readSpacerHeights()).top).toBeGreaterThan(0);
+      await expect.poll(async () => (await readSpacerHeights()).bottom).toBeGreaterThan(0);
+      await expect(tree.locator('[data-node-id="1250"]')).toBeVisible();
+      await expect(rootItem).toHaveClass(/is-pinned-outside/);
+      await expect(rootItem).toBeFocused();
+      await expect.poll(() => treeItems.count()).toBeLessThan(150);
+
+      // Caret sync via editor search scrolls distant row 2400 into view without stealing editor focus
+      await page.locator('#search-button').click();
+      const searchInput = page.locator('#cm-host .cm-search input[name="search"]');
+      await expect(searchInput).toBeVisible();
+      await searchInput.fill('target-2400');
+      await searchInput.press('Enter');
+      await searchInput.press('Escape');
+
+      const distantItem = tree.locator('[data-node-id="2400"]');
+      await expect(distantItem).toHaveAttribute('aria-selected', 'true');
+      await expect.poll(() => outlinePanel.evaluate((el) => el.scrollTop)).toBeGreaterThan(30000);
+      await expect.poll(() => treeItems.count()).toBeLessThan(150);
+
+      const shadowState = await readShadowEditorDomState(page);
+      expect(shadowState.activeInsideContent).toBe(true);
+
+      if (browserName !== 'firefox') {
+        await expectNoAxeViolations(page, `${locale}:outline-virtualized-synced`);
+      }
 
       await assertCleanPage(collectors);
     });

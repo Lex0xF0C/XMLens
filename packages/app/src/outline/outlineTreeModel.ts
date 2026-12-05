@@ -1,6 +1,13 @@
 import { findOutlineNodeAtOffset, type OutlineNode } from '@xmlens/core';
 import type { WorkerOutlineCallResult } from '@xmlens/workers';
 import type { ValidationStatus } from '../validationView';
+import {
+  computeOutlineSourceSignature,
+  outlineSourceSignaturesMatch,
+  type OutlineSourceSignature,
+} from './outlineSourceSignature';
+
+export { computeOutlineSourceSignature, outlineSourceSignaturesMatch, type OutlineSourceSignature };
 
 export type OutlineStatusKind =
   'empty' | 'not-well-formed' | 'ok' | 'truncated' | 'too-large' | 'timeout' | 'error';
@@ -27,18 +34,6 @@ export type TabOutlineState =
 export interface ActivatedJumpTarget {
   readonly nodeId: number;
   readonly offset: number;
-}
-
-/**
- * Lightweight content identity signature for the XML string used to build a tab's outline.
- * Using UTF-16 length plus two independent 32-bit hashes avoids retaining duplicate multi-MiB
- * source string copies per tab outside CodeMirror's document buffer, at the theoretical trade-off
- * of negligible hash collision risk for identical-length strings.
- */
-export interface OutlineSourceSignature {
-  readonly length: number;
-  readonly hashA: number;
-  readonly hashB: number;
 }
 
 export interface TabOutlineEntry {
@@ -81,7 +76,46 @@ export interface OutlineKeyDownOutcome {
   readonly handled: boolean;
 }
 
+export interface OutlineVirtualRangeInput {
+  readonly totalCount: number;
+  readonly scrollTop: number;
+  readonly viewportHeight: number;
+  readonly rowHeight: number;
+  readonly overscan: number;
+  readonly pinnedIndex: number | null;
+  readonly threshold?: number;
+}
+
+export interface OutlineVirtualWindow {
+  readonly isVirtualized: boolean;
+  readonly totalCount: number;
+  readonly startIndex: number;
+  readonly endIndex: number;
+  readonly pinnedBeforeIndex: number | null;
+  readonly pinnedAfterIndex: number | null;
+  readonly topSpacerHeightPx: number;
+  readonly bottomSpacerHeightPx: number;
+  readonly totalHeightPx: number;
+}
+
+export interface ScrollToRowInput {
+  readonly rowIndex: number;
+  readonly totalCount: number;
+  readonly currentScrollTop: number;
+  readonly viewportHeight: number;
+  readonly rowHeight: number;
+  readonly stageOffsetTop: number;
+}
+
 export const OUTLINE_DEBOUNCE_MS = 100;
+export const OUTLINE_VIRTUALIZATION_THRESHOLD = 500;
+/**
+ * Fixed CSS row height (`28px` = `24px` toggle icon + `2px` vertical padding + `2px` border)
+ * used in virtualized outline mode so window bounds and scroll offsets remain deterministic on
+ * first render without post-layout DOM measurement jitter across Light/Dark/High-Contrast themes.
+ */
+export const OUTLINE_ROW_HEIGHT_PX = 28;
+export const OUTLINE_VIRTUAL_OVERSCAN = 8;
 
 export function createInitialTabOutlineEntry(): TabOutlineEntry {
   return {
@@ -94,34 +128,6 @@ export function createInitialTabOutlineEntry(): TabOutlineEntry {
     outlineEpoch: 0,
     isLoading: false,
   };
-}
-
-/**
- * Computes a lightweight, DOM-free `(length, hashA, hashB)` fingerprint over UTF-16 code units
- * so callers can verify outline freshness against current editor text without duplicating `xmlText`.
- */
-export function computeOutlineSourceSignature(text: string): OutlineSourceSignature {
-  let hashA = 0x811c9dc5;
-  let hashB = 0x9e3779b9;
-  for (let i = 0; i < text.length; i += 1) {
-    const code = text.charCodeAt(i);
-    hashA = Math.imul(hashA ^ code, 0x01000193) >>> 0;
-    hashB = Math.imul(hashB ^ (code + i), 0x85ebca6b) >>> 0;
-  }
-  return {
-    length: text.length,
-    hashA,
-    hashB,
-  };
-}
-
-export function outlineSourceSignaturesMatch(
-  a: OutlineSourceSignature | null,
-  b: OutlineSourceSignature | null,
-): boolean {
-  return (
-    a !== null && b !== null && a.length === b.length && a.hashA === b.hashA && a.hashB === b.hashB
-  );
 }
 
 export function getOutlineNodesList(state: TabOutlineState): readonly OutlineNode[] {
@@ -737,4 +743,130 @@ export function activateOutlineNode(
     },
     offset: target.startOffset,
   };
+}
+
+/**
+ * Pure DOM-free virtual window calculation for flattened visible outline rows.
+ * Below or at `threshold` (`OUTLINE_VIRTUALIZATION_THRESHOLD = 500`), returns a non-virtualized
+ * full range (`isVirtualized: false`) so existing DOM structure and rendering remain unchanged.
+ */
+export function computeOutlineVirtualWindow(input: OutlineVirtualRangeInput): OutlineVirtualWindow {
+  const threshold = Math.max(0, Math.floor(input.threshold ?? OUTLINE_VIRTUALIZATION_THRESHOLD));
+  const totalCount =
+    Number.isFinite(input.totalCount) && input.totalCount > 0 ? Math.floor(input.totalCount) : 0;
+  const safeRowHeight =
+    Number.isFinite(input.rowHeight) && input.rowHeight > 0
+      ? input.rowHeight
+      : OUTLINE_ROW_HEIGHT_PX;
+
+  if (totalCount === 0) {
+    return {
+      isVirtualized: false,
+      totalCount: 0,
+      startIndex: 0,
+      endIndex: -1,
+      pinnedBeforeIndex: null,
+      pinnedAfterIndex: null,
+      topSpacerHeightPx: 0,
+      bottomSpacerHeightPx: 0,
+      totalHeightPx: 0,
+    };
+  }
+
+  const totalHeightPx = totalCount * safeRowHeight;
+  if (totalCount <= threshold) {
+    return {
+      isVirtualized: false,
+      totalCount,
+      startIndex: 0,
+      endIndex: totalCount - 1,
+      pinnedBeforeIndex: null,
+      pinnedAfterIndex: null,
+      topSpacerHeightPx: 0,
+      bottomSpacerHeightPx: 0,
+      totalHeightPx,
+    };
+  }
+
+  const safeViewport =
+    Number.isFinite(input.viewportHeight) && input.viewportHeight > 0 ? input.viewportHeight : 0;
+  const safeOverscan =
+    Number.isFinite(input.overscan) && input.overscan > 0 ? Math.floor(input.overscan) : 0;
+  const rawScrollTop =
+    Number.isFinite(input.scrollTop) && input.scrollTop > 0 ? input.scrollTop : 0;
+  const maxScrollTop = Math.max(0, totalHeightPx - Math.max(safeViewport, safeRowHeight));
+  const effectiveScrollTop = Math.min(rawScrollTop, maxScrollTop);
+
+  const visibleStart = Math.max(
+    0,
+    Math.min(totalCount - 1, Math.floor(effectiveScrollTop / safeRowHeight)),
+  );
+  const visibleEnd =
+    safeViewport > 0
+      ? Math.max(
+          visibleStart,
+          Math.min(
+            totalCount - 1,
+            Math.ceil((effectiveScrollTop + safeViewport) / safeRowHeight) - 1,
+          ),
+        )
+      : visibleStart;
+
+  const startIndex = Math.max(0, visibleStart - safeOverscan);
+  const endIndex = Math.min(totalCount - 1, visibleEnd + safeOverscan);
+
+  const validPinned =
+    input.pinnedIndex !== null &&
+    Number.isInteger(input.pinnedIndex) &&
+    input.pinnedIndex >= 0 &&
+    input.pinnedIndex < totalCount
+      ? input.pinnedIndex
+      : null;
+
+  const pinnedBeforeIndex = validPinned !== null && validPinned < startIndex ? validPinned : null;
+  const pinnedAfterIndex = validPinned !== null && validPinned > endIndex ? validPinned : null;
+
+  return {
+    isVirtualized: true,
+    totalCount,
+    startIndex,
+    endIndex,
+    pinnedBeforeIndex,
+    pinnedAfterIndex,
+    topSpacerHeightPx: startIndex * safeRowHeight,
+    bottomSpacerHeightPx: Math.max(0, (totalCount - 1 - endIndex) * safeRowHeight),
+    totalHeightPx,
+  };
+}
+
+/**
+ * Computes the minimal `scrollTop` (`block: 'nearest'` semantics) needed to bring `rowIndex`
+ * completely inside the scroll viewport, or `null` when already visible or non-scrollable.
+ */
+export function computeScrollTopForOutlineRow(input: ScrollToRowInput): number | null {
+  if (
+    !Number.isInteger(input.rowIndex) ||
+    input.rowIndex < 0 ||
+    input.rowIndex >= input.totalCount ||
+    !Number.isFinite(input.viewportHeight) ||
+    input.viewportHeight <= 0 ||
+    !Number.isFinite(input.rowHeight) ||
+    input.rowHeight <= 0
+  ) {
+    return null;
+  }
+
+  const stageTop = Number.isFinite(input.stageOffsetTop) ? Math.max(0, input.stageOffsetTop) : 0;
+  const rowTop = stageTop + input.rowIndex * input.rowHeight;
+  const rowBottom = rowTop + input.rowHeight;
+  const viewTop = Number.isFinite(input.currentScrollTop) ? Math.max(0, input.currentScrollTop) : 0;
+  const viewBottom = viewTop + input.viewportHeight;
+
+  if (rowTop < viewTop) {
+    return input.rowIndex === 0 && stageTop > 0 ? 0 : Math.max(0, rowTop);
+  }
+  if (rowBottom > viewBottom) {
+    return Math.max(0, rowBottom - input.viewportHeight);
+  }
+  return null;
 }

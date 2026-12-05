@@ -1,3 +1,4 @@
+import { computeOutlineSourceSignature } from '../../packages/app/src/outline/outlineSourceSignature';
 import {
   buildOutline,
   checkWellFormedness,
@@ -51,6 +52,9 @@ export interface BenchmarkRow {
     readonly ok: boolean;
     readonly segmentCount: number;
     readonly xpathLength: number;
+  };
+  readonly outlineSourceSignature: TimingMetric & {
+    readonly length: number;
   };
   readonly formatXml: TimingMetric & {
     readonly ok: boolean;
@@ -148,6 +152,9 @@ export function runLargeDocBenchmarks(options?: BenchmarkOptions): readonly Benc
       const xpathFromOutlineRun = measureMedian(warmupRuns, measuredRuns, now, () =>
         getXPathFromOutline(outlineNodes, doc.interiorOffset),
       );
+      const signatureRun = measureMedian(warmupRuns, measuredRuns, now, () =>
+        computeOutlineSourceSignature(doc.xml),
+      );
       const treemapRun = measureMedian(warmupRuns, measuredRuns, now, () =>
         buildTreemapLayout(outlineNodes),
       );
@@ -198,6 +205,10 @@ export function runLargeDocBenchmarks(options?: BenchmarkOptions): readonly Benc
           ok: xpathFromOutlineRun.lastResult.ok,
           segmentCount: xpathFromOutlineRun.lastResult.segments.length,
           xpathLength: xpathFromOutlineRun.lastResult.xpath.length,
+        },
+        outlineSourceSignature: {
+          ...signatureRun.timing,
+          length: signatureRun.lastResult.length,
         },
         formatXml: {
           ...formatRun.timing,

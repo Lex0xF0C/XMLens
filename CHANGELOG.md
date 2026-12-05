@@ -7,6 +7,26 @@ This changelog separates **development changelog versions** (`DEV-NNNN`, monoton
 
 (none)
 
+## [DEV-0038] - 2026-12-05
+
+- **Sync:** direct
+- **Refs:** packages/app/src/outline/outlineSourceSignature.ts, packages/app/src/outline/outlineTreeModel.ts, packages/app/src/outline/OutlinePanel.tsx, packages/app/src/styles.css, packages/app/src/outline/outlineTreeModel.test.ts, tests/e2e/outline.spec.ts, spikes/large-doc/benchmark.ts, spikes/large-doc/run-benchmark.mjs, spikes/large-doc/generator.test.ts, docs/adr/0015-ui-framework.md, docs/adr/0017-large-document-tiers.md, docs/feature-matrix.md, CHANGELOG.md
+
+### Added
+
+- **Outline virtual scrolling (`packages/app/src/outline/` & `packages/app/src/styles.css`):**
+  - Added pure DOM-free virtual window and scroll-target helpers (`OUTLINE_VIRTUALIZATION_THRESHOLD = 500`, `OUTLINE_ROW_HEIGHT_PX = 28`, `OUTLINE_VIRTUAL_OVERSCAN = 8`, `computeOutlineVirtualWindow`, `computeScrollTopForOutlineRow`) in `packages/app/src/outline/outlineTreeModel.ts`, preserving exact non-virtualized DOM output for trees at or below `500` visible rows.
+  - Updated `packages/app/src/outline/OutlinePanel.tsx` to virtualize trees exceeding `500` visible rows using fixed `28px` rows (`24px` `.outline-toggle` + `2px` vertical padding + `2px` border, uniform across Light/Dark/High-contrast themes via single-line `.outline-qname` ellipsis + combined `qname — namespaceURI` `title`), sibling `.outline-spacer-top` / `.outline-spacer-bottom` divs outside `<ul role="tree">` inside `.outline-virtual-stage`, `.is-pinned-outside` absolute positioning so out-of-window roving-`tabindex` items remain attached inside `role="tree"` without dropping focus to `<body>` during manual scroll, synchronous `isCommittingRenderRef` focus restoration (`el.focus({ preventScroll: true })`), `rAF`-throttled scroll + `ResizeObserver` + `window.resize` metrics sync, keyboard (`Arrow*`/`Home`/`End`) scroll positioning, and caret-sync scrolling (`!effectiveTreeFocus`). Dynamic spacer heights and pinned `top` offsets are set solely via CSSOM properties in `useLayoutEffect` under unchanged `style-src 'self'` CSP with zero new dependencies or locale keys.
+  - Added Vitest unit tests in `packages/app/src/outline/outlineTreeModel.test.ts` covering `computeOutlineVirtualWindow` and `computeScrollTopForOutlineRow` (threshold boundary `500`/`501`, head/middle/tail clamping, zero viewport, custom overscan, `pinnedIndex` placement, `stageOffsetTop`, and invalid indices) and added Playwright E2E coverage in `tests/e2e/outline.spec.ts` (`2,500`-item XML in `en`/`ja`, bounded rendered `treeitem` count, `.outline-spacer-*` heights, `End`/`Home`, manual-scroll `.is-pinned-outside` focus retention, search-driven caret sync to distant row `2400`, and Chromium/WebKit `wcag22aa` `axe` while skipping Firefox × `axe` per `DEV-0026`; **`unverified`** pending CI `e2e` because Playwright browsers are absent locally).
+- **Signature benchmark instrumentation (`spikes/large-doc/` & `packages/app/src/outline/outlineSourceSignature.ts`):**
+  - Extracted pure `ES2022` `outlineSourceSignature.ts` (re-exported from `outlineTreeModel.ts`) so `spikes/large-doc/benchmark.ts` measures `computeOutlineSourceSignature` directly on `1 MiB` isolated runs (`Node v22.23.5`: `3.921 ms` `flat`, `4.261 ms` `medium-depth`, `2.954 ms` `realistic-akn-cjk`) without altering `DEV-0037` runtime behavior.
+
+### Changed
+
+- **Documentation & CI sync (`docs/adr/0017-large-document-tiers.md`, `docs/adr/0015-ui-framework.md`, `docs/feature-matrix.md`):**
+  - Recorded `DEV-0037` (`commit 6dd111c`) GitHub Actions CI run `47479690903` (`Success`, `3m33s`) and documented the `1 MiB` `computeOutlineSourceSignature` overhead (`~2.95–4.26 ms`), post-edit timing behavior (`150 ms` XPath debounce routes through worker `getXPathAtOffset` while `300 ms + 100 ms + buildOutline` runs; fast path accelerates cursor movement without edits), and defensive `'truncated'` fallback under `1 MiB` while keeping `ADR-0017` `Status: Proposed`, Open Decisions `#1`, `#2`, `#4`–`#6`, `MAX_PREVIEW_BYTES` (`1 MiB`), and worker timeouts unchanged.
+  - Recorded `DEV-0038` production bundle impact (`699,134` B raw / `211,017` B code/markup gzip9, `~13.4%` of §7's `1.5 MB` budget) and explicitly kept virtual-scroll `outline.spec.ts` CI verification, screen-reader readout, real-device scroll/render performance, browser `Ctrl+F` find limitation on unrendered rows, and live browser cursor XPath latency marked **`unverified`**.
+
 ## [DEV-0037] - 2026-12-05
 
 - **Sync:** direct

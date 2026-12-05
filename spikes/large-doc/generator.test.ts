@@ -48,6 +48,7 @@ describe('spikes/large-doc generator and benchmark smoke', () => {
       expect(row.getXPathFromOutline.ok).toBe(true);
       expect(row.getXPathFromOutline.segmentCount).toBe(row.getXPathAtOffset.segmentCount);
       expect(row.getXPathFromOutline.xpathLength).toBe(row.getXPathAtOffset.xpathLength);
+      expect(row.outlineSourceSignature.length).toBe(row.utf16Chars);
       expect(row.formatXml.ok).toBe(true);
       expect(row.buildTreemapLayout.terminalTileCount).toBeGreaterThan(0);
     }
