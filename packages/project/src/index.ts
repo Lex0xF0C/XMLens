@@ -155,3 +155,12 @@ export {
   type ProfileManifest,
   type ProfileSchemaRequirement,
 } from './profile';
+
+export {
+  LINE_PREVIEW_MAX,
+  findOffsets,
+  replaceText,
+  searchText,
+  type TextMatch,
+  type TextSearchOptions,
+} from './search';

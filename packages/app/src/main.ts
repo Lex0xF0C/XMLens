@@ -27,6 +27,7 @@ import { createXsdValidation } from './app/xsdValidation';
 import { createXsltTransform } from './app/xsltTransform';
 import { createDiffDialog } from './app/diffDialog';
 import { createDiagramDialog } from './app/diagramDialog';
+import { createProjectSearch } from './app/projectSearch';
 
 function mountApp(): void {
   const root = document.getElementById('app');
@@ -49,6 +50,7 @@ function mountApp(): void {
     createXsltTransform(ctx),
     createDiffDialog(ctx),
     createDiagramDialog(ctx),
+    createProjectSearch(ctx),
     createExplorer(ctx),
     createSaveProject(ctx),
     createXPathPanel(ctx),

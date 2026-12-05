@@ -525,6 +525,7 @@ export function createView(
     actions.applyXsltLocale();
     actions.applyDiffLocale();
     actions.applyDiagramLocale();
+    actions.applyProjectSearchLocale();
     actions.applySaveProjectLocale();
 
     updateStatusViews();

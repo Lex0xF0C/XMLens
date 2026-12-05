@@ -1636,3 +1636,41 @@ select {
   padding: 2px 6px;
   text-align: left;
 }
+
+.psearch-dialog {
+  max-width: 600px;
+}
+
+.psearch-results,
+.psearch-matches {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+
+.psearch-results {
+  margin-top: 6px;
+  max-height: 280px;
+  overflow: auto;
+  border: 1px solid var(--border-subtle);
+  font-size: 12px;
+}
+
+.psearch-file {
+  padding: 2px 6px;
+  border-bottom: 1px solid var(--border-subtle);
+}
+
+.psearch-path {
+  font-family: var(--font-mono);
+  font-weight: 700;
+}
+
+.psearch-matches {
+  padding-left: 22px;
+  font-family: var(--font-mono);
+}
+
+.psearch-more {
+  padding: 2px 8px;
+}

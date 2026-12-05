@@ -7,6 +7,22 @@ This changelog separates **development changelog versions** (`DEV-NNNN`, monoton
 
 (none)
 
+## [DEV-0080] - 2026-12-05
+
+- **Sync:** direct
+- **Tool:** Claude Code
+- **Refs:** packages/project/src/search.ts, packages/app/src/project/projectText.ts, packages/app/src/app/projectSearch.ts, packages/app/src/app/projectSearchDom.ts, tests/e2e/projectSearch.spec.ts, locales/en.json, locales/ja.json
+
+### Added
+
+- **Project-wide search and replace (P1):** toolbar "Project search..." dialog searches every text file of the current Project for literal text (match case and whole word options), lists matches per file with line and column, opens a match in the editor with the occurrence selected, and replaces in the files that stay checked. Pure `searchText`/`replaceText` in `@xmlens/project` (DOM-free); UTF-8 decode/encode in the app (`projectText.ts`).
+- **Safety choices:** matching is literal, with no regular expressions, so an untrusted pattern cannot stall the main thread. Only UTF-8 files are searched and rewritten (a UTF-8 BOM is preserved); UTF-16, invalid UTF-8, NUL-containing, over-8-MiB files and XML declarations naming another encoding are skipped and counted. `xmlens.project.json` is never searched. Replacement writes use the version seen at search time (`ifVersion`), so files changed since the search are left untouched and reported. Matches stop at 2000.
+- **Tests:** `packages/project/src/search.test.ts`, `packages/app/src/project/projectText.test.ts`, `tests/e2e/projectSearch.spec.ts` (no Project, filters, selective replace, open match, axe; `en`/`ja`). Japanese wording is marked `needs-ja-review`.
+
+### Changed
+
+- **Documentation (`docs/feature-matrix.md`):** cross-file search/replace row updated (regular expressions remain out).
+
 ## [DEV-0079] - 2026-12-05
 
 - **Sync:** direct

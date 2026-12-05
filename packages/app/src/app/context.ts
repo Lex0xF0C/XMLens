@@ -188,6 +188,8 @@ export interface AppActions {
   applyDiffLocale(): void;
   // diagramDialog.ts
   applyDiagramLocale(): void;
+  // projectSearch.ts
+  applyProjectSearchLocale(): void;
   // xsltTransform.ts
   applyXsltLocale(): void;
   /** A `run` argument (used by scenarios) forces the Project source with that stylesheet. */
