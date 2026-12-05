@@ -217,6 +217,9 @@ export function bindXsdDialog(ctx: AppContext): void {
   x.closeBtn.addEventListener('click', () => x.dialog.close());
   x.dialog.addEventListener('close', () => x.openBtn.focus());
 
+  x.completeUseBtn.addEventListener('click', () => void actions.enableXsdCompletion());
+  x.completeOffBtn.addEventListener('click', () => actions.disableXsdCompletion());
+
   x.validateBtn.addEventListener('click', () => {
     void actions.runXsdValidation().then(finishRun);
   });

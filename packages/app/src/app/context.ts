@@ -171,6 +171,8 @@ export interface AppActions {
   applyXsdLocale(): void;
   clearXsdResultForTab(tabId: string): void;
   runXsdValidation(run?: { readonly rootPath: string }): Promise<boolean>;
+  enableXsdCompletion(): Promise<boolean>;
+  disableXsdCompletion(): void;
   // dtdValidation.ts
   applyDtdLocale(): void;
   clearDtdResultForTab(tabId: string): void;

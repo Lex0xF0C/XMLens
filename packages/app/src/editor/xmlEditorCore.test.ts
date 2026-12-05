@@ -47,6 +47,7 @@ function createNodeEditorState(
       placeholderCompartment: options?.placeholderCompartment ?? new Compartment(),
       phrases: options?.phrases ?? buildCodeMirrorPhrases(enCatalog),
       phrasesCompartment: options?.phrasesCompartment ?? new Compartment(),
+      languageCompartment: new Compartment(),
     }),
   });
 }
@@ -171,6 +172,7 @@ describe('xmlEditorCore (Node / pure EditorState)', () => {
         placeholderCompartment: new Compartment(),
         phrases: buildCodeMirrorPhrases(enCatalog),
         phrasesCompartment: new Compartment(),
+        languageCompartment: new Compartment(),
       }),
     });
 
@@ -299,6 +301,7 @@ describe('xmlEditorCore (Node / pure EditorState)', () => {
         placeholderCompartment: new Compartment(),
         phrases: buildCodeMirrorPhrases(enCatalog),
         phrasesCompartment: new Compartment(),
+        languageCompartment: new Compartment(),
       }),
     });
 

@@ -2,7 +2,7 @@ import { setDiagnostics } from '@codemirror/lint';
 import { openSearchPanel } from '@codemirror/search';
 import { Compartment, EditorState, type Extension } from '@codemirror/state';
 import { EditorView, placeholder } from '@codemirror/view';
-import type { Diagnostic } from '@xmlens/core';
+import type { Diagnostic, XsdCompletionSchema } from '@xmlens/core';
 import { isFileDataTransfer, pickFirstDroppedFile } from '../decodeXml';
 import type { XmlSnippetDefinition } from '../snippets';
 import {
@@ -13,6 +13,7 @@ import {
   createSnippetTransactionSpec,
   createXmlEditorAriaAttributes,
   createXmlEditorExtensions,
+  createXmlLanguageExtension,
   evaluateFileDragEvent,
   hasNonEmptySelection,
   mapDiagnosticsToLint,
@@ -50,6 +51,8 @@ export interface XmlEditor {
   setAriaLabel(label: string): void;
   setPlaceholder(text: string): void;
   setPhrases(phrases: Readonly<Record<string, string>>): void;
+  /** Enables schema-driven element/attribute suggestions for the current tab (`null` disables). */
+  setCompletionSchema(schema: XsdCompletionSchema | null): void;
   setDiagnostics(
     diagnostics: readonly Diagnostic[],
     formatMessageFn: LocalizedDiagnosticFormatter,
@@ -80,6 +83,7 @@ export function mountXmlEditor(options: MountXmlEditorOptions): XmlEditor {
   const ariaLabelCompartment = new Compartment();
   const placeholderCompartment = new Compartment();
   const phrasesCompartment = new Compartment();
+  const languageCompartment = new Compartment();
 
   let currentAriaLabel = options.ariaLabel;
   let currentPlaceholderText = options.placeholderText;
@@ -173,6 +177,7 @@ export function mountXmlEditor(options: MountXmlEditorOptions): XmlEditor {
         placeholderCompartment,
         phrases: currentPhrases,
         phrasesCompartment,
+        languageCompartment,
         extraExtensions,
       }),
     });
@@ -342,6 +347,12 @@ export function mountXmlEditor(options: MountXmlEditorOptions): XmlEditor {
       currentPhrases = phrases;
       view.dispatch({
         effects: phrasesCompartment.reconfigure(EditorState.phrases.of(phrases)),
+      });
+    },
+
+    setCompletionSchema(schema: XsdCompletionSchema | null): void {
+      view.dispatch({
+        effects: languageCompartment.reconfigure(createXmlLanguageExtension(schema)),
       });
     },
 

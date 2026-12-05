@@ -723,5 +723,11 @@
   "profile.schemaNote.xliff12": "OASIS が公開する XLIFF 1.2 コアの XML スキーマ。",
   "profile.schemaNote.xliff2": "OASIS が公開する XLIFF 2.x コアの XML スキーマ。",
   "profile.schemaNote.legalruleml": "OASIS が公開する LegalRuleML コアの XML スキーマ。",
-  "profile.schemaNote.cvrf": "OASIS が公開する CVRF 1.2 の XML スキーマ。"
+  "profile.schemaNote.cvrf": "OASIS が公開する CVRF 1.2 の XML スキーマ。",
+  "xsd.complete.note": "入力候補: 選択したスキーマの要素名・属性名を、現在のタブで入力中に候補表示します（名前はローカル名で照合し、名前空間は無視します）。",
+  "xsd.complete.use": "このスキーマから候補表示",
+  "xsd.complete.off": "入力候補をオフ",
+  "xsd.complete.enabled": "このタブで入力候補をオンにしました（要素名 {count} 件）。「<」を入力するか Ctrl+Space を押してください。",
+  "xsd.complete.disabled": "このタブの入力候補をオフにしました。",
+  "xsd.complete.schemaError": "入力候補を作成できませんでした。スキーマを読み込めないか、スキーマ文書として正しくありません。"
 }

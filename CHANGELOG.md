@@ -7,6 +7,22 @@ This changelog separates **development changelog versions** (`DEV-NNNN`, monoton
 
 (none)
 
+## [DEV-0077] - 2026-12-05
+
+- **Sync:** direct
+- **Tool:** Claude Code
+- **Refs:** packages/core/src/xsdCompletion.ts, packages/app/src/editor/xmlEditorCore.ts, packages/app/src/editor/xmlEditor.ts, packages/app/src/app/xsdValidation.ts, packages/app/src/app/xsdDialogDom.ts, tests/e2e/xsdCompletion.spec.ts, locales/en.json, locales/ja.json
+
+### Added
+
+- **Schema-driven completion (M5 P1):** the XSD dialog has "Suggest from this schema" / "Turn off suggestions" buttons. `buildXsdCompletionSchema` (`@xmlens/core`, DOM-free) flattens an XSD 1.0 closure (named types, groups, attribute groups, extension bases, element refs, enumerations, `xs:boolean`) into per-element children and attributes; the editor feeds it to `@codemirror/lang-xml` through a language compartment and `@codemirror/autocomplete`. Suggestions are opt-in per tab, so default typing is unchanged. Names are matched by local name (namespaces ignored), and content-model order and cardinality are not enforced; both are stated in the dialog.
+- **Dependency:** `@codemirror/autocomplete` added to `packages/app` (MIT; already in the lockfile transitively as a `@codemirror/lang-xml` dependency).
+- **Tests:** `packages/core/src/xsdCompletion.test.ts` and `tests/e2e/xsdCompletion.spec.ts` (element, attribute, and enumerated value suggestions, axe; `en`/`ja`). Japanese wording is marked `needs-ja-review`.
+
+### Changed
+
+- `runXsdValidation` schema selection was extracted into a shared `resolveBuild` helper (behavior unchanged).
+
 ## [DEV-0076] - 2026-12-05
 
 - **Sync:** direct

@@ -723,5 +723,11 @@
   "profile.schemaNote.xliff12": "XLIFF 1.2 core XML Schema, published by OASIS.",
   "profile.schemaNote.xliff2": "XLIFF 2.x core XML Schema, published by OASIS.",
   "profile.schemaNote.legalruleml": "LegalRuleML core XML Schema, published by OASIS.",
-  "profile.schemaNote.cvrf": "CVRF 1.2 XML Schema, published by OASIS."
+  "profile.schemaNote.cvrf": "CVRF 1.2 XML Schema, published by OASIS.",
+  "xsd.complete.note": "Suggestions: offer element and attribute names from the selected schema while typing in the current tab (names are matched by local name; namespaces are ignored).",
+  "xsd.complete.use": "Suggest from this schema",
+  "xsd.complete.off": "Turn off suggestions",
+  "xsd.complete.enabled": "Suggestions are on for this tab ({count} element names). Type \"<\" or press Ctrl+Space.",
+  "xsd.complete.disabled": "Suggestions are off for this tab.",
+  "xsd.complete.schemaError": "Could not build suggestions: the schema could not be loaded or is not a valid schema document."
 }

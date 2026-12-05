@@ -145,7 +145,27 @@ export function buildXsdDom() {
   scenarioNameField.append(scenarioNameLabel, scenarioNameRow);
   projectSection.append(projectInfo, projectRootField, scenarioField, scenarioNameField);
 
-  body.append(intro, sourceField, localSection, projectSection, statusLine);
+  const completeNote = createEl('p', { attrs: { id: 'xsd-complete-note' } });
+  const completeUseBtn = createEl('button', {
+    className: 'tb-btn',
+    attrs: { id: 'xsd-complete-use', type: 'button' },
+  });
+  const completeOffBtn = createEl('button', {
+    className: 'tb-btn',
+    attrs: { id: 'xsd-complete-off', type: 'button' },
+  });
+  const completeRow = createEl('div', { className: 'xsd-row' });
+  completeRow.append(completeUseBtn, completeOffBtn);
+
+  body.append(
+    intro,
+    sourceField,
+    localSection,
+    projectSection,
+    completeNote,
+    completeRow,
+    statusLine,
+  );
 
   const footer = createEl('div', { className: 'about-footer save-footer' });
   const closeBtn = createEl('button', {
@@ -177,6 +197,9 @@ export function buildXsdDom() {
     statusLine,
     closeBtn,
     validateBtn,
+    completeNote,
+    completeUseBtn,
+    completeOffBtn,
     sourceField,
     sourceLabel,
     sourceSelect,

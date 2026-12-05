@@ -204,3 +204,11 @@ export {
   type ReferenceGraphResult,
   type ReferenceTarget,
 } from './referenceGraph';
+export {
+  buildXsdCompletionSchema,
+  type XsdCompletionAttribute,
+  type XsdCompletionElement,
+  type XsdCompletionOptions,
+  type XsdCompletionResult,
+  type XsdCompletionSchema,
+} from './xsdCompletion';

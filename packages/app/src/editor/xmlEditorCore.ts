@@ -1,5 +1,6 @@
 import { defaultKeymap, history, historyKeymap, isolateHistory } from '@codemirror/commands';
-import { xml } from '@codemirror/lang-xml';
+import { autocompletion } from '@codemirror/autocomplete';
+import { xml, type ElementSpec } from '@codemirror/lang-xml';
 import {
   bracketMatching,
   foldGutter,
@@ -27,7 +28,7 @@ import {
   placeholder,
 } from '@codemirror/view';
 import { tags } from '@lezer/highlight';
-import type { Diagnostic, MessageCatalog } from '@xmlens/core';
+import type { Diagnostic, MessageCatalog, XsdCompletionSchema } from '@xmlens/core';
 import type { XmlSnippetDefinition } from '../snippets';
 
 export type ProgrammaticDocChangeSource = 'format';
@@ -457,6 +458,27 @@ export const xmlEditorTheme = EditorView.theme({
   },
 });
 
+/**
+ * Language support for the editor. With a schema the editor also offers element and attribute
+ * suggestions (opt-in so plain typing and Enter behave exactly as without a schema).
+ */
+export function createXmlLanguageExtension(schema: XsdCompletionSchema | null): Extension {
+  if (schema === null) {
+    return xml({ autoCloseTags: false });
+  }
+  const roots = new Set(schema.roots);
+  const elements: ElementSpec[] = schema.elements.map((e) => ({
+    name: e.name,
+    children: [...e.children],
+    attributes: e.attributes.map((a) => ({
+      name: a.name,
+      ...(a.values !== undefined ? { values: [...a.values] } : {}),
+    })),
+    ...(roots.has(e.name) ? { top: true } : {}),
+  }));
+  return [autocompletion(), xml({ autoCloseTags: false, elements })];
+}
+
 export interface XmlEditorExtensionOptions {
   readonly ariaLabel: string;
   readonly ariaLabelCompartment: Compartment;
@@ -464,6 +486,7 @@ export interface XmlEditorExtensionOptions {
   readonly placeholderCompartment: Compartment;
   readonly phrases: Readonly<Record<string, string>>;
   readonly phrasesCompartment: Compartment;
+  readonly languageCompartment: Compartment;
   readonly extraExtensions?: readonly Extension[];
 }
 
@@ -485,7 +508,7 @@ export function createXmlEditorExtensions(options: XmlEditorExtensionOptions): E
     bracketMatching(),
     syntaxHighlighting(xmlEditorHighlightStyle),
     xmlEditorTheme,
-    xml({ autoCloseTags: false }),
+    options.languageCompartment.of(createXmlLanguageExtension(null)),
     linter(null),
     search({ top: true }),
     keymap.of([...defaultKeymap, ...historyKeymap, ...foldKeymap, ...searchKeymap, ...lintKeymap]),
