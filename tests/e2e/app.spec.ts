@@ -277,6 +277,11 @@ for (const locale of LOCALES) {
       await expect(page.locator('#side-tab-diagnostics')).toBeFocused();
       expect(await readEditorText(page)).toBe(beforeTabText);
 
+      // The repair report controls sit between the side tabs and the diagnostics list.
+      await page.keyboard.press('Tab');
+      await expect(page.locator('#repair-copy')).toBeFocused();
+      await page.keyboard.press('Tab');
+      await expect(page.locator('#repair-save')).toBeFocused();
       await page.keyboard.press('Tab');
       await expect(firstDiagBtn).toBeFocused();
       expect(await readEditorText(page)).toBe(beforeTabText);
