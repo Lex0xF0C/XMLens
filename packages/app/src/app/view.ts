@@ -274,6 +274,7 @@ export function createView(
       ctx.dom.xsd.openBtn,
       ctx.dom.dtd.openBtn,
       ctx.dom.schematron.openBtn,
+      ctx.dom.xslt.openBtn,
     ]) {
       btn.disabled = isHugeTab;
     }
