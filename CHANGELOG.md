@@ -7,6 +7,22 @@ This changelog separates **development changelog versions** (`DEV-NNNN`, monoton
 
 (none)
 
+## [DEV-0075] - 2026-12-05
+
+- **Sync:** direct
+- **Tool:** Claude Code
+- **Refs:** packages/project/src/zip.ts, packages/workers/src/zipWorker.ts, packages/workers/src/zipClient.ts, packages/workers/src/zipProtocol.ts, packages/app/src/app/bindExplorer.ts, tests/e2e/zip.spec.ts, docs/adr/0022-zip-import-export.md, locales/en.json, locales/ja.json
+
+### Added
+
+- **ZIP import/export for Projects (`ADR-0022`):** Project Explorer gained **Import ZIP...** and **Export ZIP** buttons. `readZip`/`writeZip` in `@xmlens/project` wrap `fflate` (MIT, exact version) with XMLens-side hardening: entry-count cap, declared and actual size caps, compression-ratio check, Zip64/encrypted/duplicate/unsupported-entry rejection, own CRC-32 verification, and a lenient UTF-8 name decoder (the package stays DOM-free). Extraction and export run in a short-lived `zipWorker` (60 s timeout, terminated per call). Extracted names go through the existing import planner (NFC, zip-slip rejection, ignored folders, import caps, case-collision warning). Export is deterministic and includes `xmlens.project.json`. New `explorer.*` locale keys (en/ja, Japanese marked `needs-ja-review`).
+- **Tests:** `packages/project/src/zip.test.ts` (round trip, determinism, limits, zip bomb, forged size header, CRC corruption, hostile names) and `tests/e2e/zip.spec.ts` (import, hostile path skipped, export bytes identical, non-ZIP and empty archive messages, axe; `en`/`ja`).
+
+### Changed
+
+- **Import feedback:** importing an archive or file list with nothing importable now reports `explorer.status.importNothing` instead of leaving the previous status.
+- **Documentation:** `docs/feature-matrix.md` and `docs/IMPLEMENTATION_PLAN.md` open decision #12 record the maintainer's decision to adopt `fflate`.
+
 ## [DEV-0074] - 2026-12-05
 
 - **Sync:** direct

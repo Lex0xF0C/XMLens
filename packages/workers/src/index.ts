@@ -161,3 +161,16 @@ export {
   type DiffResponse,
   type DiffSuccessResponse,
 } from './diffProtocol';
+export {
+  createZipWorkerClient,
+  DEFAULT_ZIP_TIMEOUT_MS,
+  type ZipCallResult,
+  type ZipWorkerClient,
+} from './zipClient';
+export {
+  isZipRequest,
+  isZipResponse,
+  ZIP_PROTOCOL_VERSION,
+  type ZipRequest,
+  type ZipResponse,
+} from './zipProtocol';

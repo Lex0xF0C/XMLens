@@ -132,3 +132,15 @@ export {
   findNonAsciiSchemaReferences,
   toEngineFileMap,
 } from './engineFileMap';
+
+export {
+  crc32,
+  DEFAULT_ZIP_LIMITS,
+  readZip,
+  writeZip,
+  type ReadZipResult,
+  type ZipEntry,
+  type ZipErrorCode,
+  type ZipInputFile,
+  type ZipLimits,
+} from './zip';

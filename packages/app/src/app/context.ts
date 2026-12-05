@@ -14,6 +14,7 @@ import {
   createWellFormednessWorkerClient,
   createXPathWorkerClient,
   createDiffWorkerClient,
+  createZipWorkerClient,
   createXsdWorkerClient,
   createXsltWorkerClient,
 } from '@xmlens/workers';
@@ -210,6 +211,7 @@ export interface AppClients {
   readonly schematronWorkerClient: ReturnType<typeof createSchematronWorkerClient>;
   readonly xsltWorkerClient: ReturnType<typeof createXsltWorkerClient>;
   readonly diffWorkerClient: ReturnType<typeof createDiffWorkerClient>;
+  readonly zipWorkerClient: ReturnType<typeof createZipWorkerClient>;
 }
 
 export interface AppStores {
@@ -313,6 +315,13 @@ export function createAppContext(): AppContext {
     diffWorkerClient: createDiffWorkerClient(
       () =>
         new Worker(new URL('../../../workers/src/diffWorker.ts', import.meta.url), {
+          type: 'module',
+        }),
+    ),
+    // One short-lived worker per ZIP import/export (hardened reader, ADR-0022).
+    zipWorkerClient: createZipWorkerClient(
+      () =>
+        new Worker(new URL('../../../workers/src/zipWorker.ts', import.meta.url), {
           type: 'module',
         }),
     ),

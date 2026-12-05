@@ -22,6 +22,7 @@ This file lists third-party open-source runtime dependencies bundled into XMLens
 | `@preact/signals-core`       | `1.14.5` | `MIT`   | https://github.com/preactjs/signals                             |
 | `@pretextbook/libxslt-wasm`  | `0.1.1`  | `MIT`   | github:oscarlevin/libxslt-wasm                                  |
 | `crelt`                      | `1.0.7`  | `MIT`   | git+https://code.haverbeke.berlin/marijn/crelt.git              |
+| `fflate`                     | `0.8.3`  | `MIT`   | https://github.com/101arrowz/fflate                             |
 | `libxml2-wasm`               | `0.7.2`  | `MIT`   | git@github.com:jameslan/libxml2-wasm.git                        |
 | `preact`                     | `11.2.0` | `MIT`   | git+https://github.com/preactjs/preact.git                      |
 | `saxes`                      | `6.0.0`  | `ISC`   | https://github.com/lddubeau/saxes.git                           |
@@ -675,6 +676,38 @@ AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
 LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
 OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN
 THE SOFTWARE.
+```
+
+## fflate@0.8.3
+
+- **License:** `MIT`
+- **Author:** Arjun Barrett <arjunbarrett@gmail.com>
+- **Source:** https://github.com/101arrowz/fflate
+
+License text (`LICENSE`):
+
+```text
+MIT License
+
+Copyright (c) 2026 Arjun Barrett
+
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the "Software"), to deal
+in the Software without restriction, including without limitation the rights
+to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in all
+copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+SOFTWARE.
 ```
 
 ## libxml2-wasm@0.7.2

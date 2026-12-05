@@ -21,6 +21,7 @@ import {
   type ProjectInfo,
 } from '../projectStorage/indexedDbFs';
 import { planImport, totalSkipped } from '../project/importEntries';
+import { triggerBlobDownload } from '../saveXml';
 import type { ProjectContext } from '../project/projectContext';
 import {
   baseName,
@@ -50,6 +51,9 @@ interface StatusMessage {
 
 type PendingConfirm =
   { readonly type: 'project' } | { readonly type: 'file'; readonly path: string };
+
+/** Largest ZIP file accepted for import before it is even handed to the worker. */
+const ZIP_MAX_ARCHIVE_BYTES = 128 * 1024 * 1024;
 
 function readStorage(key: string): string | null {
   try {
@@ -124,9 +128,18 @@ export function createExplorer(
   const newBtn = makeBtn('explorer-new-button');
   const importFolderBtn = makeBtn('explorer-import-folder-button');
   const importFilesBtn = makeBtn('explorer-import-files-button');
+  const importZipBtn = makeBtn('explorer-import-zip-button');
+  const exportZipBtn = makeBtn('explorer-export-zip-button');
   const deleteProjectBtn = makeBtn('explorer-delete-project-button');
   const actionRow = createEl('div', { className: 'explorer-row' });
-  actionRow.append(newBtn, importFolderBtn, importFilesBtn, deleteProjectBtn);
+  actionRow.append(
+    newBtn,
+    importFolderBtn,
+    importFilesBtn,
+    importZipBtn,
+    exportZipBtn,
+    deleteProjectBtn,
+  );
 
   const folderInput = createEl('input', {
     className: 'explorer-file-input',
@@ -140,6 +153,17 @@ export function createExplorer(
       id: 'explorer-files-input',
       type: 'file',
       multiple: '',
+      tabindex: '-1',
+      'aria-hidden': 'true',
+    },
+  });
+
+  const zipInput = createEl('input', {
+    className: 'explorer-file-input',
+    attrs: {
+      id: 'explorer-zip-input',
+      type: 'file',
+      accept: '.zip,application/zip',
       tabindex: '-1',
       'aria-hidden': 'true',
     },
@@ -206,6 +230,7 @@ export function createExplorer(
     actionRow,
     folderInput,
     filesInput,
+    zipInput,
     newForm,
     confirmRow,
     statusBox,
@@ -278,9 +303,11 @@ export function createExplorer(
 
   const syncDisabled = (): void => {
     const hasProject = currentId !== null;
-    for (const btn of [newBtn, importFolderBtn, importFilesBtn]) {
+    for (const btn of [newBtn, importFolderBtn, importFilesBtn, importZipBtn]) {
       btn.disabled = busy;
     }
+    exportZipBtn.disabled = busy || !hasProject || entries.length === 0;
+    exportZipBtn.hidden = !hasProject;
     projectSelect.disabled = busy || projects.length === 0;
     deleteProjectBtn.disabled = busy || !hasProject;
     deleteProjectBtn.hidden = !hasProject;
@@ -484,24 +511,30 @@ export function createExplorer(
     return info;
   };
 
-  const importFiles = async (files: readonly File[], isFolder: boolean): Promise<void> => {
-    if (files.length === 0 || !db) {
+  interface ImportItem {
+    readonly path: string;
+    readonly size: number;
+    readonly bytes: () => Promise<Uint8Array>;
+  }
+
+  /** Writes planned items into the current (or a new) Project; shared by folder, files, and ZIP. */
+  const importItems = async (
+    items: readonly ImportItem[],
+    options: { readonly stripSharedRoot: boolean; readonly fallbackName: string },
+  ): Promise<void> => {
+    if (!db) {
       return;
     }
     const plan = planImport(
-      files.map((f) => ({
-        path: isFolder && f.webkitRelativePath ? f.webkitRelativePath : f.name,
-        size: f.size,
-      })),
-      { stripSharedRoot: isFolder },
+      items.map((i) => ({ path: i.path, size: i.size })),
+      { stripSharedRoot: options.stripSharedRoot },
     );
     if (plan.accepted.length === 0) {
       setStatus({ key: 'explorer.status.importNothing', kind: 'warning' });
       return;
     }
     if (!currentId) {
-      const name = plan.strippedRoot ?? t('explorer.defaultProjectName');
-      await createNewProject(name);
+      await createNewProject(plan.strippedRoot ?? options.fallbackName);
     }
     const id = currentId;
     if (!id) {
@@ -512,12 +545,11 @@ export function createExplorer(
     let written = 0;
     let failed = 0;
     for (const item of plan.accepted) {
-      const file = files[item.index];
-      if (!file) {
+      const source = items[item.index];
+      if (!source) {
         continue;
       }
-      const bytes = new Uint8Array(await file.arrayBuffer());
-      const result = await fs.write(item.path, bytes);
+      const result = await fs.write(item.path, await source.bytes());
       if (result.ok) {
         written++;
       } else {
@@ -541,6 +573,102 @@ export function createExplorer(
     } else {
       setStatus({ key: 'explorer.status.imported', params: { count: written }, kind: 'info' });
     }
+  };
+
+  const importFiles = (files: readonly File[], isFolder: boolean): Promise<void> =>
+    importItems(
+      files.map((f) => ({
+        path: isFolder && f.webkitRelativePath ? f.webkitRelativePath : f.name,
+        size: f.size,
+        bytes: async () => new Uint8Array(await f.arrayBuffer()),
+      })),
+      { stripSharedRoot: isFolder, fallbackName: t('explorer.defaultProjectName') },
+    );
+
+  const importZip = async (file: File): Promise<void> => {
+    if (file.size > ZIP_MAX_ARCHIVE_BYTES) {
+      setStatus({ key: 'explorer.status.zipTooLarge', kind: 'error' });
+      return;
+    }
+    setStatus({ key: 'explorer.status.zipReading', kind: 'info' });
+    renderStatus();
+    const bytes = new Uint8Array(await file.arrayBuffer());
+    const outcome = await ctx.clients.zipWorkerClient.read(bytes);
+    if (outcome.status === 'cancelled') {
+      return;
+    }
+    if (outcome.status === 'timeout') {
+      setStatus({ key: 'explorer.status.zipTimeout', kind: 'error' });
+      return;
+    }
+    if (outcome.status === 'error') {
+      setStatus({
+        key: 'explorer.status.zipFailed',
+        params: { detail: outcome.message },
+        kind: 'error',
+      });
+      return;
+    }
+    const read = outcome.value;
+    if (!read.ok) {
+      setStatus({
+        key: 'explorer.status.zipRejected',
+        params: { reason: t(`explorer.zipError.${read.code}`), detail: read.detail ?? '' },
+        kind: 'error',
+      });
+      return;
+    }
+    await importItems(
+      read.entries.map((e) => ({
+        path: e.name,
+        size: e.bytes.length,
+        bytes: () => Promise.resolve(e.bytes),
+      })),
+      {
+        stripSharedRoot: true,
+        fallbackName: file.name.replace(/\.zip$/i, '') || t('explorer.defaultProjectName'),
+      },
+    );
+  };
+
+  const exportZip = async (): Promise<void> => {
+    const id = currentId;
+    if (!id || entries.length === 0) {
+      return;
+    }
+    const fs = fsFor(id);
+    const files: { path: string; bytes: Uint8Array }[] = [];
+    for (const entry of entries) {
+      const read = await fs.read(entry.path);
+      if (!read.ok) {
+        setStatus({
+          key: 'explorer.status.openFailed',
+          params: { path: entry.path },
+          kind: 'error',
+        });
+        return;
+      }
+      files.push({ path: entry.path, bytes: read.bytes });
+    }
+    const outcome = await ctx.clients.zipWorkerClient.write(files);
+    if (outcome.status !== 'ok') {
+      setStatus({
+        key: 'explorer.status.zipFailed',
+        params: { detail: outcome.status === 'error' ? outcome.message : outcome.status },
+        kind: 'error',
+      });
+      return;
+    }
+    triggerBlobDownload(
+      outcome.value,
+      `${currentProject()?.name || 'project'}.zip`,
+      'application/zip',
+    );
+    setStatus({
+      key: 'explorer.status.zipExported',
+      params: { count: files.length },
+      kind: 'info',
+    });
   };
 
   /** Opens `path` in an editor tab, or switches to the tab already bound to it. */
@@ -733,6 +861,28 @@ export function createExplorer(
     });
   });
 
+  importZipBtn.addEventListener('click', () => {
+    zipInput.value = '';
+    zipInput.click();
+  });
+  zipInput.addEventListener('change', () => {
+    const file = zipInput.files?.[0];
+    if (!file) {
+      return;
+    }
+    void guarded(async () => {
+      await ensureInitialized();
+      await importZip(file);
+      renderAll();
+    });
+  });
+  exportZipBtn.addEventListener('click', () => {
+    void guarded(async () => {
+      await exportZip();
+      renderAll();
+    });
+  });
+
   deleteProjectBtn.addEventListener('click', () => {
     pendingConfirm = { type: 'project' };
     renderConfirm();
@@ -916,6 +1066,8 @@ export function createExplorer(
     newBtn.textContent = t('explorer.action.new');
     importFolderBtn.textContent = t('explorer.action.importFolder');
     importFilesBtn.textContent = t('explorer.action.importFiles');
+    importZipBtn.textContent = t('explorer.action.importZip');
+    exportZipBtn.textContent = t('explorer.action.exportZip');
     deleteProjectBtn.textContent = t('explorer.action.deleteProject');
     nameLabel.textContent = t('explorer.nameLabel');
     createBtn.textContent = t('explorer.action.create');
