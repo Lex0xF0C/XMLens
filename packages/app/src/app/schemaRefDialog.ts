@@ -33,6 +33,7 @@ import { createNotesView } from './schemaRef/notesView';
 import { createSampleView } from './schemaRef/sampleView';
 import { createVocabularyView } from './schemaRef/vocabularyView';
 import { createVersionsView } from './schemaRef/versionsView';
+import { createReachView } from './schemaRef/reachView';
 import { createRelationsView } from './schemaRef/relationsView';
 import { createWhereView } from './schemaRef/whereView';
 import type { AppActions, AppContext } from './context';
@@ -186,6 +187,7 @@ export function createSchemaRefDialog(ctx: AppContext): Pick<AppActions, 'applyS
       ['card', createCardView(env)],
       ['where', createWhereView(env)],
       ['relations', createRelationsView(env)],
+      ['reach', createReachView(env)],
       ['lineage', createLineageView(env)],
       ['compare', createCompareView(env)],
       ['versions', createVersionsView(env)],

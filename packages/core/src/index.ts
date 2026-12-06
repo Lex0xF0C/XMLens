@@ -303,6 +303,15 @@ export {
   type XsdReviewInput,
 } from './xsdReview';
 export {
+  analyzeReachability,
+  suggestRootElements,
+  type ReachCategory,
+  type ReachItem,
+  type ReachOptions,
+  type ReachResult,
+  type UnusedType,
+} from './xsdReach';
+export {
   NOTE_MARKS,
   mergeNotes,
   notesToCsv,

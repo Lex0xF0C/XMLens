@@ -4,6 +4,7 @@ export const SCHEMA_REF_TABS = [
   'card',
   'where',
   'relations',
+  'reach',
   'lineage',
   'compare',
   'versions',
