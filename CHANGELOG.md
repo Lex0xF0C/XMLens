@@ -5,6 +5,11 @@ This changelog separates **development changelog versions** (`DEV-NNNN`, monoton
 
 ## [Pending]
 
+(none)
+
+## [DEV-0092] - 2026-12-06
+
+- **Sync:** direct
 - **Tool:** Claude Code
 - **Refs:** packages/core/src/xsdReview.ts, packages/core/src/xsdVersionDiff.ts, packages/app/src/app/schemaRef/reviewSection.ts, packages/app/src/app/schemaRef/versionsView.ts, locales/en.json, locales/ja.json, docs/feature-matrix.md
 
