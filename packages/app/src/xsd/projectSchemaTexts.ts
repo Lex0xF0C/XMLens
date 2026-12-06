@@ -52,3 +52,56 @@ export async function loadProjectSchemaClosure(
       .map(([, bytes]) => decoder.decode(bytes)),
   };
 }
+
+/** Paths of XML files in the current Project that can serve as instance documents. */
+export async function listProjectInstancePaths(ctx: AppContext): Promise<string[]> {
+  const project = await ctx.actions.loadProjectContext();
+  if (project === null) return [];
+  return project.paths
+    .filter(
+      (p) =>
+        /\.xml$/i.test(p) && !/(^|\/)catalog[^/]*\.xml$/i.test(p) && p !== 'xmlens.project.json',
+    )
+    .sort();
+}
+
+/** UTF-8 text of a Project file, or `undefined` when it cannot be read. */
+export async function loadProjectFileText(
+  ctx: AppContext,
+  path: string,
+): Promise<string | undefined> {
+  const project = await ctx.actions.loadProjectContext();
+  if (project === null) return undefined;
+  const r = await project.fs.read(path);
+  return r.ok ? new TextDecoder('utf-8').decode(r.bytes) : undefined;
+}
+
+export interface UnresolvedSchemaRef {
+  readonly ref: string;
+  readonly from: string;
+  readonly kind: string;
+  readonly reason: string;
+}
+
+/** `xs:include`/`xs:import` targets of the active tab's Project schema that could not be loaded. */
+export async function loadUnresolvedSchemaRefs(ctx: AppContext): Promise<UnresolvedSchemaRef[]> {
+  const { state, actions } = ctx;
+  const binding = state.projectBindings.get(state.tabsManager.activeTabId);
+  const project = binding === undefined ? null : await actions.loadProjectContext();
+  if (binding === undefined || project === null || binding.projectId !== project.projectId) {
+    return [];
+  }
+  const built = await buildProjectXsdBundle(
+    project.fs,
+    project.manifest,
+    project.paths,
+    binding.path,
+  );
+  if (!built.ok) return [];
+  return built.bundle.unresolved.map((u) => ({
+    ref: u.ref,
+    from: u.from,
+    kind: u.kind,
+    reason: u.reason,
+  }));
+}

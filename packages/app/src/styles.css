@@ -2199,3 +2199,18 @@ select {
   border-left: 3px solid var(--focus-ring);
   font-weight: 600;
 }
+
+.ref-missing-item {
+  border: 1px dashed currentColor;
+  padding: 2px 6px;
+  margin: 2px 0;
+  list-style: none;
+}
+
+.ref-missing-list {
+  padding-left: 0;
+}
+
+.ref-val-notlisted {
+  font-weight: 600;
+}

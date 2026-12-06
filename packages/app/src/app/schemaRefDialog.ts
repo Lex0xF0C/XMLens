@@ -18,7 +18,10 @@ import {
 } from '@xmlens/core';
 import { triggerBlobDownload } from '../saveXml';
 import {
+  listProjectInstancePaths,
   listProjectSchemaPaths,
+  loadProjectFileText,
+  loadUnresolvedSchemaRefs,
   loadProjectSchemaClosure,
   loadProjectSchemaTexts,
 } from '../xsd/projectSchemaTexts';
@@ -35,6 +38,7 @@ import { createVocabularyView } from './schemaRef/vocabularyView';
 import { createVersionsView } from './schemaRef/versionsView';
 import { createExtensionView } from './schemaRef/extensionView';
 import { createProfileView } from './schemaRef/profileView';
+import { createValuesView } from './schemaRef/valuesView';
 import { createReachView } from './schemaRef/reachView';
 import { createRelationsView } from './schemaRef/relationsView';
 import { createWhereView } from './schemaRef/whereView';
@@ -183,6 +187,9 @@ export function createSchemaRefDialog(ctx: AppContext): Pick<AppActions, 'applyS
       say,
       requestImport,
       listProjectSchemas: () => listProjectSchemaPaths(ctx),
+      listProjectInstances: () => listProjectInstancePaths(ctx),
+      loadProjectText: (path) => loadProjectFileText(ctx, path),
+      unresolvedImports: () => loadUnresolvedSchemaRefs(ctx),
       loadProjectSchema: (path) => loadProjectSchemaClosure(ctx, path),
     };
     views = new Map<SchemaRefTab, RefView>([
@@ -192,6 +199,7 @@ export function createSchemaRefDialog(ctx: AppContext): Pick<AppActions, 'applyS
       ['reach', createReachView(env)],
       ['extension', createExtensionView(env)],
       ['profile', createProfileView(env)],
+      ['values', createValuesView(env)],
       ['lineage', createLineageView(env)],
       ['compare', createCompareView(env)],
       ['versions', createVersionsView(env)],

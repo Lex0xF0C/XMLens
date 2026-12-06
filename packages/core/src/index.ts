@@ -303,6 +303,16 @@ export {
   type XsdReviewInput,
 } from './xsdReview';
 export {
+  listEnumerationTypes,
+  reconcileVocabulary,
+  scanAttributeValues,
+  type AttributeUsage,
+  type EnumerationType,
+  type ScanResult,
+  type ValueRow,
+  type VocabularyReport,
+} from './xsdVocabulary';
+export {
   buildProfileTable,
   type ProfileAttribute,
   type ProfileCell,

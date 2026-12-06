@@ -7,6 +7,7 @@ export const SCHEMA_REF_TABS = [
   'reach',
   'extension',
   'profile',
+  'values',
   'lineage',
   'compare',
   'versions',

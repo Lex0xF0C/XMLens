@@ -119,6 +119,13 @@ export interface RefEnv {
   /** Paths of `.xsd` files in the current Project, for choosing an earlier version. */
   readonly listProjectSchemas: () => Promise<string[]>;
   /** Text of a Project schema and its include/import closure. */
+  /** Paths of XML files in the current Project (candidate instance documents). */
+  readonly listProjectInstances: () => Promise<string[]>;
+  readonly loadProjectText: (path: string) => Promise<string | undefined>;
+  /** Includes/imports of the active tab's Project schema that could not be loaded. */
+  readonly unresolvedImports: () => Promise<
+    { ref: string; from: string; kind: string; reason: string }[]
+  >;
   readonly loadProjectSchema: (
     path: string,
   ) => Promise<{ text: string; additional: string[] } | undefined>;
