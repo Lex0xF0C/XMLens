@@ -3,6 +3,7 @@ import { createEl } from './dom';
 export const SCHEMA_REF_TABS = [
   'card',
   'where',
+  'relations',
   'lineage',
   'compare',
   'versions',

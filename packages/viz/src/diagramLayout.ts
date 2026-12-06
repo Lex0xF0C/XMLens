@@ -279,3 +279,58 @@ export function layoutLayeredGraph(
     links,
   };
 }
+
+/**
+ * Lays out boxes in given columns (left to right), each column centred vertically on the tallest
+ * one, in the order given. Links run from `from`'s right edge to `to`'s left edge; a link inside one
+ * column joins the two right edges. Used for "parents | centre | children" neighbourhood diagrams.
+ */
+export function layoutColumns(
+  columns: readonly (readonly DiagramBoxInput[])[],
+  edges: readonly DiagramLinkInput[],
+): DiagramLayout {
+  const rowStep = DIAGRAM_BOX_HEIGHT + DIAGRAM_ROW_GAP;
+  const tallest = Math.max(1, ...columns.map((c) => c.length));
+  const innerHeight = tallest * rowStep - DIAGRAM_ROW_GAP;
+  const boxes: DiagramBox[] = [];
+  const byId = new Map<string, DiagramBox>();
+  let x = DIAGRAM_MARGIN;
+  for (const column of columns) {
+    const width = Math.max(72, ...column.map(boxWidth));
+    const colHeight = column.length * rowStep - DIAGRAM_ROW_GAP;
+    const top = DIAGRAM_MARGIN + (innerHeight - Math.max(colHeight, 0)) / 2;
+    column.forEach((node, row) => {
+      const box: DiagramBox = {
+        ...node,
+        x,
+        y: top + row * rowStep,
+        width,
+        height: DIAGRAM_BOX_HEIGHT,
+      };
+      boxes.push(box);
+      byId.set(node.id, box);
+    });
+    x += width + DIAGRAM_COLUMN_GAP;
+  }
+  const links: DiagramLink[] = [];
+  for (const e of edges) {
+    const a = byId.get(e.from);
+    const b = byId.get(e.to);
+    if (!a || !b || a === b) continue;
+    const same = a.x === b.x;
+    const back = b.x < a.x;
+    links.push({
+      ...e,
+      x1: back ? a.x : a.x + a.width,
+      y1: a.y + a.height / 2,
+      x2: same ? b.x + b.width : back ? b.x + b.width : b.x,
+      y2: b.y + b.height / 2,
+    });
+  }
+  return {
+    width: Math.max(x - DIAGRAM_COLUMN_GAP + DIAGRAM_MARGIN, 2 * DIAGRAM_MARGIN + 72),
+    height: innerHeight + 2 * DIAGRAM_MARGIN,
+    boxes,
+    links,
+  };
+}

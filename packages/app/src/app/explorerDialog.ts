@@ -90,6 +90,8 @@ export function createExplorerDialog(
         return `${n.label} (${t('explorer.kind.recursive')})`;
       case 'external':
         return `${n.label} (${t('explorer.kind.external')})`;
+      case 'repeat':
+        return `${n.label} (${t('explorer.kind.repeat')})`;
       default:
         return n.label;
     }

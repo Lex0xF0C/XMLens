@@ -38,7 +38,10 @@ function toTree(node: XsdDiagramNode): DiagramTreeInput {
     id: String(node.id),
     label: `${prefix}${node.label}${card}`,
     ...(node.typeLabel !== undefined ? { sublabel: node.typeLabel } : {}),
-    kind: node.kind === 'recursive' || node.kind === 'external' ? 'recursive' : node.kind,
+    kind:
+      node.kind === 'recursive' || node.kind === 'external' || node.kind === 'repeat'
+        ? 'recursive'
+        : node.kind,
     dashed:
       node.minOccurs === '0' || (node.kind === 'attribute' && node.required !== true) || group,
     children: node.children.map(toTree),
@@ -136,6 +139,7 @@ export function createDiagramDialog(ctx: AppContext): Pick<AppActions, 'applyDia
     const additionalSchemas = await loadProjectSchemaTexts(ctx);
     if (seq !== renderSeq) return;
     const result = buildXsdDiagram(text, {
+      collapseRepeats: true,
       ...(wanted === undefined ? {} : { rootElement: wanted }),
       additionalSchemas,
     });

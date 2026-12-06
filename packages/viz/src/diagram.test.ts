@@ -67,3 +67,24 @@ describe('buildDiagramSvgDocument', () => {
     expect(buildDiagramSvgDocument(layout, { title: 'T<' })).toBe(svg);
   });
 });
+
+describe('layoutColumns', () => {
+  it('centres short columns and routes links left to right', async () => {
+    const { layoutColumns } = await import('./diagramLayout');
+    const box = (id: string) => ({ id, label: id, kind: 'element' });
+    const layout = layoutColumns(
+      [[box('a')], [box('c')], [box('x'), box('y'), box('z')]],
+      [
+        { from: 'a', to: 'c' },
+        { from: 'c', to: 'y' },
+      ],
+    );
+    const by = new Map(layout.boxes.map((b) => [b.id, b]));
+    expect(by.get('a')?.x).toBeLessThan(by.get('c')?.x ?? 0);
+    expect(by.get('y')?.y).toBe(by.get('c')?.y);
+    expect(layout.links).toHaveLength(2);
+    const link = layout.links[0];
+    expect(link?.x1).toBe((by.get('a')?.x ?? 0) + (by.get('a')?.width ?? 0));
+    expect(link?.x2).toBe(by.get('c')?.x);
+  });
+});

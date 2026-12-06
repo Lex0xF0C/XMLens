@@ -127,6 +127,10 @@ export function createVersionsView(env: RefEnv): RefView {
     }
     const old: XsdIndex = built.index;
     const diff = diffXsdVersions(old, index);
+    env.changed.status.clear();
+    env.changed.label = label;
+    for (const e of diff.entries)
+      if (e.status !== 'removed') env.changed.status.set(e.key, e.status);
     summary.textContent = t('ref.ver.summary', {
       name: label,
       added: diff.counts.added,

@@ -7,6 +7,24 @@ This changelog separates **development changelog versions** (`DEV-NNNN`, monoton
 
 (none)
 
+## [DEV-0090] - 2026-12-06
+
+- **Sync:** direct
+- **Tool:** Claude Code
+- **Refs:** packages/core/src/xsdRelations.ts, packages/viz/src/diagramLayout.ts, packages/app/src/app/schemaRef/relationsView.ts, packages/core/src/xsdDiagram.ts, tests/e2e/schemaRelations.spec.ts, locales/en.json, locales/ja.json
+
+### Added
+
+- **Schema reference "Relations" tab:** shows how declarations and element names connect. (1) A neighborhood diagram with parents on the left and children on the right, edge kinds (contains/typed by, group reference, extension/restriction, substitution group, attributes, union/list members) switchable (the first three are on by default), 1 to 3 steps, keyboard-operable (Enter recentres), SVG export, and a table alternative. (2) Every path from the top of the schema to the selected item, naming the groups and types on the way. (3) The declarations that depend on the selected one (change impact), also for all declarations changed in the Versions tab. (4) A hub map: declarations ranked by how many others depend on them, with a matrix between the top hubs. Two graphs are available: structure (declarations) and elements (effective parent/child by name). "Show relations" buttons were added to declaration cards and the "Where it can be written" tab.
+- **Core (`packages/core/src/xsdRelations.ts`):** pure functions `buildDeclGraph`, `buildNameGraph`, `neighborhood`, `ancestorPaths`, `impactOf`, `hubRows`, `relationMatrix` with node, depth, and step limits (limits are reported, never silent). Tests in `xsdRelations.test.ts`.
+- **Viz (`layoutColumns` in `packages/viz/src/diagramLayout.ts`):** column layout for neighborhood diagrams.
+- **E2E (`tests/e2e/schemaRelations.spec.ts`):** neighborhood, keyboard recentring, paths, impact, hub map, with axe checks in English and Japanese.
+
+### Changed
+
+- **XSD diagram (`buildXsdDiagram` option `collapseRepeats`, used by the Diagrams dialog):** a referenced global element or named type that was already drawn is not expanded again; later uses become childless "repeat" boxes. On a large real schema (341 global elements) the diagram now reaches 212 distinct elements before the box limit instead of 56. The truncation notice now points to the Relations tab. The schema explorer is unchanged (it still expands every use).
+- **Documentation:** `docs/feature-matrix.md`, `README.md`, and `README.ja.md`.
+
 ## [DEV-0089] - 2026-12-05
 
 - **Sync:** direct

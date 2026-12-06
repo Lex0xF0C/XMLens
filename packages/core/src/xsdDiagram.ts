@@ -13,7 +13,15 @@ import {
 export type { XsdFacet };
 
 export type XsdDiagramKind =
-  'element' | 'sequence' | 'choice' | 'all' | 'any' | 'attribute' | 'recursive' | 'external';
+  | 'element'
+  | 'sequence'
+  | 'choice'
+  | 'all'
+  | 'any'
+  | 'attribute'
+  | 'recursive'
+  | 'external'
+  | 'repeat';
 
 /** One box of the schema structure diagram (a content-model tree). */
 export interface XsdDiagramNode {
@@ -59,6 +67,12 @@ export interface XsdDiagramOptions {
    * match by local name; the main document wins on a name clash. Unparseable texts are skipped.
    */
   readonly additionalSchemas?: readonly string[];
+  /**
+   * Expand each referenced global element and each named type only the first time it appears (in
+   * document order); later uses become childless `repeat` boxes. Keeps large schemas within the box
+   * limit. Default `false` (every use is expanded in full).
+   */
+  readonly collapseRepeats?: boolean;
   /** Maximum number of diagram boxes (default 1,500). */
   readonly maxBoxes?: number;
   /** Maximum nesting depth (default 30). */
@@ -171,6 +185,9 @@ export function buildXsdDiagram(
   const maxDepth = options.maxDepth ?? 30;
   let nextId = 0;
   let truncated = false;
+  const collapse = options.collapseRepeats === true;
+  const expandedElements = new Set<string>();
+  const expandedTypes = new Set<string>();
 
   const lineStarts: number[] = [0];
   for (let i = xsdText.indexOf('\n'); i >= 0; i = xsdText.indexOf('\n', i + 1)) {
@@ -446,6 +463,20 @@ export function buildXsdDiagram(
       if (stack.includes(`el:${name}`)) {
         return make('recursive', name, occurs(el), []);
       }
+      if (collapse && expandedElements.has(name)) {
+        return make(
+          'repeat',
+          name,
+          {
+            ...occurs(el),
+            ...(attr(target, 'type') !== undefined
+              ? { typeLabel: attr(target, 'type') as string }
+              : {}),
+          },
+          [],
+        );
+      }
+      expandedElements.add(name);
       decl = target;
     }
     const nextStack = [...stack, `el:${name}`];
@@ -464,6 +495,15 @@ export function buildXsdDiagram(
             [],
           );
         }
+        if (collapse && expandedTypes.has(t.local)) {
+          return make(
+            'element',
+            name,
+            { ...base, ...details(decl, ct), typeLabel: `${typeRaw} (repeat)` },
+            [],
+          );
+        }
+        expandedTypes.add(t.local);
         return make(
           'element',
           name,

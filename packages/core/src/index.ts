@@ -302,6 +302,27 @@ export {
   type XsdVersionDiff,
 } from './xsdVersionDiff';
 export {
+  DEFAULT_REL_KINDS,
+  REL_EDGE_KINDS,
+  ancestorPaths,
+  buildDeclGraph,
+  buildNameGraph,
+  hubRows,
+  impactOf,
+  neighborhood,
+  relationMatrix,
+  type AncestorPaths,
+  type HubRow,
+  type Impact,
+  type Neighborhood,
+  type NeighborhoodOptions,
+  type RelEdge,
+  type RelEdgeKind,
+  type RelGraph,
+  type RelNode,
+  type RelPath,
+} from './xsdRelations';
+export {
   renderReferenceHtml,
   renderReferenceMarkdown,
   type ReferenceLabels,

@@ -20,6 +20,7 @@ export {
 
 export {
   clipDiagramLabel,
+  layoutColumns,
   layoutLayeredGraph,
   layoutTreeDiagram,
   type DiagramBox,

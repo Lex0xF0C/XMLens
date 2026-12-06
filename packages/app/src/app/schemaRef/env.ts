@@ -5,6 +5,7 @@ import {
   serializeNoteSet,
   upsertNote,
   type NoteMark,
+  type VersionDiffStatus,
   type XsdDecl,
   type XsdIndex,
   type XsdNote,
@@ -97,6 +98,10 @@ export interface RefEnv {
   readonly openName: (name: string) => void;
   /** Opens the compare tab with this declaration as side A. */
   readonly openCompare: (key: string) => void;
+  /** Opens the relations tab centred on a declaration key or an element name. */
+  readonly openRelations: (id: string) => void;
+  /** Declarations that differ from the version compared in the "Versions" tab (shared, mutable). */
+  readonly changed: { status: Map<string, VersionDiffStatus>; label: string };
   /** Closes the dialog and moves the editor caret to the declaration (main document only). */
   readonly jumpTo: (decl: XsdDecl) => void;
   /** Display name for a declaration or element-name key. */

@@ -11,6 +11,7 @@ import {
   renderReferenceHtml,
   renderReferenceMarkdown,
   type ReferenceLabels,
+  type VersionDiffStatus,
   type XsdIndex,
   type XsdNote,
   type XsdObservations,
@@ -32,6 +33,7 @@ import { createNotesView } from './schemaRef/notesView';
 import { createSampleView } from './schemaRef/sampleView';
 import { createVocabularyView } from './schemaRef/vocabularyView';
 import { createVersionsView } from './schemaRef/versionsView';
+import { createRelationsView } from './schemaRef/relationsView';
 import { createWhereView } from './schemaRef/whereView';
 import type { AppActions, AppContext } from './context';
 
@@ -53,6 +55,11 @@ export function createSchemaRefDialog(ctx: AppContext): Pick<AppActions, 'applyS
   let history: HistoryEntry[] = [];
   let cursor = -1;
   let loadSeq = 0;
+  /** Result of the last version comparison, shared with the relations tab. */
+  const changed: { status: Map<string, VersionDiffStatus>; label: string } = {
+    status: new Map(),
+    label: '',
+  };
 
   const say = (text: string): void => {
     d.statusLine.hidden = text === '';
@@ -73,7 +80,13 @@ export function createSchemaRefDialog(ctx: AppContext): Pick<AppActions, 'applyS
       const panel = d.panels.get(tabId);
       if (panel !== undefined) panel.hidden = !on;
     }
-    if (id === 'notes' || id === 'sample' || id === 'compare' || id === 'versions')
+    if (
+      id === 'notes' ||
+      id === 'sample' ||
+      id === 'compare' ||
+      id === 'versions' ||
+      id === 'relations'
+    )
       views.get(id)?.refresh();
     if (options?.focus === true) d.tabButtons.get(id)?.focus();
   };
@@ -127,6 +140,8 @@ export function createSchemaRefDialog(ctx: AppContext): Pick<AppActions, 'applyS
   const buildViews = (): void => {
     if (index === null || notes === null) return;
     const idx = index;
+    changed.status.clear();
+    changed.label = '';
     const env: RefEnv = {
       t,
       index: idx,
@@ -134,6 +149,11 @@ export function createSchemaRefDialog(ctx: AppContext): Pick<AppActions, 'applyS
       notes,
       openDecl: (key) => navigate({ tab: 'card', key }),
       openName: (name) => navigate({ tab: 'where', key: name }),
+      openRelations: (id) => {
+        (views.get('relations') as ReturnType<typeof createRelationsView> | undefined)?.select(id);
+        showTab('relations', { focus: true });
+      },
+      changed,
       openCompare: (key) => {
         (views.get('compare') as ReturnType<typeof createCompareView> | undefined)?.select(key);
         showTab('compare', { focus: true });
@@ -159,6 +179,7 @@ export function createSchemaRefDialog(ctx: AppContext): Pick<AppActions, 'applyS
     views = new Map<SchemaRefTab, RefView>([
       ['card', createCardView(env)],
       ['where', createWhereView(env)],
+      ['relations', createRelationsView(env)],
       ['lineage', createLineageView(env)],
       ['compare', createCompareView(env)],
       ['versions', createVersionsView(env)],

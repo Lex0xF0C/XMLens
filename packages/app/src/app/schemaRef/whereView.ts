@@ -125,6 +125,7 @@ export function createWhereView(env: RefEnv): RefView & { select(name: string): 
     if (index.byKey.has(globalKey)) {
       head.appendChild(textButton(t('ref.where.openCard'), () => env.openDecl(globalKey)));
     }
+    head.appendChild(textButton(t('ref.card.relations'), () => env.openRelations(info.name)));
     parts.push(head);
     if (info.typeLabels.length > 1) {
       parts.push(

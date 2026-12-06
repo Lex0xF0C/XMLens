@@ -103,3 +103,25 @@ describe('buildXsdDiagram', () => {
     expect(merged.globalElements).toEqual(['doc', 'extra']);
   });
 });
+
+describe('buildXsdDiagram collapseRepeats', () => {
+  const xsd = wrap(`<xs:element name="doc"><xs:complexType><xs:sequence>
+      <xs:element ref="p"/><xs:element ref="q"/><xs:element ref="p"/>
+    </xs:sequence></xs:complexType></xs:element>
+    <xs:element name="p" type="Inline"/>
+    <xs:element name="q" type="Inline"/>
+    <xs:complexType name="Inline"><xs:sequence><xs:element name="b" type="xs:string"/></xs:sequence></xs:complexType>`);
+
+  it('expands every use by default', () => {
+    expect(lines(xsd).filter((l) => l.includes('b : xs:string'))).toHaveLength(3);
+  });
+
+  it('shows a referenced element and a named type only once, then marks repeats', () => {
+    const r = buildXsdDiagram(xsd, { collapseRepeats: true });
+    if (!r.ok) throw new Error(r.reason);
+    const out = describeXsdDiagram(r.root);
+    expect(out.filter((l) => l.includes('b : xs:string'))).toHaveLength(1);
+    expect(out.some((l) => /^ {4}p : Inline \(repeat\)$/.test(l))).toBe(true);
+    expect(out.some((l) => /^ {4}q : Inline \(repeat\)$/.test(l))).toBe(true);
+  });
+});
