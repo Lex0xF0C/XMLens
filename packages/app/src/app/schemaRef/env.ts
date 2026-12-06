@@ -104,6 +104,10 @@ export interface RefEnv {
   readonly changed: { status: Map<string, VersionDiffStatus>; label: string };
   /** Closes the dialog and moves the editor caret to the declaration (main document only). */
   readonly jumpTo: (decl: XsdDecl) => void;
+  /** Text of the schema in the active tab (the main document the index was built from). */
+  readonly schemaText: () => string;
+  /** Closes the dialog and moves the editor caret to a character offset of the main document. */
+  readonly jumpToOffset: (offset: number) => void;
   /** Display name for a declaration or element-name key. */
   readonly describeKey: (key: string) => string;
   readonly download: (text: string, fileName: string, mime: string) => void;

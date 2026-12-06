@@ -270,6 +270,27 @@ export {
 } from './xsdSample';
 export { editDistance, findXsdObservations, type XsdObservations } from './xsdObservations';
 export {
+  DESCRIPTION_SUBJECT_PATTERNS,
+  WEAKNESS_CHECKS,
+  namespaceVersion,
+  prepareXsdReview,
+  reviewDescriptions,
+  reviewWeaknesses,
+  sameVersion,
+  type DescriptionFinding,
+  type DescriptionMismatchKind,
+  type DescriptionReview,
+  type DescriptionSwap,
+  type KeyCounts,
+  type ReviewConfidence,
+  type ReviewDeclKind,
+  type UnboundedChoiceSpot,
+  type WeakSpot,
+  type WeaknessCheckId,
+  type WeaknessReview,
+  type XsdReviewInput,
+} from './xsdReview';
+export {
   NOTE_MARKS,
   mergeNotes,
   notesToCsv,

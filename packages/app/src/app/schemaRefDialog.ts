@@ -50,6 +50,7 @@ export function createSchemaRefDialog(ctx: AppContext): Pick<AppActions, 'applyS
   let notes: NoteStore | null = null;
   let notesLocation = '';
   let observations: XsdObservations | null = null;
+  let schemaText = '';
   let views = new Map<SchemaRefTab, RefView>();
   let activeTab: SchemaRefTab = 'card';
   let history: HistoryEntry[] = [];
@@ -163,6 +164,11 @@ export function createSchemaRefDialog(ctx: AppContext): Pick<AppActions, 'applyS
         if (decl.offset === undefined) return;
         d.dialog.close();
         state.editor?.setSelection(decl.offset, { focus: true, scrollIntoView: true });
+      },
+      schemaText: () => schemaText,
+      jumpToOffset: (offset) => {
+        d.dialog.close();
+        state.editor?.setSelection(offset, { focus: true, scrollIntoView: true });
       },
       describeKey,
       download: (text, fileName, mime) =>
@@ -353,6 +359,7 @@ export function createSchemaRefDialog(ctx: AppContext): Pick<AppActions, 'applyS
     const seq = ++loadSeq;
     ctx.actions.saveActiveEditorSnapshot();
     const text = state.editor?.getText() ?? '';
+    schemaText = text;
     const additionalSchemas = await loadProjectSchemaTexts(ctx);
     if (seq !== loadSeq) return;
     const result = buildXsdIndex(text, { additionalSchemas });

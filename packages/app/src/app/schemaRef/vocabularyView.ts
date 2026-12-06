@@ -1,5 +1,6 @@
 import { groupNamesByWord } from '@xmlens/core';
 import { createEl } from '../dom';
+import { createReviewSection } from './reviewSection';
 import { el, linkButton, row, tableOf, type RefEnv, type RefView } from './env';
 
 const NAME_LIMIT = 40;
@@ -140,7 +141,12 @@ export function createVocabularyView(env: RefEnv): RefView {
   };
 
   const refresh = (): void => {
-    root.replaceChildren(attributeSection(), wordSection(), observationSection());
+    root.replaceChildren(
+      attributeSection(),
+      wordSection(),
+      observationSection(),
+      createReviewSection(env),
+    );
   };
   refresh();
   return { el: root, refresh };
