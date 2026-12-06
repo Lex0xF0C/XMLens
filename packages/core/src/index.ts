@@ -302,6 +302,18 @@ export {
   type WeaknessReview,
   type XsdReviewInput,
 } from './xsdReview';
+export {
+  buildProfileTable,
+  type ProfileAttribute,
+  type ProfileCell,
+  type ProfileChild,
+  type ProfileColumn,
+  type ProfileDiff,
+  type ProfileRow,
+  type ProfileStatus,
+  type ProfileTable,
+  type TypeSwap,
+} from './xsdProfile';
 export { tableToCsv, tableToMarkdown } from './tableExport';
 export {
   EXTENSION_PATH_KINDS,

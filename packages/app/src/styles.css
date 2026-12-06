@@ -2194,3 +2194,8 @@ select {
   text-overflow: ellipsis;
   white-space: nowrap;
 }
+
+.ref-prof-beyond {
+  border-left: 3px solid var(--focus-ring);
+  font-weight: 600;
+}
