@@ -20,6 +20,10 @@ This changelog separates **development changelog versions** (`DEV-NNNN`, monoton
 - **Viz (`layoutColumns` in `packages/viz/src/diagramLayout.ts`):** column layout for neighborhood diagrams.
 - **E2E (`tests/e2e/schemaRelations.spec.ts`):** neighborhood, keyboard recentring, paths, impact, hub map, with axe checks in English and Japanese.
 
+### Fixed
+
+- **Relations diagram accessibility:** each node is a button named by `aria-label` that starts with its visible text (the first version relied on an SVG `<title>`, which WebKit's accessibility tree did not accept as a name; axe `aria-command-name` failed in CI).
+
 ### Changed
 
 - **XSD diagram (`buildXsdDiagram` option `collapseRepeats`, used by the Diagrams dialog):** a referenced global element or named type that was already drawn is not expanded again; later uses become childless "repeat" boxes. On a large real schema (341 global elements) the diagram now reaches 212 distinct elements before the box limit instead of 56. The truncation notice now points to the Relations tab. The schema explorer is unchanged (it still expands every use).

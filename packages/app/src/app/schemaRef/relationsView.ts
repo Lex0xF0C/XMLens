@@ -328,20 +328,22 @@ export function createRelationsView(env: RefEnv): RefView & { select(id: string)
     for (const b of layout.boxes) {
       const lvl = nb.levels.get(b.id) ?? 0;
       const changed = env.changed.status.has(b.id);
+      const shown = b.label.length > 40 ? `${b.label.slice(0, 39)}…` : b.label;
       const g1 = svgEl(
         'g',
         {
           tabindex: '0',
           role: 'button',
+          // The name starts with the visible text (WCAG 2.5.3); the kind and position follow.
+          'aria-label': t('rel.node.aria', {
+            name: [shown, ...(shown !== b.label ? [b.label] : []), b.sublabel ?? '']
+              .filter((x) => x !== '')
+              .join(', '),
+            level: levelText(lvl),
+          }),
         },
         `rel-node${b.id === center ? ' rel-center' : ''}${changed ? ' rel-changed' : ''}${b.dashed === true ? ' rel-dashed' : ''}`,
       );
-      const tip = svgEl('title', {});
-      tip.textContent = t('rel.node.aria', {
-        name: `${b.label} ${b.sublabel ?? ''}`.trim(),
-        level: levelText(lvl),
-      });
-      g1.appendChild(tip);
       g1.appendChild(
         svgEl('rect', {
           x: String(b.x),
@@ -352,20 +354,11 @@ export function createRelationsView(env: RefEnv): RefView & { select(id: string)
       );
       const text = svgEl(
         'text',
-        { x: String(b.x + 8), y: String(b.y + (b.sublabel ? 15 : 22)), 'aria-hidden': 'true' },
+        { x: String(b.x + 8), y: String(b.y + (b.sublabel ? 15 : 22)) },
         'rel-label',
       );
-      text.textContent = b.label.length > 40 ? `${b.label.slice(0, 39)}…` : b.label;
+      text.textContent = shown;
       g1.appendChild(text);
-      if (b.sublabel) {
-        const sub = svgEl(
-          'text',
-          { x: String(b.x + 8), y: String(b.y + 29), 'aria-hidden': 'true' },
-          'rel-sub',
-        );
-        sub.textContent = b.sublabel.length > 40 ? `${b.sublabel.slice(0, 39)}…` : b.sublabel;
-        g1.appendChild(sub);
-      }
       const activate = (): void => choose(b.id, true);
       g1.addEventListener('click', activate);
       g1.addEventListener('keydown', (ev) => {
@@ -375,6 +368,17 @@ export function createRelationsView(env: RefEnv): RefView & { select(id: string)
         }
       });
       svg.appendChild(g1);
+      if (b.sublabel) {
+        // Outside the button: the kind is part of the button's name, so it is hidden from readers
+        // here and not counted as the button's visible text.
+        const sub = svgEl(
+          'text',
+          { x: String(b.x + 8), y: String(b.y + 29), 'aria-hidden': 'true' },
+          'rel-sub',
+        );
+        sub.textContent = b.sublabel.length > 40 ? `${b.sublabel.slice(0, 39)}…` : b.sublabel;
+        svg.appendChild(sub);
+      }
     }
     const figure = el('div', 'rel-figure');
     figure.appendChild(svg);
