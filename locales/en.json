@@ -629,6 +629,7 @@
   "ref.obs.similar": "Similar element names",
   "ref.obs.typeVariants": "Element names declared with different types",
   "ref.obs.unreferenced": "Types and groups that nothing in this schema refers to",
+  "ref.obs.diffHint": "Characters that differ are shown as [in first name|in second name]; ∅ means no character.",
   "ref.obs.undocumented": "{count} of {total} declaration(s) have no description.",
   "ref.review.title": "Consistency checks",
   "ref.review.hint": "These are candidates for a reviewer, not verdicts. Each row shows the two strings that were compared; a difference may be intentional. Only the schema in the active tab is checked.",

@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { buildXsdIndex } from './xsdIndex';
-import { editDistance, findXsdObservations } from './xsdObservations';
+import { diffNames, editDistance, findXsdObservations, formatNameDiff } from './xsdObservations';
 import {
   mergeNotes,
   notesToCsv,
@@ -120,5 +120,23 @@ describe('notes', () => {
     expect(csv.startsWith('﻿key,name,mark,text,line,updated\r\n')).toBe(true);
     expect(csv).toContain('"\'=HYPERLINK(""x"")\nsecond"');
     expect(csv).toContain('element:a,element a,Improve,"rename ""a""",7,2026-01-02T00:00:00Z');
+  });
+});
+
+describe('diffNames', () => {
+  it('isolates a case change, a single character, and an insertion', () => {
+    expect(formatNameDiff(diffNames('hContainer', 'hcontainer'))).toBe('h[C|c]ontainer');
+    expect(formatNameDiff(diffNames('clause', 'clauze'))).toBe('clau[s|z]e');
+    expect(formatNameDiff(diffNames('item', 'items'))).toBe('item[∅|s]');
+    expect(diffNames('item', 'items').position).toBe(4);
+  });
+
+  it('is empty-middle for identical names', () => {
+    const d = diffNames('same', 'same');
+    expect([d.a, d.b]).toEqual(['', '']);
+  });
+
+  it('handles repeated letters without overlapping prefix and suffix', () => {
+    expect(formatNameDiff(diffNames('aa', 'aaa'))).toBe('aa[∅|a]');
   });
 });

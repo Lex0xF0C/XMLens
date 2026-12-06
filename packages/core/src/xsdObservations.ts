@@ -103,3 +103,40 @@ export function findXsdObservations(index: XsdIndex, maxSimilarPairs = 300): Xsd
     unreferenced,
   };
 }
+
+/** Character-level difference between two names, as a common prefix and suffix around the change. */
+export interface NameDiff {
+  readonly prefix: string;
+  /** What `a` has in the middle (may be empty). */
+  readonly a: string;
+  /** What `b` has in the middle (may be empty). */
+  readonly b: string;
+  readonly suffix: string;
+  /** Zero-based index of the first differing character. */
+  readonly position: number;
+}
+
+/**
+ * Compares two names by their longest common prefix and suffix. For names that differ by a case
+ * change or a few characters this shows exactly which characters differ.
+ */
+export function diffNames(a: string, b: string): NameDiff {
+  let p = 0;
+  while (p < a.length && p < b.length && a[p] === b[p]) p += 1;
+  let s = 0;
+  while (s < a.length - p && s < b.length - p && a[a.length - 1 - s] === b[b.length - 1 - s]) {
+    s += 1;
+  }
+  return {
+    prefix: a.slice(0, p),
+    a: a.slice(p, a.length - s),
+    b: b.slice(p, b.length - s),
+    suffix: a.slice(a.length - s),
+    position: p,
+  };
+}
+
+/** A plain-text rendering such as `h[C|c]ontainer` (`∅` stands for no character). */
+export function formatNameDiff(d: NameDiff): string {
+  return `${d.prefix}[${d.a === '' ? '∅' : d.a}|${d.b === '' ? '∅' : d.b}]${d.suffix}`;
+}

@@ -629,6 +629,7 @@
   "ref.obs.similar": "似た要素名",
   "ref.obs.typeVariants": "異なる型で宣言されている要素名",
   "ref.obs.unreferenced": "このスキーマ内のどこからも参照されない型・グループ",
+  "ref.obs.diffHint": "異なる文字を [最初の名前側|2つ目の名前側] で示します。∅ は文字がないことを表します。",
   "ref.obs.undocumented": "{total} 件中 {count} 件の宣言に説明がありません。",
   "ref.review.title": "整合チェック",
   "ref.review.hint": "これらは判定ではなくレビューの候補です。各行に比較した2つの文字列を示します。差が意図的な場合もあります。対象は現在のタブのスキーマだけです。",

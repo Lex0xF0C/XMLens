@@ -1,4 +1,4 @@
-import { groupNamesByWord } from '@xmlens/core';
+import { diffNames, formatNameDiff, groupNamesByWord } from '@xmlens/core';
 import { createEl } from '../dom';
 import { createReviewSection } from './reviewSection';
 import { el, linkButton, row, tableOf, type RefEnv, type RefView } from './env';
@@ -18,6 +18,15 @@ export function createVocabularyView(env: RefEnv): RefView {
     });
     if (names.length > limit) f.append(` … (+${names.length - limit})`);
     return f;
+  };
+
+  /** Text form of the character difference, for example `(h[C|c]ontainer)`. */
+  const diffNote = (a: string, b: string): HTMLElement => {
+    const code = createEl('code', {
+      text: formatNameDiff(diffNames(a, b)),
+      attrs: { title: t('ref.obs.diffHint') },
+    });
+    return code;
   };
 
   const section = (title: string, hint: string | undefined, ...content: Node[]): HTMLElement => {
@@ -90,7 +99,15 @@ export function createVocabularyView(env: RefEnv): RefView {
     };
     block(
       t('ref.obs.caseVariants'),
-      o.caseVariants.map((g) => nameLinks(g)),
+      o.caseVariants.map((g) => {
+        const f = nameLinks(g);
+        const a = g[0];
+        const b = g[1];
+        if (a !== undefined && b !== undefined) {
+          f.append(' ', diffNote(a, b));
+        }
+        return f;
+      }),
     );
     block(
       t('ref.obs.crossKind'),
@@ -111,6 +128,8 @@ export function createVocabularyView(env: RefEnv): RefView {
           linkButton(a, () => env.openName(a)),
           ' ~ ',
           linkButton(b, () => env.openName(b)),
+          ' ',
+          diffNote(a, b),
         );
         return f;
       }),

@@ -268,7 +268,14 @@ export {
   type XsdSampleOptions,
   type XsdSampleResult,
 } from './xsdSample';
-export { editDistance, findXsdObservations, type XsdObservations } from './xsdObservations';
+export {
+  diffNames,
+  editDistance,
+  findXsdObservations,
+  formatNameDiff,
+  type NameDiff,
+  type XsdObservations,
+} from './xsdObservations';
 export {
   DESCRIPTION_SUBJECT_PATTERNS,
   WEAKNESS_CHECKS,
