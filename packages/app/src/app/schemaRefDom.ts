@@ -8,6 +8,7 @@ export const SCHEMA_REF_TABS = [
   'extension',
   'profile',
   'values',
+  'matrix',
   'lineage',
   'compare',
   'versions',

@@ -17,6 +17,7 @@ import {
   type XsdObservations,
 } from '@xmlens/core';
 import { triggerBlobDownload } from '../saveXml';
+import { runValidationMatrix } from '../xsd/validationMatrix';
 import {
   listProjectInstancePaths,
   listProjectSchemaPaths,
@@ -39,6 +40,7 @@ import { createVersionsView } from './schemaRef/versionsView';
 import { createExtensionView } from './schemaRef/extensionView';
 import { createProfileView } from './schemaRef/profileView';
 import { createValuesView } from './schemaRef/valuesView';
+import { createMatrixView } from './schemaRef/matrixView';
 import { createReachView } from './schemaRef/reachView';
 import { createRelationsView } from './schemaRef/relationsView';
 import { createWhereView } from './schemaRef/whereView';
@@ -189,6 +191,8 @@ export function createSchemaRefDialog(ctx: AppContext): Pick<AppActions, 'applyS
       listProjectSchemas: () => listProjectSchemaPaths(ctx),
       listProjectInstances: () => listProjectInstancePaths(ctx),
       loadProjectText: (path) => loadProjectFileText(ctx, path),
+      runMatrix: (req) => runValidationMatrix(ctx, req),
+      cancelMatrix: () => ctx.clients.xsdWorkerClient.cancel(),
       unresolvedImports: () => loadUnresolvedSchemaRefs(ctx),
       loadProjectSchema: (path) => loadProjectSchemaClosure(ctx, path),
     };
@@ -200,6 +204,7 @@ export function createSchemaRefDialog(ctx: AppContext): Pick<AppActions, 'applyS
       ['extension', createExtensionView(env)],
       ['profile', createProfileView(env)],
       ['values', createValuesView(env)],
+      ['matrix', createMatrixView(env)],
       ['lineage', createLineageView(env)],
       ['compare', createCompareView(env)],
       ['versions', createVersionsView(env)],

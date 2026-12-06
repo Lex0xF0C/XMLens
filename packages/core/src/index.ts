@@ -303,6 +303,14 @@ export {
   type XsdReviewInput,
 } from './xsdReview';
 export {
+  buildValidationMatrix,
+  type MatrixCell,
+  type MatrixClass,
+  type MatrixResult,
+  type MatrixRow,
+  type MatrixStatus,
+} from './validationMatrix';
+export {
   listEnumerationTypes,
   reconcileVocabulary,
   scanAttributeValues,

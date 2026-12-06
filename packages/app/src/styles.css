@@ -2214,3 +2214,7 @@ select {
 .ref-val-notlisted {
   font-weight: 600;
 }
+
+.ref-mat-mixed {
+  font-weight: 600;
+}

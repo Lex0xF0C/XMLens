@@ -6,12 +6,14 @@ import {
   upsertNote,
   type NoteMark,
   type VersionDiffStatus,
+  type MatrixCell,
   type XsdDecl,
   type XsdIndex,
   type XsdNote,
   type XsdObservations,
 } from '@xmlens/core';
 import { createEl } from '../dom';
+import type { MatrixRequest } from '../../xsd/validationMatrix';
 import type { AppContext } from '../context';
 
 /** Browser-local persistence of review notes, keyed by the schema's target namespace. */
@@ -126,6 +128,9 @@ export interface RefEnv {
   readonly unresolvedImports: () => Promise<
     { ref: string; from: string; kind: string; reason: string }[]
   >;
+  /** Validates instances against several schemas (shared XSD worker), cells as [instance][schema]. */
+  readonly runMatrix: (req: MatrixRequest) => Promise<MatrixCell[][]>;
+  readonly cancelMatrix: () => void;
   readonly loadProjectSchema: (
     path: string,
   ) => Promise<{ text: string; additional: string[] } | undefined>;
