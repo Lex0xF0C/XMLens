@@ -302,6 +302,21 @@ export {
   type WeaknessReview,
   type XsdReviewInput,
 } from './xsdReview';
+export { tableToCsv, tableToMarkdown } from './tableExport';
+export {
+  EXTENSION_PATH_KINDS,
+  GENERIC_NAME_ATTRIBUTES,
+  compareExtensionPoints,
+  extensionImpact,
+  findExtensionPoints,
+  type ExtensionCell,
+  type ExtensionColumn,
+  type ExtensionImpact,
+  type ExtensionPath,
+  type ExtensionPathKind,
+  type ExtensionPoint,
+  type ExtensionRow,
+} from './xsdExtension';
 export {
   analyzeReachability,
   suggestRootElements,

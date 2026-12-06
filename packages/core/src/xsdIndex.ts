@@ -72,6 +72,8 @@ export type XsdModelNode =
   | {
       readonly kind: 'any';
       readonly namespace: string;
+      /** `strict`, `lax`, or `skip` (the default `strict` when not written). */
+      readonly processContents: string;
       readonly min: string;
       readonly max: string;
     };
@@ -93,7 +95,7 @@ export type XsdAttributeDecl =
       readonly line?: number;
     }
   | { readonly kind: 'attributeGroup'; readonly name: string; readonly key?: string }
-  | { readonly kind: 'wildcard'; readonly namespace: string };
+  | { readonly kind: 'wildcard'; readonly namespace: string; readonly processContents: string };
 
 export interface XsdContent {
   readonly model?: XsdModelNode;
@@ -113,9 +115,17 @@ export interface XsdContent {
   };
 }
 
+/** An `xs:any` or `xs:anyAttribute` as written. */
+export interface XsdWildcard {
+  readonly namespace: string;
+  readonly processContents: string;
+}
+
 export interface XsdAttributeUse {
   readonly name: string;
   readonly wildcard: boolean;
+  /** For a wildcard (`@*`): its `processContents`. */
+  readonly processContents?: string;
   readonly typeLabel?: string;
   readonly typeKey?: string;
   readonly required: boolean;
@@ -172,6 +182,8 @@ export interface XsdDecl {
   /** Effective child elements, by name. */
   readonly children: readonly XsdChildRef[];
   readonly hasWildcardChild: boolean;
+  /** Effective `xs:any` particles (own, grouped, and inherited by extension). */
+  readonly wildcardChildren: readonly XsdWildcard[];
   readonly usedBy: readonly XsdUsageRef[];
   /** Keys of types derived from this one, or of elements substitutable for this element. */
   readonly derived: readonly string[];
@@ -518,7 +530,11 @@ export function buildXsdIndex(xsdText: string, options: XsdIndexOptions = {}): X
           ...(r.key !== undefined ? { key: r.key } : {}),
         });
       } else if (n.localName === 'anyAttribute') {
-        out.push({ kind: 'wildcard', namespace: attr(n, 'namespace') ?? '##any' });
+        out.push({
+          kind: 'wildcard',
+          namespace: attr(n, 'namespace') ?? '##any',
+          processContents: attr(n, 'processContents') ?? 'strict',
+        });
       }
     }
     return out;
@@ -538,7 +554,12 @@ export function buildXsdIndex(xsdText: string, options: XsdIndexOptions = {}): X
       case 'element':
         return readElementParticle(n, ownerKey);
       case 'any':
-        return { kind: 'any', namespace: attr(n, 'namespace') ?? '##any', ...occurs(n) };
+        return {
+          kind: 'any',
+          namespace: attr(n, 'namespace') ?? '##any',
+          processContents: attr(n, 'processContents') ?? 'strict',
+          ...occurs(n),
+        };
       case 'group': {
         const ref = attr(n, 'ref');
         if (ref === undefined) return undefined;
@@ -675,6 +696,7 @@ export function buildXsdIndex(xsdText: string, options: XsdIndexOptions = {}): X
       attributes: [],
       children: [],
       hasWildcardChild: false,
+      wildcardChildren: [],
       usedBy: [],
       derived: [],
       ...where(el),
@@ -763,6 +785,7 @@ export function buildXsdIndex(xsdText: string, options: XsdIndexOptions = {}): X
     readonly elements: XsdChildRef[];
     readonly attributes: XsdAttributeUse[];
     wildcard: boolean;
+    readonly wildcards: XsdWildcard[];
   }
   const effCache = new Map<string, Eff>();
 
@@ -794,6 +817,16 @@ export function buildXsdIndex(xsdText: string, options: XsdIndexOptions = {}): X
       }
       case 'any':
         out.wildcard = true;
+        if (
+          !out.wildcards.some(
+            (w) => w.namespace === model.namespace && w.processContents === model.processContents,
+          )
+        ) {
+          out.wildcards.push({
+            namespace: model.namespace,
+            processContents: model.processContents,
+          });
+        }
         return;
       case 'group': {
         if (model.key === undefined || stack.includes(model.key)) return;
@@ -831,7 +864,14 @@ export function buildXsdIndex(xsdText: string, options: XsdIndexOptions = {}): X
         });
       } else if (a.kind === 'wildcard') {
         if (!out.some((x) => x.wildcard)) {
-          out.push({ name: '@*', wildcard: true, required: false, typeLabel: a.namespace, origin });
+          out.push({
+            name: '@*',
+            wildcard: true,
+            required: false,
+            typeLabel: a.namespace,
+            processContents: a.processContents,
+            origin,
+          });
         }
       } else if (a.key !== undefined && !stack.includes(a.key)) {
         const content = globalContent.get(a.key);
@@ -841,7 +881,7 @@ export function buildXsdIndex(xsdText: string, options: XsdIndexOptions = {}): X
   };
 
   const effOfContent = (content: XsdContent | undefined, stack: readonly string[]): Eff => {
-    const out: Eff = { elements: [], attributes: [], wildcard: false };
+    const out: Eff = { elements: [], attributes: [], wildcard: false, wildcards: [] };
     if (content === undefined) return out;
     const base = content.base;
     const inherited =
@@ -851,6 +891,7 @@ export function buildXsdIndex(xsdText: string, options: XsdIndexOptions = {}): X
     if (inherited !== undefined && base?.derivation === 'extension') {
       out.elements.push(...inherited.elements);
       if (inherited.wildcard) out.wildcard = true;
+      out.wildcards.push(...inherited.wildcards);
     }
     leaves(content.model, '1', '1', false, stack, out);
     attrUses(content.attributes, { kind: 'own' }, stack, out.attributes);
@@ -870,7 +911,8 @@ export function buildXsdIndex(xsdText: string, options: XsdIndexOptions = {}): X
   function effOfType(key: string, stack: readonly string[]): Eff {
     const cached = effCache.get(key);
     if (cached !== undefined) return cached;
-    if (stack.includes(key)) return { elements: [], attributes: [], wildcard: false };
+    if (stack.includes(key))
+      return { elements: [], attributes: [], wildcard: false, wildcards: [] };
     const eff = effOfContent(globalContent.get(key), [...stack, key]);
     effCache.set(key, eff);
     return eff;
@@ -881,7 +923,7 @@ export function buildXsdIndex(xsdText: string, options: XsdIndexOptions = {}): X
       ? effOfContent(u.content, [u.ownerKey])
       : u.typeKey?.startsWith('complexType:') === true
         ? effOfType(u.typeKey, [])
-        : { elements: [], attributes: [], wildcard: false };
+        : { elements: [], attributes: [], wildcard: false, wildcards: [] };
 
   // ---- finalize declarations -----------------------------------------------------------------
   for (const u of uses) {
@@ -906,6 +948,7 @@ export function buildXsdIndex(xsdText: string, options: XsdIndexOptions = {}): X
       d.attributes = eff.attributes;
       d.children = eff.elements;
       d.hasWildcardChild = eff.wildcard;
+      d.wildcardChildren = eff.wildcards;
     }
     if (d.content?.model !== undefined) d.modelText = renderXsdModel(d.content.model);
     d.usedBy = usage.get(d.key) ?? [];

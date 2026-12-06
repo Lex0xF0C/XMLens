@@ -83,7 +83,7 @@ describe('buildXsdIndex', () => {
         kind: 'all',
         min: '1',
         max: '1',
-        items: [{ kind: 'any', namespace: '##any', min: '0', max: '3' }],
+        items: [{ kind: 'any', namespace: '##any', processContents: 'strict', min: '0', max: '3' }],
       }),
     ).toBe('all(any{0,3})');
   });
