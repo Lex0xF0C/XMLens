@@ -1,8 +1,10 @@
 import { describe, expect, it } from 'vitest';
+import { buildXsdIndex } from './xsdIndex';
 import {
   namespaceVersion,
   prepareXsdReview,
   reviewDescriptions,
+  reviewAnnotations,
   reviewWeaknesses,
   sameVersion,
   type XsdReviewInput,
@@ -171,5 +173,73 @@ describe('reviewWeaknesses', () => {
     expect(r.anyUriRef).toEqual([]);
     expect(r.unboundedChoice).toEqual([]);
     expect(r.fixedVersion?.spots).toEqual([]);
+  });
+});
+
+describe('reviewAnnotations', () => {
+  const run = (body: string) => {
+    const xsd = wrap(`${body}<xs:element name="root" type="xs:string"/>`);
+    const built = buildXsdIndex(xsd);
+    if (!built.ok) throw new Error(built.reason);
+    return reviewAnnotations(inputOf(xsd), built.index);
+  };
+
+  it('flags an @attribute that the declaration does not have', () => {
+    const r = run(`
+    <xs:element name="a"><xs:complexType>
+      <xs:attribute name="eId" type="xs:string"/>${doc('Use @eld to identify it.')}
+    </xs:complexType></xs:element>
+    <xs:complexType name="t">${doc('Carries @title and @eId.')}<xs:attribute name="eId" type="xs:string"/></xs:complexType>`);
+    const missing = r.findings.filter((f) => f.check === 'missingAttribute');
+    expect(missing.map((f) => f.evidence[0])).toContain('@title');
+    expect(missing.find((f) => f.evidence[0] === '@title')?.confidence).toBe('low');
+    expect(r.checkedMentions).toBeGreaterThan(0);
+  });
+
+  it('reports a close name with high confidence and inherited attributes as present', () => {
+    const r = run(`
+    <xs:complexType name="base"><xs:attribute name="eId" type="xs:string"/></xs:complexType>
+    <xs:complexType name="d">${doc('Has @eld and @eId.')}<xs:complexContent><xs:extension base="base"/></xs:complexContent></xs:complexType>`);
+    const m = r.findings.filter((f) => f.check === 'missingAttribute');
+    expect(m).toHaveLength(1);
+    expect(m[0]?.evidence[0]).toBe('@eld');
+    expect(m[0]?.confidence).toBe('high');
+  });
+
+  it('compares required/optional wording with use', () => {
+    const r = run(`
+    <xs:complexType name="t">${doc('The @code attribute is required. The @note attribute is optional.')}
+      <xs:attribute name="code" type="xs:string"/>
+      <xs:attribute name="note" type="xs:string" use="required"/>
+    </xs:complexType>`);
+    const rq = r.findings.filter((f) => f.check === 'requirementMismatch');
+    expect(rq.map((f) => f.evidence)).toEqual([
+      ['@code: "required"', 'use="optional"'],
+      ['@note: "optional"', 'use="required"'],
+    ]);
+  });
+
+  it('is quiet when wording agrees, with no description, or with an attribute wildcard', () => {
+    const r = run(`
+    <xs:complexType name="ok">${doc('The @code attribute is required.')}<xs:attribute name="code" type="xs:string" use="required"/></xs:complexType>
+    <xs:complexType name="plain"><xs:attribute name="code" type="xs:string"/></xs:complexType>
+    <xs:complexType name="open">${doc('Mentions @zzz here.')}<xs:anyAttribute/></xs:complexType>`);
+    expect(r.findings).toEqual([]);
+  });
+
+  it('compares structured <name> annotations with @name', () => {
+    const r = run(`
+    <xs:element name="clause" type="xs:string"><xs:annotation><xs:documentation><name>clauze</name><p>text</p></xs:documentation></xs:annotation></xs:element>
+    <xs:element name="same" type="xs:string"><xs:annotation><xs:documentation><name>same</name></xs:documentation></xs:annotation></xs:element>`);
+    const s = r.findings.filter((f) => f.check === 'structuredName');
+    expect(s).toHaveLength(1);
+    expect(s[0]?.evidence).toEqual(['clause', '<name>clauze</name>']);
+    expect(s[0]?.mismatch).toBe('substituted');
+    expect(r.checkedStructured).toBe(2);
+  });
+
+  it('handles an empty schema', () => {
+    const r = run('<xs:element name="e" type="xs:string"/>');
+    expect(r.findings).toEqual([]);
   });
 });

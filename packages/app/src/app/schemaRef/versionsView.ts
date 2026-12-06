@@ -1,6 +1,8 @@
 import {
   buildXsdIndex,
   diffXsdVersions,
+  prepareXsdReview,
+  reviewWeaknesses,
   type VersionDiffEntry,
   type VersionDiffStatus,
   type XsdIndex,
@@ -147,6 +149,34 @@ export function createVersionsView(env: RefEnv): RefView {
           t('ref.ver.namespace', { before: diff.namespace.before, after: diff.namespace.after }),
         ),
       );
+    }
+    if (diff.sameNamespace !== undefined) {
+      parts.push(
+        el('p', 'ref-warn', t('ref.ver.sameNamespace', { namespace: diff.sameNamespace })),
+      );
+    }
+    for (const [side, xsd] of [
+      [t('ref.ver.side.current'), env.schemaText()],
+      [t('ref.ver.side.compared'), text],
+    ] as const) {
+      const prepared = prepareXsdReview(xsd);
+      if (!prepared.ok) continue;
+      const fixed = reviewWeaknesses(prepared.input, { enabled: ['fixedVersion'] }).fixedVersion;
+      for (const spot of fixed?.spots ?? []) {
+        parts.push(
+          el(
+            'p',
+            'ref-warn',
+            t('ref.ver.fixedMismatch', {
+              side,
+              fixed: spot.evidence[0].replace(/^fixed="|"$/g, ''),
+              name: spot.name,
+              line: spot.line,
+              version: fixed?.namespaceVersion ?? '',
+            }),
+          ),
+        );
+      }
     }
     for (const status of [
       'added',

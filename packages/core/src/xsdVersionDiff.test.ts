@@ -86,3 +86,15 @@ describe('diffXsdVersions', () => {
     expect(d.namespace).toEqual({ before: 'urn:a', after: 'urn:b' });
   });
 });
+
+describe('same target namespace', () => {
+  it('is reported when both versions share a non-empty namespace', () => {
+    const a = idx(wrap('<xs:element name="e" type="xs:string"/>', 'urn:same'));
+    const b = idx(wrap('<xs:element name="e" type="xs:string"/>', 'urn:same'));
+    expect(diffXsdVersions(a, b).sameNamespace).toBe('urn:same');
+    const c = idx(wrap('<xs:element name="e" type="xs:string"/>', 'urn:other'));
+    expect(diffXsdVersions(a, c).sameNamespace).toBeUndefined();
+    const none = idx(wrap('<xs:element name="e" type="xs:string"/>', ''));
+    expect(diffXsdVersions(none, none).sameNamespace).toBeUndefined();
+  });
+});

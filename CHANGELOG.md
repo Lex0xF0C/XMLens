@@ -5,7 +5,12 @@ This changelog separates **development changelog versions** (`DEV-NNNN`, monoton
 
 ## [Pending]
 
-(none)
+- **Tool:** Claude Code
+- **Refs:** packages/core/src/xsdReview.ts, packages/core/src/xsdVersionDiff.ts, packages/app/src/app/schemaRef/reviewSection.ts, packages/app/src/app/schemaRef/versionsView.ts, locales/en.json, locales/ja.json, docs/feature-matrix.md
+
+### Added
+
+- **Schema review, stage A (same namespace, annotation checks):** `reviewAnnotations` flags `@x` attributes named in a global declaration's description that the declaration does not have (inherited and grouped attributes count), required/optional wording that contradicts `use`, and structured `<name>` annotations that differ from `@name` (new "Attributes and structured names in descriptions" table in the Consistency checks section). `diffXsdVersions` reports `sameNamespace`, and the Versions tab warns that instances cannot tell two schemas with one target namespace apart and when a `fixed` version number disagrees with the namespace version. Tests in `xsdReview.test.ts` and `xsdVersionDiff.test.ts` (synthetic schemas only). New `ref.review.ann.*` and `ref.ver.*` keys (Japanese marked `needs-ja-review`).
 
 ## [DEV-0091] - 2026-12-06
 

@@ -41,6 +41,8 @@ export interface XsdVersionDiff {
   readonly counts: Readonly<Record<VersionDiffStatus | 'unchanged', number>>;
   /** Set when the two versions have different target namespaces. */
   readonly namespace?: { readonly before: string; readonly after: string };
+  /** Set when both versions share one non-empty target namespace (instances cannot tell them apart). */
+  readonly sameNamespace?: string;
 }
 
 const KIND_ORDER: Readonly<Record<XsdDecl['kind'], number>> = {
@@ -151,5 +153,6 @@ export function diffXsdVersions(oldIndex: XsdIndex, newIndex: XsdIndex): XsdVers
     entries,
     counts,
     ...(before !== after ? { namespace: { before, after } } : {}),
+    ...(before === after && before !== '' ? { sameNamespace: before } : {}),
   };
 }

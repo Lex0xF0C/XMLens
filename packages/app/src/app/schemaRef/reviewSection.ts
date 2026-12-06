@@ -1,8 +1,10 @@
 import {
   WEAKNESS_CHECKS,
   prepareXsdReview,
+  reviewAnnotations,
   reviewDescriptions,
   reviewWeaknesses,
+  type AnnotationFinding,
   type DescriptionFinding,
   type WeakSpot,
   type WeaknessCheckId,
@@ -108,6 +110,60 @@ export function createReviewSection(env: RefEnv): HTMLElement {
     return s;
   };
 
+  // ---- attribute mentions and structured names ----------------------------------------------
+  const annSection = (): HTMLElement => {
+    const r = reviewAnnotations(input, env.index);
+    const s = el('div', 'ref-review-group');
+    s.appendChild(el('h4', 'ref-h', t('ref.review.ann.title')));
+    s.appendChild(
+      el(
+        'p',
+        'ref-hint',
+        t('ref.review.ann.hint', { mentions: r.checkedMentions, structured: r.checkedStructured }),
+      ),
+    );
+    if (r.findings.length === 0) {
+      s.appendChild(el('p', undefined, t('ref.review.none')));
+      return s;
+    }
+    const { table, body } = tableOf(
+      [
+        t('ref.review.col.declaration'),
+        t('ref.review.col.source'),
+        t('ref.review.col.check'),
+        t('ref.review.col.compared1'),
+        t('ref.review.col.compared2'),
+        t('ref.review.col.confidence'),
+      ],
+      t('ref.review.ann.title'),
+    );
+    for (const f of r.findings.slice(0, ROW_LIMIT) as readonly AnnotationFinding[]) {
+      const key = `${f.declKind}:${f.name}`;
+      const label = `${t(`ref.kind.${f.declKind}`)} ${f.name}`;
+      const check = t(`ref.review.ann.check.${f.check}`);
+      body.appendChild(
+        row(
+          env.index.byKey.has(key)
+            ? linkButton(label, () => env.openDecl(key))
+            : document.createTextNode(label),
+          lineLink(f.line, f.offset),
+          f.mismatch === undefined || f.check !== 'structuredName'
+            ? check
+            : `${check} (${t(`ref.review.kind.${f.mismatch}`, { other: '' })})`,
+          f.evidence[0],
+          f.evidence[1],
+          t(`ref.review.conf.${f.confidence}`),
+        ),
+      );
+    }
+    s.appendChild(el('p', 'ref-count', t('ref.review.count', { count: r.findings.length })));
+    s.appendChild(table);
+    if (r.findings.length > ROW_LIMIT || r.truncated) {
+      s.appendChild(el('p', 'ref-hint', t('ref.review.more')));
+    }
+    return s;
+  };
+
   // ---- weaknesses ---------------------------------------------------------------------------
   const enabled = new Set<WeaknessCheckId>(WEAKNESS_CHECKS);
   const weakBox = el('div', 'ref-review-group');
@@ -205,6 +261,6 @@ export function createReviewSection(env: RefEnv): HTMLElement {
   weakBox.appendChild(fieldset);
   renderWeak();
 
-  root.append(descSection(), weakBox);
+  root.append(descSection(), annSection(), weakBox);
   return root;
 }

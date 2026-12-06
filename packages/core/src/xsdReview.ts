@@ -1,5 +1,6 @@
 import { checkWellFormedness } from './wellFormedness';
 import { buildXmlTree, type XNode } from './xpath/xmlTree';
+import type { XsdDecl, XsdIndex } from './xsdIndex';
 import { editDistance } from './xsdObservations';
 import { XSD_NS, attr, resolveQName, xsChildren } from './xsdSchemaDom';
 
@@ -527,5 +528,174 @@ export function reviewWeaknesses(
       : {}),
     ...(enabled.has('unboundedChoice') ? { unboundedChoice: cap(choices) } : {}),
     truncated,
+  };
+}
+
+// ---- 2-C: attribute mentions, required/optional claims, structured names -------------------------
+
+/** Local names of annotation child elements that state the declaration's name, e.g. `<name>`. */
+export const STRUCTURED_NAME_ELEMENTS: readonly string[] = ['name'];
+
+export type AnnotationCheckKind = 'missingAttribute' | 'requirementMismatch' | 'structuredName';
+
+export interface AnnotationFinding {
+  readonly check: AnnotationCheckKind;
+  readonly declKind: ReviewDeclKind;
+  readonly name: string;
+  /** The two strings that were compared. */
+  readonly evidence: readonly [string, string];
+  readonly confidence: ReviewConfidence;
+  /** Difference class for `structuredName`, or `otherDeclaration` style hints; absent otherwise. */
+  readonly mismatch?: DescriptionMismatchKind;
+  readonly line: number;
+  readonly offset: number;
+}
+
+export interface AnnotationReview {
+  readonly findings: readonly AnnotationFinding[];
+  /** Declarations whose description was searched for `@name` mentions. */
+  readonly checkedMentions: number;
+  /** Structured name elements that were compared. */
+  readonly checkedStructured: number;
+  readonly truncated: boolean;
+}
+
+const MENTION = /(?<![\w.@])@([A-Za-z_][\w-]*)/g;
+const REQUIRED_WORDS = /\b(not\s+(?:required|mandatory)|optional|required|mandatory)\b/gi;
+const MENTION_KINDS: readonly string[] = ['element', 'complexType', 'attributeGroup'];
+
+function textOf(n: XNode): string {
+  let out = '';
+  const stack: XNode[] = [n];
+  while (stack.length > 0) {
+    const c = stack.pop() as XNode;
+    if (c.kind === 'text') out = c.value + out;
+    for (let i = 0; i < c.children.length; i += 1) stack.push(c.children[i] as XNode);
+  }
+  return out.replace(/\s+/g, ' ').trim();
+}
+
+function mentionFindings(index: XsdIndex, decl: XsdDecl, out: AnnotationFinding[]): boolean {
+  const doc = decl.documentation;
+  if (doc === undefined || !MENTION_KINDS.includes(decl.kind)) return false;
+  const attrs = decl.attributes;
+  if (attrs.some((a) => a.wildcard)) return false;
+  const text = doc.replace(/\s+/g, ' ').trim();
+  if (!text.includes('@')) return false;
+  const line = decl.line ?? 1;
+  const offset = decl.offset ?? 0;
+  const byName = new Map(attrs.filter((a) => !a.wildcard).map((a) => [a.name, a] as const));
+  const seen = new Set<string>();
+  for (const sentence of text.split(/(?<=[.!?;])\s+/)) {
+    const mentions = [...new Set([...sentence.matchAll(MENTION)].map((m) => m[1] as string))];
+    for (const m of mentions) {
+      if (byName.has(m) || seen.has(m)) continue;
+      seen.add(m);
+      let best: string | undefined;
+      let bestD = 3;
+      for (const n of byName.keys()) {
+        const d = editDistance(n, m, 2);
+        if (d < bestD) {
+          bestD = d;
+          best = n;
+        }
+      }
+      const known = index.attributeNames.has(m);
+      out.push({
+        check: 'missingAttribute',
+        declKind: decl.kind as ReviewDeclKind,
+        name: decl.name,
+        evidence: [
+          `@${m}`,
+          byName.size === 0 ? '(no attributes)' : [...byName.keys()].map((n) => `@${n}`).join(', '),
+        ],
+        confidence: best !== undefined ? 'high' : known ? 'medium' : 'low',
+        ...(best !== undefined ? { mismatch: classify(best, m, bestD)?.mismatch ?? 'edit' } : {}),
+        line,
+        offset,
+      });
+    }
+    if (mentions.length === 1 && byName.has(mentions[0] as string)) {
+      const use = byName.get(mentions[0] as string);
+      const claims = new Set(
+        [...sentence.matchAll(REQUIRED_WORDS)].map((w) =>
+          /^(required|mandatory)$/i.test(w[1] as string) ? 'required' : 'optional',
+        ),
+      );
+      if (use !== undefined && claims.size === 1) {
+        const claim = [...claims][0] as string;
+        const actual = use.required ? 'required' : 'optional';
+        if (claim !== actual) {
+          out.push({
+            check: 'requirementMismatch',
+            declKind: decl.kind as ReviewDeclKind,
+            name: decl.name,
+            evidence: [`@${use.name}: "${claim}"`, `use="${actual}"`],
+            confidence: 'medium',
+            line,
+            offset,
+          });
+        }
+      }
+    }
+  }
+  return true;
+}
+
+/**
+ * Checks beyond the opening sentence: (1) `@x` mentioned in a global declaration's description that
+ * the declaration (including inherited and grouped attributes) does not have; (2) a sentence about
+ * a single attribute that says required/optional against the attribute's `use`; (3) structured
+ * annotations (`<name>` in documentation/appinfo) whose text differs from the declaration's
+ * `@name`. Observations only; global declarations of the main document are checked for (1) and (2).
+ */
+export function reviewAnnotations(
+  input: XsdReviewInput,
+  index: XsdIndex,
+  options: DescriptionReviewOptions = {},
+): AnnotationReview {
+  const max = options.maxFindings ?? 500;
+  const raw: AnnotationFinding[] = [];
+  let checkedMentions = 0;
+  for (const d of index.decls) {
+    if (d.inMain && mentionFindings(index, d, raw)) checkedMentions += 1;
+  }
+  let checkedStructured = 0;
+  for (const n of descendants(input.schema)) {
+    if (!isXs(n) || !DECL_LOCALS.includes(n.localName as ReviewDeclKind)) continue;
+    const name = attr(n, 'name');
+    if (name === undefined || name === '') continue;
+    const ann = xsChildren(n, 'annotation')[0];
+    if (ann === undefined) continue;
+    for (const holder of ann.children) {
+      if (holder.kind !== 'element' || !isXs(holder, 'documentation', 'appinfo')) continue;
+      for (const c of holder.children) {
+        if (c.kind !== 'element' || !STRUCTURED_NAME_ELEMENTS.includes(c.localName)) continue;
+        const stated = localPart(textOf(c));
+        if (stated === '') continue;
+        checkedStructured += 1;
+        if (stated === name) continue;
+        const distance = editDistance(name, stated, 4);
+        const cls = classify(name, stated, distance);
+        raw.push({
+          check: 'structuredName',
+          declKind: n.localName as ReviewDeclKind,
+          name,
+          evidence: [name, `<${c.localName}>${stated}</${c.localName}>`],
+          confidence: cls?.confidence ?? 'medium',
+          mismatch: cls?.mismatch ?? 'unrelated',
+          line: input.lineOf(c.startOffset),
+          offset: c.startOffset,
+        });
+      }
+    }
+  }
+  const rank = { high: 0, medium: 1, low: 2 } as const;
+  raw.sort((x, y) => rank[x.confidence] - rank[y.confidence] || x.line - y.line);
+  return {
+    findings: raw.slice(0, max),
+    checkedMentions,
+    checkedStructured,
+    truncated: raw.length > max,
   };
 }
