@@ -7,6 +7,21 @@ This changelog separates **development changelog versions** (`DEV-NNNN`, monoton
 
 (none)
 
+## [DEV-0091] - 2026-12-06
+
+- **Sync:** direct
+- **Tool:** Claude Code
+- **Refs:** packages/core/src/xsdReview.ts, packages/core/src/xsdObservations.ts, packages/app/src/app/schemaRef/reviewSection.ts, packages/app/src/app/schemaRef/vocabularyView.ts, tests/e2e/schemaReview.spec.ts, locales/en.json, locales/ja.json
+
+### Added
+
+- **Schema reference "Consistency checks" (vocabulary tab):** candidates for a human reviewer, deterministic and never verdicts, each row showing the two strings compared and a link that moves the editor caret to the source line. (A) Description versus name: a description that opens with "The element X", "This attribute X", and similar (patterns in the constant `DESCRIPTION_SUBJECT_PATTERNS`) is compared with `@name` for elements, complex/simple types, groups, attribute groups, and attributes, including local declarations; differences are classed as letter case, singular/plural, missing, extra, or swapped letter, small edit distance, another declaration's name, or unrelated, with high/medium/low confidence, and two declarations whose descriptions name each other are reported once as a swap. (B) Four independently switchable weak-point checks: named `*Ref`/`*URI` types that restrict `xs:anyURI` without facets; `key`/`keyref`/`unique` counts, listing reference-typed attributes when there is no `keyref`; `fixed` version numbers that differ numerically from the target namespace's trailing version; and single-occurrence elements inside an `xs:choice maxOccurs="unbounded"` with the enclosing declaration. Core: `prepareXsdReview`, `reviewDescriptions`, `reviewWeaknesses`, `namespaceVersion`, `sameVersion` (DOM-free; result caps). Tests: `xsdReview.test.ts` (synthetic schemas only; no third-party schema is bundled) and `tests/e2e/schemaReview.spec.ts` (en/ja, axe). New `ref.review.*` locale keys (Japanese marked `needs-ja-review`).
+- **Character-level name differences:** case variants and similar element names in the observations now show the differing characters, for example `h[C|c]ontainer` (`diffNames`, `formatNameDiff`; new key `ref.obs.diffHint`).
+
+### Changed
+
+- **Documentation:** `docs/feature-matrix.md`, `README.md`, and `README.ja.md`.
+
 ## [DEV-0090] - 2026-12-06
 
 - **Sync:** direct
