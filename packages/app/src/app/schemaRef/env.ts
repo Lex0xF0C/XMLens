@@ -6,6 +6,7 @@ import {
   upsertNote,
   type NoteMark,
   type VersionDiffStatus,
+  type InstanceUsage,
   type MatrixCell,
   type XsdDecl,
   type XsdIndex,
@@ -108,6 +109,8 @@ export interface RefEnv {
   readonly openPlay: (key: string) => void;
   /** Shows another tab of the dialog by its id (for example `reach`). */
   readonly openTab: (id: string) => void;
+  /** Structure scanned from instance documents in the "In documents" tab (shared, mutable). */
+  readonly usage: { current?: InstanceUsage };
   /** Declarations that differ from the version compared in the "Versions" tab (shared, mutable). */
   readonly changed: { status: Map<string, VersionDiffStatus>; label: string };
   /** Closes the dialog and moves the editor caret to the declaration (main document only). */

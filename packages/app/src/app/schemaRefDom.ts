@@ -6,6 +6,8 @@ export const SCHEMA_REF_TABS = [
   'where',
   'layers',
   'play',
+  'types',
+  'usage',
   'relations',
   'reach',
   'extension',

@@ -11,6 +11,7 @@ import {
   parseNoteSet,
   renderReferenceHtml,
   renderReferenceMarkdown,
+  type InstanceUsage,
   type LayerMap,
   type ReferenceLabels,
   type VersionDiffStatus,
@@ -48,6 +49,8 @@ import { createRelationsView } from './schemaRef/relationsView';
 import { createOverviewView } from './schemaRef/overviewView';
 import { createLayersView } from './schemaRef/layersView';
 import { createPlayView } from './schemaRef/playView';
+import { createTypesView } from './schemaRef/typesView';
+import { createUsageView } from './schemaRef/usageView';
 import { createWhereView } from './schemaRef/whereView';
 import type { AppActions, AppContext } from './context';
 
@@ -65,6 +68,8 @@ export function createSchemaRefDialog(ctx: AppContext): Pick<AppActions, 'applyS
   let notesLocation = '';
   let observations: XsdObservations | null = null;
   let layerMap: LayerMap | null = null;
+  /** Instance structure scanned in the "In documents" tab, shown in the layer map too. */
+  const usage: { current?: InstanceUsage } = {};
   let schemaText = '';
   let views = new Map<SchemaRefTab, RefView>();
   let activeTab: SchemaRefTab = 'overview';
@@ -100,6 +105,7 @@ export function createSchemaRefDialog(ctx: AppContext): Pick<AppActions, 'applyS
       id === 'overview' ||
       id === 'layers' ||
       id === 'play' ||
+      id === 'types' ||
       id === 'notes' ||
       id === 'sample' ||
       id === 'compare' ||
@@ -187,6 +193,7 @@ export function createSchemaRefDialog(ctx: AppContext): Pick<AppActions, 'applyS
         if (tab !== undefined) showTab(tab, { focus: true });
       },
       changed,
+      usage,
       openCompare: (key) => {
         (views.get('compare') as ReturnType<typeof createCompareView> | undefined)?.select(key);
         showTab('compare', { focus: true });
@@ -225,6 +232,8 @@ export function createSchemaRefDialog(ctx: AppContext): Pick<AppActions, 'applyS
       ['where', createWhereView(env)],
       ['layers', createLayersView(env, layers)],
       ['play', createPlayView(env)],
+      ['types', createTypesView(env)],
+      ['usage', createUsageView(env)],
       ['relations', createRelationsView(env)],
       ['reach', createReachView(env)],
       ['extension', createExtensionView(env)],
@@ -412,6 +421,7 @@ export function createSchemaRefDialog(ctx: AppContext): Pick<AppActions, 'applyS
     cursor = -1;
     observations = null;
     layerMap = null;
+    delete usage.current;
     updateNav();
     if (!result.ok) {
       index = null;

@@ -2388,3 +2388,24 @@ select {
   font-size: 11px;
   text-anchor: middle;
 }
+
+.ref-layer-chip[data-unused='true'] {
+  color: var(--text-secondary);
+  border-style: dotted;
+}
+
+.ref-type-tree {
+  margin: 2px 0;
+  padding-left: 18px;
+}
+
+.ref-type-example {
+  font-family: var(--font-mono);
+  font-size: 11px;
+  color: var(--text-secondary);
+}
+
+.ref-usage tr[data-finding='notDeclared'],
+.ref-usage tr[data-finding='exceedsMax'] {
+  color: var(--error-text);
+}

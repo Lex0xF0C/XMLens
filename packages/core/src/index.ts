@@ -451,3 +451,22 @@ export {
   type SequenceCheck,
   type SequenceReason,
 } from './xsdContentModel';
+export {
+  compareUsage,
+  pairKey,
+  scanInstanceStructure,
+  type ElementUsage,
+  type InstanceUsage,
+  type PairUsage,
+  type UsageComparison,
+  type UsageFinding,
+  type UsageRow,
+} from './xsdUsage';
+export {
+  buildDataTypeMap,
+  exampleForPattern,
+  isBuiltinType,
+  type BuiltinUse,
+  type DataTypeMap,
+  type DataTypeNode,
+} from './xsdDataTypes';

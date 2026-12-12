@@ -136,13 +136,20 @@ export function createLayersView(
               ? 'child'
               : '';
     const marks: string[] = [];
+    const used = env.usage.current?.elements.get(e.name)?.count;
+    const scanned = env.usage.current !== undefined;
     if (e.recursive) marks.push(t('ref.layer.recursiveMark'));
+    if (scanned)
+      marks.push(
+        used === undefined ? t('ref.layer.notUsed') : t('ref.layer.usedTimes', { count: used }),
+      );
     if (role !== '') marks.push(t(`ref.layer.role.${role}`));
     const label = marks.length === 0 ? e.name : `${e.name} (${marks.join(', ')})`;
     const b = createEl('button', {
       className: 'ref-layer-chip',
-      text: e.recursive ? `${e.name} ↻` : e.name,
+      text: `${e.name}${e.recursive ? ' ↻' : ''}${scanned ? ` ·${used ?? 0}` : ''}`,
       attrs: {
+        ...(scanned && used === undefined ? { 'data-unused': 'true' } : {}),
         type: 'button',
         'data-name': e.name,
         'aria-label': label,
