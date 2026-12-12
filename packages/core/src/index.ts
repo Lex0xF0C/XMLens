@@ -437,3 +437,17 @@ export {
   type OverviewRoot,
   type XsdOverview,
 } from './xsdOverview';
+export {
+  buildContentAutomaton,
+  checkSequence,
+  contentOfTarget,
+  serializeComposed,
+  type AllowedChild,
+  type Approximation,
+  type ChildTarget,
+  type ComposedElement,
+  type ContentAutomaton,
+  type ModelState,
+  type SequenceCheck,
+  type SequenceReason,
+} from './xsdContentModel';

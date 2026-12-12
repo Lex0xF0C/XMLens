@@ -47,6 +47,7 @@ import { createReachView } from './schemaRef/reachView';
 import { createRelationsView } from './schemaRef/relationsView';
 import { createOverviewView } from './schemaRef/overviewView';
 import { createLayersView } from './schemaRef/layersView';
+import { createPlayView } from './schemaRef/playView';
 import { createWhereView } from './schemaRef/whereView';
 import type { AppActions, AppContext } from './context';
 
@@ -98,6 +99,7 @@ export function createSchemaRefDialog(ctx: AppContext): Pick<AppActions, 'applyS
     if (
       id === 'overview' ||
       id === 'layers' ||
+      id === 'play' ||
       id === 'notes' ||
       id === 'sample' ||
       id === 'compare' ||
@@ -176,6 +178,10 @@ export function createSchemaRefDialog(ctx: AppContext): Pick<AppActions, 'applyS
         if (name !== undefined) view?.select(name);
         showTab('layers', { focus: true });
       },
+      openPlay: (key) => {
+        (views.get('play') as ReturnType<typeof createPlayView> | undefined)?.select(key);
+        showTab('play', { focus: true });
+      },
       openTab: (id) => {
         const tab = SCHEMA_REF_TABS.find((x) => x === id);
         if (tab !== undefined) showTab(tab, { focus: true });
@@ -218,6 +224,7 @@ export function createSchemaRefDialog(ctx: AppContext): Pick<AppActions, 'applyS
       ['card', createCardView(env)],
       ['where', createWhereView(env)],
       ['layers', createLayersView(env, layers)],
+      ['play', createPlayView(env)],
       ['relations', createRelationsView(env)],
       ['reach', createReachView(env)],
       ['extension', createExtensionView(env)],

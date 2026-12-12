@@ -5,6 +5,7 @@ export const SCHEMA_REF_TABS = [
   'card',
   'where',
   'layers',
+  'play',
   'relations',
   'reach',
   'extension',

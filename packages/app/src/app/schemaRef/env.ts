@@ -104,6 +104,8 @@ export interface RefEnv {
   readonly openRelations: (id: string) => void;
   /** Opens the layer map, optionally with an element name selected. */
   readonly openLayers: (name?: string) => void;
+  /** Opens the content model playground on a global element or complex type. */
+  readonly openPlay: (key: string) => void;
   /** Shows another tab of the dialog by its id (for example `reach`). */
   readonly openTab: (id: string) => void;
   /** Declarations that differ from the version compared in the "Versions" tab (shared, mutable). */

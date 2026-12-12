@@ -223,6 +223,9 @@ export function createCardView(env: RefEnv): RefView & { select(key: string): vo
     jump.disabled = d.offset === undefined;
     head.appendChild(jump);
     head.appendChild(textButton(t('ref.card.relations'), () => env.openRelations(d.key)));
+    if (d.kind === 'element' || d.kind === 'complexType') {
+      head.appendChild(textButton(t('ref.card.play'), () => env.openPlay(d.key)));
+    }
     if (d.kind !== 'attribute') {
       head.appendChild(textButton(t('ref.card.compare'), () => env.openCompare(d.key)));
     }

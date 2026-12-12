@@ -2318,3 +2318,73 @@ select {
   position: sticky;
   top: 0;
 }
+
+/* Schema reference: content model playground. */
+.ref-play-crumbs {
+  margin: 4px 0;
+}
+
+.ref-play-h {
+  margin: 8px 0 2px;
+  font-size: 12px;
+}
+
+.ref-play-written {
+  margin: 2px 0;
+  padding-left: 24px;
+}
+
+.ref-play-end {
+  margin: 2px 0;
+  color: var(--ok-text);
+}
+
+.rr-figure {
+  margin: 4px 0;
+  overflow-x: auto;
+  border: 1px solid var(--border-subtle);
+  background: var(--bg-surface);
+}
+
+.rr-svg {
+  display: block;
+}
+
+.rr-rail {
+  fill: none;
+  stroke: var(--text-secondary);
+  stroke-width: 1.5;
+}
+
+.rr-box rect {
+  fill: var(--bg-control);
+  stroke: var(--text-primary);
+  stroke-width: 1;
+}
+
+.rr-group rect {
+  stroke-dasharray: 4 2;
+}
+
+.rr-any rect {
+  stroke-dasharray: 1 2;
+}
+
+.rr-next rect {
+  fill: var(--selection-bg);
+  stroke: var(--focus-ring);
+  stroke-width: 2;
+}
+
+.rr-box text {
+  fill: var(--text-primary);
+  font-family: var(--font-mono);
+  font-size: 12px;
+  text-anchor: middle;
+}
+
+.rr-label {
+  fill: var(--text-secondary);
+  font-size: 11px;
+  text-anchor: middle;
+}

@@ -35,3 +35,4 @@ export {
   LIGHT_DIAGRAM_PALETTE,
   type DiagramSvgPalette,
 } from './diagramSvg';
+export { layoutRailroad, type RailBox, type RailLayout, type RailNode } from './railroad';
