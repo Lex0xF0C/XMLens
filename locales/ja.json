@@ -1542,5 +1542,9 @@
   "ref.sb.fail.invalid-occurs": "出現回数は整数（最大は unbounded も可）で、最小 ≤ 最大にしてください。",
   "ref.sb.fail.not-compositor": "切り替えられるのは sequence と choice だけです。",
   "ref.sb.fail.no-anonymous-type": "この要素にはインライン型がありません。",
-  "ref.sb.fail.no-namespace-prefix": "対象名前空間に接頭辞が割り当てられていないため、新しい型を参照できません。"
+  "ref.sb.fail.no-namespace-prefix": "対象名前空間に接頭辞が割り当てられていないため、新しい型を参照できません。",
+  "ref.tabGroup.understand": "理解",
+  "ref.tabGroup.inspect": "点検",
+  "ref.tabGroup.compare": "比べる・試す",
+  "diagram.collapseAttributes": "要素ごとの属性を 1 つの箱にまとめる"
 }

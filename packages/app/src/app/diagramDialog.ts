@@ -69,6 +69,7 @@ export function createDiagramDialog(ctx: AppContext): Pick<AppActions, 'applyDia
     d.modeDependencyOption.textContent = t('diagram.mode.dependency');
     d.modeReferenceOption.textContent = t('diagram.mode.references');
     d.rootLabel.textContent = t('diagram.root.label');
+    d.attrsLabel.textContent = t('diagram.collapseAttributes');
     d.fileLabel.textContent = t('diagram.file.label');
     d.saveSvgBtn.textContent = t('diagram.save');
     d.savePngBtn.textContent = t('diagram.savePng');
@@ -135,14 +136,21 @@ export function createDiagramDialog(ctx: AppContext): Pick<AppActions, 'applyDia
     d.fileField.hidden = true;
     actions.saveActiveEditorSnapshot();
     const text = state.editor?.getText() ?? '';
-    const wanted = d.rootSelect.value === '' ? undefined : d.rootSelect.value;
+    // An empty select means the dialog was just opened: start from the shared schema focus.
+    const wanted = d.rootSelect.value === '' ? state.schemaFocus : d.rootSelect.value;
     const additionalSchemas = await loadProjectSchemaTexts(ctx);
     if (seq !== renderSeq) return;
-    const result = buildXsdDiagram(text, {
-      collapseRepeats: true,
-      ...(wanted === undefined ? {} : { rootElement: wanted }),
-      additionalSchemas,
-    });
+    const build = (rootElement: string | undefined) =>
+      buildXsdDiagram(text, {
+        collapseRepeats: true,
+        collapseAttributes: d.attrsInput.checked,
+        ...(rootElement === undefined ? {} : { rootElement }),
+        additionalSchemas,
+      });
+    let result = build(wanted);
+    if (!result.ok && result.reason === 'unknown-root' && d.rootSelect.value === '') {
+      result = build(undefined);
+    }
     if (!result.ok) {
       d.rootSelect.replaceChildren();
       d.rootSelect.disabled = true;
@@ -159,6 +167,7 @@ export function createDiagramDialog(ctx: AppContext): Pick<AppActions, 'applyDia
     }
     d.rootSelect.disabled = false;
     d.rootSelect.value = result.rootElement;
+    state.schemaFocus = result.rootElement;
     say(result.truncated ? t('diagram.truncated') : '');
     const label = t('diagram.svg.schemaLabel', { name: result.rootElement });
     showSvg(
@@ -477,6 +486,7 @@ export function createDiagramDialog(ctx: AppContext): Pick<AppActions, 'applyDia
   });
   d.modeSelect.addEventListener('change', render);
   d.rootSelect.addEventListener('change', render);
+  d.attrsInput.addEventListener('change', render);
   d.fileSelect.addEventListener('change', render);
   d.saveSvgBtn.addEventListener('click', () => {
     if (svgText !== '') {

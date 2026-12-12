@@ -1542,5 +1542,9 @@
   "ref.sb.fail.invalid-occurs": "Occurrences must be whole numbers (maximum may be unbounded) with minimum ≤ maximum.",
   "ref.sb.fail.not-compositor": "Only a sequence or a choice can be switched.",
   "ref.sb.fail.no-anonymous-type": "This element has no inline type.",
-  "ref.sb.fail.no-namespace-prefix": "No namespace prefix is bound to the target namespace, so the new type cannot be referred to."
+  "ref.sb.fail.no-namespace-prefix": "No namespace prefix is bound to the target namespace, so the new type cannot be referred to.",
+  "ref.tabGroup.understand": "Understand",
+  "ref.tabGroup.inspect": "Inspect",
+  "ref.tabGroup.compare": "Compare and try",
+  "diagram.collapseAttributes": "One box for the attributes of each element"
 }

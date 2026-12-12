@@ -125,3 +125,30 @@ describe('buildXsdDiagram collapseRepeats', () => {
     expect(out.some((l) => /^ {4}q : Inline \(repeat\)$/.test(l))).toBe(true);
   });
 });
+
+describe('buildXsdDiagram collapseAttributes', () => {
+  const xsd = wrap(`<xs:element name="doc" type="Doc"/>
+    <xs:complexType name="Base"><xs:attribute name="id" type="xs:ID" use="required"/></xs:complexType>
+    <xs:complexType name="Doc"><xs:complexContent><xs:extension base="Base">
+      <xs:sequence><xs:element name="b" type="xs:string"/></xs:sequence>
+      <xs:attributeGroup ref="Common"/><xs:anyAttribute/>
+    </xs:extension></xs:complexContent></xs:complexType>
+    <xs:attributeGroup name="Common"><xs:attribute name="lang"/><xs:attribute name="class"/></xs:attributeGroup>`);
+
+  it('folds all attributes of an element, including bases and groups, into one box', () => {
+    const r = buildXsdDiagram(xsd, { collapseAttributes: true });
+    if (!r.ok) throw new Error(r.reason);
+    const attrs = r.root.children.filter((c) => c.kind === 'attribute');
+    expect(attrs).toHaveLength(1);
+    expect(attrs[0]?.label).toBe('×4');
+    expect(attrs[0]?.fullDocumentation).toBe('@id! @lang @class @*');
+    expect(attrs[0]?.typeLabel).toBe('@id! @lang @class …');
+    expect(r.root.children.some((c) => c.kind === 'sequence')).toBe(true);
+  });
+
+  it('keeps one box per attribute by default', () => {
+    const r = buildXsdDiagram(xsd);
+    if (!r.ok) throw new Error(r.reason);
+    expect(r.root.children.filter((c) => c.kind === 'attribute')).toHaveLength(3);
+  });
+});

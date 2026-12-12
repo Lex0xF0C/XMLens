@@ -1,28 +1,31 @@
 import { createEl } from './dom';
 
-export const SCHEMA_REF_TABS = [
-  'overview',
-  'card',
-  'where',
-  'layers',
-  'play',
-  'types',
-  'usage',
-  'sandbox',
-  'relations',
-  'reach',
-  'extension',
-  'profile',
-  'values',
-  'matrix',
-  'lineage',
-  'compare',
-  'versions',
-  'vocab',
-  'sample',
-  'notes',
+/**
+ * Tabs in three visual groups (understand, inspect, compare and try). The order of
+ * `SCHEMA_REF_TABS` is the keyboard order and follows the groups.
+ */
+export const SCHEMA_REF_TAB_GROUPS = [
+  {
+    id: 'understand',
+    tabs: [
+      'overview',
+      'card',
+      'layers',
+      'play',
+      'where',
+      'types',
+      'relations',
+      'lineage',
+      'sample',
+    ],
+  },
+  { id: 'inspect', tabs: ['usage', 'reach', 'extension', 'values', 'vocab', 'notes'] },
+  { id: 'compare', tabs: ['sandbox', 'compare', 'versions', 'profile', 'matrix'] },
 ] as const;
-export type SchemaRefTab = (typeof SCHEMA_REF_TABS)[number];
+
+export const SCHEMA_REF_TABS = SCHEMA_REF_TAB_GROUPS.flatMap((g) => g.tabs);
+export type SchemaRefTab = (typeof SCHEMA_REF_TAB_GROUPS)[number]['tabs'][number];
+export type SchemaRefTabGroup = (typeof SCHEMA_REF_TAB_GROUPS)[number]['id'];
 
 /** DOM of the schema reference dialog (text is set by `applySchemaRefLocale`). */
 export function buildSchemaRefDom() {
@@ -68,31 +71,43 @@ export function buildSchemaRefDom() {
   const tabButtons = new Map<SchemaRefTab, HTMLButtonElement>();
   const panels = new Map<SchemaRefTab, HTMLElement>();
   const panelHost = createEl('div', { className: 'ref-panels' });
-  for (const id of SCHEMA_REF_TABS) {
-    const tab = createEl('button', {
-      className: 'ref-tab',
-      attrs: {
-        type: 'button',
-        role: 'tab',
-        id: `schema-ref-tab-${id}`,
-        'aria-controls': `schema-ref-panel-${id}`,
-        'aria-selected': 'false',
-        tabindex: '-1',
-      },
+  const groupLabels = new Map<SchemaRefTabGroup, HTMLElement>();
+  for (const group of SCHEMA_REF_TAB_GROUPS) {
+    // The group label is a visual aid only; tabs keep their own names and one keyboard order.
+    const row = createEl('div', { className: 'ref-tab-group', attrs: { role: 'none' } });
+    const label = createEl('span', {
+      className: 'ref-tab-group-label',
+      attrs: { 'aria-hidden': 'true' },
     });
-    const panel = createEl('div', {
-      className: 'ref-panel',
-      attrs: {
-        role: 'tabpanel',
-        id: `schema-ref-panel-${id}`,
-        'aria-labelledby': `schema-ref-tab-${id}`,
-      },
-    });
-    panel.hidden = true;
-    tabButtons.set(id, tab);
-    panels.set(id, panel);
-    tabList.appendChild(tab);
-    panelHost.appendChild(panel);
+    groupLabels.set(group.id, label);
+    row.appendChild(label);
+    tabList.appendChild(row);
+    for (const id of group.tabs) {
+      const tab = createEl('button', {
+        className: 'ref-tab',
+        attrs: {
+          type: 'button',
+          role: 'tab',
+          id: `schema-ref-tab-${id}`,
+          'aria-controls': `schema-ref-panel-${id}`,
+          'aria-selected': 'false',
+          tabindex: '-1',
+        },
+      });
+      const panel = createEl('div', {
+        className: 'ref-panel',
+        attrs: {
+          role: 'tabpanel',
+          id: `schema-ref-panel-${id}`,
+          'aria-labelledby': `schema-ref-tab-${id}`,
+        },
+      });
+      panel.hidden = true;
+      tabButtons.set(id, tab);
+      panels.set(id, panel);
+      row.appendChild(tab);
+      panelHost.appendChild(panel);
+    }
   }
   body.append(intro, navRow, statusLine, tabList, panelHost);
 
@@ -116,6 +131,7 @@ export function buildSchemaRefDom() {
     statusLine,
     tabList,
     tabButtons,
+    groupLabels,
     panels,
     closeBtn,
   };

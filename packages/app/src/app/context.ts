@@ -101,6 +101,11 @@ export interface AppState {
   xsltProjectPath: string | null;
   /** Tabs opened from or saved into a Project file, by tab id. */
   readonly projectBindings: Map<string, ProjectBinding>;
+  /**
+   * Global element last looked at in the schema explorer, diagram, or reference. The other schema
+   * views start from it when it exists in the schema they open.
+   */
+  schemaFocus: string | undefined;
 
   pendingCloseTabId: string | null;
   pendingCloseReturnFocusEl: HTMLElement | null;
@@ -284,6 +289,7 @@ export function createAppContext(): AppContext {
     xsltSource: 'files',
     xsltProjectPath: null,
     projectBindings: new Map(),
+    schemaFocus: undefined,
     pendingCloseTabId: null,
     pendingCloseReturnFocusEl: null,
     pendingCloseTabName: '',

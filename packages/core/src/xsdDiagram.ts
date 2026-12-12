@@ -73,6 +73,12 @@ export interface XsdDiagramOptions {
    * limit. Default `false` (every use is expanded in full).
    */
   readonly collapseRepeats?: boolean;
+  /**
+   * Show the attributes of each element as one `attribute` box (label `×N`, drawn as `@×N`, the names in
+   * `typeLabel` and `fullDocumentation`) instead of one box per attribute. Attribute groups are
+   * expanded into the names they contribute; `xs:anyAttribute` counts as `@*`. Default `false`.
+   */
+  readonly collapseAttributes?: boolean;
   /** Maximum number of diagram boxes (default 1,500). */
   readonly maxBoxes?: number;
   /** Maximum nesting depth (default 30). */
@@ -97,6 +103,8 @@ export type XsdDiagramResult =
       readonly reason:
         'empty' | 'not-well-formed' | 'not-schema' | 'no-elements' | 'unknown-root' | 'limit';
     };
+
+const ATTRIBUTE_DECLS = new Set(['attribute', 'attributeGroup', 'anyAttribute']);
 
 function documentationOf(el: XNode): string | undefined {
   const ann = xsChildren(el, 'annotation')[0];
@@ -188,6 +196,7 @@ export function buildXsdDiagram(
   const collapse = options.collapseRepeats === true;
   const expandedElements = new Set<string>();
   const expandedTypes = new Set<string>();
+  const collapseAttrs = options.collapseAttributes === true;
 
   const lineStarts: number[] = [0];
   for (let i = xsdText.indexOf('\n'); i >= 0; i = xsdText.indexOf('\n', i + 1)) {
@@ -321,8 +330,15 @@ export function buildXsdDiagram(
   };
 
   // Content of a complexType (or complexContent derivation) as particle/attribute boxes.
-  const complexContent = (ct: XNode, stack: readonly string[], depth: number): XsdDiagramNode[] => {
+  const complexContent = (
+    ct: XNode,
+    stack: readonly string[],
+    depth: number,
+    attrSink?: string[],
+  ): XsdDiagramNode[] => {
     const out: XsdDiagramNode[] = [];
+    // With collapsed attributes, names are gathered (also from extension bases) into one box.
+    const sink = attrSink ?? (collapseAttrs ? [] : undefined);
     const content = xsChildren(ct, 'complexContent')[0];
     const simple = xsChildren(ct, 'simpleContent')[0];
     const derivation =
@@ -336,12 +352,16 @@ export function buildXsdDiagram(
         const base = typeName(derivation, baseRaw);
         const baseType = base.builtin ? undefined : complexTypes.get(base.local);
         if (baseType !== undefined && !stack.includes(`type:${base.local}`)) {
-          out.push(...complexContent(baseType, [...stack, `type:${base.local}`], depth + 1));
+          out.push(...complexContent(baseType, [...stack, `type:${base.local}`], depth + 1, sink));
         }
       }
     }
     for (const child of holder.children) {
       if (child.kind !== 'element' || child.namespaceURI !== XSD_NS) {
+        continue;
+      }
+      if (sink !== undefined && ATTRIBUTE_DECLS.has(child.localName)) {
+        sink.push(...attributeNamesOf(child, stack));
         continue;
       }
       if (!room(depth)) {
@@ -352,7 +372,40 @@ export function buildXsdDiagram(
         out.push(...node);
       }
     }
+    if (attrSink === undefined && sink !== undefined && sink.length > 0 && room(depth)) {
+      const shown = sink.slice(0, 3).join(' ');
+      out.push(
+        make(
+          'attribute',
+          `×${sink.length}`,
+          {
+            typeLabel: sink.length > 3 ? `${shown} …` : shown,
+            fullDocumentation: sink.join(' '),
+          },
+          [],
+        ),
+      );
+    }
     return out;
+  };
+
+  /** Attribute names an attribute declaration, group reference, or wildcard contributes. */
+  const attributeNamesOf = (n: XNode, stack: readonly string[]): string[] => {
+    if (n.localName === 'attribute') {
+      const name = attr(n, 'name') ?? attr(n, 'ref') ?? '?';
+      return [`@${name}${attr(n, 'use') === 'required' ? '!' : ''}`];
+    }
+    if (n.localName === 'anyAttribute') return ['@*'];
+    const ref = attr(n, 'ref');
+    const key = ref === undefined ? undefined : resolveQName(n, ref).local;
+    const grp = key === undefined ? undefined : attributeGroups.get(key);
+    if (key === undefined || grp === undefined || stack.includes(`ag:${key}`)) {
+      return [`‹${ref ?? 'attributeGroup'}›`];
+    }
+    return grp.children
+      .filter((c) => c.kind === 'element' && c.namespaceURI === XSD_NS)
+      .filter((c) => ATTRIBUTE_DECLS.has(c.localName))
+      .flatMap((c) => attributeNamesOf(c, [...stack, `ag:${key}`]));
   };
 
   const particleOrAttribute = (

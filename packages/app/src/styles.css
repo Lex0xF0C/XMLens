@@ -2422,3 +2422,17 @@ select {
 .ref-sb-particle {
   white-space: pre;
 }
+
+.ref-tab-group {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  margin-right: 12px;
+}
+
+.ref-tab-group-label {
+  align-self: center;
+  padding: 0 6px 0 2px;
+  color: var(--text-secondary);
+  font-size: 0.85em;
+}

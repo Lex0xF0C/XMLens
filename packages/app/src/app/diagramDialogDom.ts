@@ -44,7 +44,11 @@ export function buildDiagramDom() {
     className: 'tb-select',
     attrs: { id: 'diagram-root-select' },
   });
-  rootField.append(rootLabel, rootSelect);
+  const attrsInput = createEl('input', {
+    attrs: { id: 'diagram-collapse-attrs', type: 'checkbox' },
+  });
+  const attrsLabel = createEl('label', { attrs: { for: 'diagram-collapse-attrs' } });
+  rootField.append(rootLabel, rootSelect, attrsInput, attrsLabel);
 
   const fileField = createEl('div', { className: 'save-field' });
   fileField.hidden = true;
@@ -105,6 +109,8 @@ export function buildDiagramDom() {
     rootField,
     rootLabel,
     rootSelect,
+    attrsInput,
+    attrsLabel,
     fileField,
     fileLabel,
     fileSelect,

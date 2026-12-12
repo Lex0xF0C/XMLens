@@ -131,6 +131,8 @@ export function createSchemaRefDialog(ctx: AppContext): Pick<AppActions, 'applyS
   };
 
   const navigate = (entry: HistoryEntry): void => {
+    const decl = index?.byKey.get(entry.key);
+    if (decl?.kind === 'element' && decl.inMain) state.schemaFocus = decl.name;
     const current = history[cursor];
     if (current === undefined || current.tab !== entry.tab || current.key !== entry.key) {
       history = [...history.slice(0, cursor + 1), entry].slice(-100);
@@ -277,6 +279,7 @@ export function createSchemaRefDialog(ctx: AppContext): Pick<AppActions, 'applyS
       const btn = d.tabButtons.get(id);
       if (btn !== undefined) btn.textContent = t(`ref.tab.${id}`);
     }
+    for (const [group, label] of d.groupLabels) label.textContent = t(`ref.tabGroup.${group}`);
     if (index !== null && d.dialog.open) {
       buildViews();
       const entry = history[cursor];
@@ -446,7 +449,11 @@ export function createSchemaRefDialog(ctx: AppContext): Pick<AppActions, 'applyS
     d.exportMdBtn.disabled = false;
     d.exportHtmlBtn.disabled = false;
     buildViews();
-    const first = result.index.decls[0];
+    // Start the card on the element last looked at in another schema view, if this schema has it.
+    const focused = result.index.decls.find(
+      (x) => x.kind === 'element' && x.inMain && x.name === state.schemaFocus,
+    );
+    const first = focused ?? result.index.decls[0];
     if (first !== undefined) navigate({ tab: 'card', key: first.key });
     showTab('overview');
   };

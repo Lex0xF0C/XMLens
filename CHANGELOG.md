@@ -11,7 +11,7 @@ This changelog separates **development changelog versions** (`DEV-NNNN`, monoton
 
 - **Sync:** direct
 - **Tool:** Claude Code
-- **Refs:** packages/core/src/xsdOverview.ts, packages/core/src/xsdLayers.ts, packages/app/src/app/schemaRef/overviewView.ts, packages/app/src/app/schemaRef/layersView.ts, packages/app/src/app/schemaRefDialog.ts, tests/e2e/schemaOverview.spec.ts, packages/core/src/xsdContentModel.ts, packages/viz/src/railroad.ts, packages/app/src/app/schemaRef/playView.ts, tests/e2e/schemaPlay.spec.ts, packages/core/src/xsdUsage.ts, packages/core/src/xsdDataTypes.ts, packages/app/src/app/schemaRef/usageView.ts, packages/app/src/app/schemaRef/typesView.ts, tests/e2e/schemaUsage.spec.ts, packages/core/src/xsdEdit.ts, docs/adr/0026-what-if-schema-edits.md, packages/app/src/app/schemaRef/sandboxView.ts, tests/e2e/schemaSandbox.spec.ts, locales/en.json, locales/ja.json
+- **Refs:** packages/core/src/xsdOverview.ts, packages/core/src/xsdLayers.ts, packages/app/src/app/schemaRef/overviewView.ts, packages/app/src/app/schemaRef/layersView.ts, packages/app/src/app/schemaRefDialog.ts, tests/e2e/schemaOverview.spec.ts, packages/core/src/xsdContentModel.ts, packages/viz/src/railroad.ts, packages/app/src/app/schemaRef/playView.ts, tests/e2e/schemaPlay.spec.ts, packages/core/src/xsdUsage.ts, packages/core/src/xsdDataTypes.ts, packages/app/src/app/schemaRef/usageView.ts, packages/app/src/app/schemaRef/typesView.ts, tests/e2e/schemaUsage.spec.ts, packages/core/src/xsdEdit.ts, docs/adr/0026-what-if-schema-edits.md, packages/app/src/app/schemaRef/sandboxView.ts, tests/e2e/schemaSandbox.spec.ts, packages/core/src/xsdDiagram.ts, packages/app/src/app/diagramDialog.ts, packages/app/src/app/explorerDialog.ts, packages/app/src/app/schemaRefDom.ts, packages/app/src/app/context.ts, tests/e2e/diagram.spec.ts, locales/en.json, locales/ja.json
 
 ### Added
 
@@ -24,6 +24,9 @@ This changelog separates **development changelog versions** (`DEV-NNNN`, monoton
 
 ### Changed
 
+- **Schema reference tabs grouped:** the tabs are shown in three visually labelled groups (Understand, Inspect, Compare and try; `SCHEMA_REF_TAB_GROUPS` in `schemaRefDom.ts`); every tab is kept, the arrow-key order follows the groups, and the labels are `aria-hidden` (new `ref.tabGroup.*` keys).
+- **Shared schema focus:** the global element last chosen as the root in the XSD diagram or the schema explorer, or opened as a card in the schema reference, is kept in `AppState.schemaFocus`; the other two views start from it when the schema has that element (falling back to the first global element).
+- **XSD diagram attribute folding:** `buildXsdDiagram` gained `collapseAttributes` (one `@×N` box per element listing the attribute names, `!` for required, including extension bases, attribute groups, and `@*` for `xs:anyAttribute`); the Diagrams dialog has a checkbox for it (new `diagram.collapseAttributes` key). Tests in `xsdDiagram.test.ts` and `tests/e2e/diagram.spec.ts`.
 - **Schema reference:** opens on the Overview tab instead of the first declaration card; `tests/e2e/schemaRef.spec.ts` now selects the Cards tab before using it.
 - **Documentation:** `docs/feature-matrix.md`, `README.md`, and `README.ja.md`.
 

@@ -475,14 +475,20 @@ export function createExplorerDialog(
     const seq = ++loadSeq;
     ctx.actions.saveActiveEditorSnapshot();
     const text = state.editor?.getText() ?? '';
-    const wanted = d.rootSelect.value === '' ? undefined : d.rootSelect.value;
+    // An empty select means the dialog was just opened: start from the shared schema focus.
+    const wanted = d.rootSelect.value === '' ? state.schemaFocus : d.rootSelect.value;
     const additionalSchemas = await loadProjectSchemaTexts(ctx);
     if (seq !== loadSeq) return;
-    const result = buildXsdDiagram(text, {
-      ...(wanted === undefined ? {} : { rootElement: wanted }),
-      additionalSchemas,
-      maxBoxes: MAX_BOXES,
-    });
+    const build = (rootElement: string | undefined) =>
+      buildXsdDiagram(text, {
+        ...(rootElement === undefined ? {} : { rootElement }),
+        additionalSchemas,
+        maxBoxes: MAX_BOXES,
+      });
+    let result = build(wanted);
+    if (!result.ok && result.reason === 'unknown-root' && d.rootSelect.value === '') {
+      result = build(undefined);
+    }
     if (!result.ok) {
       root = null;
       rows = [];
@@ -502,6 +508,7 @@ export function createExplorerDialog(
     }
     d.rootSelect.disabled = false;
     d.rootSelect.value = result.rootElement;
+    state.schemaFocus = result.rootElement;
     say(result.truncated ? t('explorer.truncated') : '');
     root = result.root;
     expanded = expandedToDepth(result.root, INITIAL_DEPTH);

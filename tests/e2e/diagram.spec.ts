@@ -47,8 +47,23 @@ for (const locale of LOCALES) {
       await expect(page.locator('#diagram-text-body')).toContainText('@id : xs:ID [required]');
       await expectNoAxeViolations(page, `${locale}:diagram-schema`);
 
+      // Attributes can be folded into one box per element.
+      await page.getByLabel(t(locale, 'diagram.collapseAttributes')).check();
+      await expect(page.locator('#diagram-text-body')).toContainText('@×1 : @id!');
+      await page.getByLabel(t(locale, 'diagram.collapseAttributes')).uncheck();
+      await expect(page.locator('#diagram-text-body')).toContainText('@id : xs:ID [required]');
+
       await page.locator('#diagram-root-select').selectOption('other');
       await expect(page.locator('#diagram-text-body')).toContainText('other : xs:int');
+
+      // The chosen root is shared with the other schema views.
+      await page.locator('#diagram-close').click();
+      await page.locator('#schema-ref-open').click();
+      await page.locator('#schema-ref-tab-card').click();
+      await expect(page.locator('#ref-card .ref-card-title')).toHaveText('other');
+      await page.locator('#schema-ref-close').click();
+      await page.locator('#diagram-button').click();
+      await expect(page.locator('#diagram-root-select')).toHaveValue('other');
 
       const [download] = await Promise.all([
         page.waitForEvent('download'),
