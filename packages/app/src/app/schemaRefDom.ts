@@ -1,8 +1,10 @@
 import { createEl } from './dom';
 
 export const SCHEMA_REF_TABS = [
+  'overview',
   'card',
   'where',
+  'layers',
   'relations',
   'reach',
   'extension',

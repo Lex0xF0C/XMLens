@@ -5,11 +5,13 @@
  * review-note ledger. Nothing is edited and nothing leaves the browser; notes stay in local storage.
  */
 import {
+  buildLayerMap,
   buildXsdIndex,
   findXsdObservations,
   parseNoteSet,
   renderReferenceHtml,
   renderReferenceMarkdown,
+  type LayerMap,
   type ReferenceLabels,
   type VersionDiffStatus,
   type XsdIndex,
@@ -43,6 +45,8 @@ import { createValuesView } from './schemaRef/valuesView';
 import { createMatrixView } from './schemaRef/matrixView';
 import { createReachView } from './schemaRef/reachView';
 import { createRelationsView } from './schemaRef/relationsView';
+import { createOverviewView } from './schemaRef/overviewView';
+import { createLayersView } from './schemaRef/layersView';
 import { createWhereView } from './schemaRef/whereView';
 import type { AppActions, AppContext } from './context';
 
@@ -59,9 +63,10 @@ export function createSchemaRefDialog(ctx: AppContext): Pick<AppActions, 'applyS
   let notes: NoteStore | null = null;
   let notesLocation = '';
   let observations: XsdObservations | null = null;
+  let layerMap: LayerMap | null = null;
   let schemaText = '';
   let views = new Map<SchemaRefTab, RefView>();
-  let activeTab: SchemaRefTab = 'card';
+  let activeTab: SchemaRefTab = 'overview';
   let history: HistoryEntry[] = [];
   let cursor = -1;
   let loadSeq = 0;
@@ -91,6 +96,8 @@ export function createSchemaRefDialog(ctx: AppContext): Pick<AppActions, 'applyS
       if (panel !== undefined) panel.hidden = !on;
     }
     if (
+      id === 'overview' ||
+      id === 'layers' ||
       id === 'notes' ||
       id === 'sample' ||
       id === 'compare' ||
@@ -150,6 +157,7 @@ export function createSchemaRefDialog(ctx: AppContext): Pick<AppActions, 'applyS
   const buildViews = (): void => {
     if (index === null || notes === null) return;
     const idx = index;
+    const layers = (): LayerMap => (layerMap ??= buildLayerMap(idx));
     changed.status.clear();
     changed.label = '';
     const env: RefEnv = {
@@ -162,6 +170,15 @@ export function createSchemaRefDialog(ctx: AppContext): Pick<AppActions, 'applyS
       openRelations: (id) => {
         (views.get('relations') as ReturnType<typeof createRelationsView> | undefined)?.select(id);
         showTab('relations', { focus: true });
+      },
+      openLayers: (name) => {
+        const view = views.get('layers') as ReturnType<typeof createLayersView> | undefined;
+        if (name !== undefined) view?.select(name);
+        showTab('layers', { focus: true });
+      },
+      openTab: (id) => {
+        const tab = SCHEMA_REF_TABS.find((x) => x === id);
+        if (tab !== undefined) showTab(tab, { focus: true });
       },
       changed,
       openCompare: (key) => {
@@ -197,8 +214,10 @@ export function createSchemaRefDialog(ctx: AppContext): Pick<AppActions, 'applyS
       loadProjectSchema: (path) => loadProjectSchemaClosure(ctx, path),
     };
     views = new Map<SchemaRefTab, RefView>([
+      ['overview', createOverviewView(env, layers)],
       ['card', createCardView(env)],
       ['where', createWhereView(env)],
+      ['layers', createLayersView(env, layers)],
       ['relations', createRelationsView(env)],
       ['reach', createReachView(env)],
       ['extension', createExtensionView(env)],
@@ -385,6 +404,7 @@ export function createSchemaRefDialog(ctx: AppContext): Pick<AppActions, 'applyS
     history = [];
     cursor = -1;
     observations = null;
+    layerMap = null;
     updateNav();
     if (!result.ok) {
       index = null;
@@ -404,7 +424,7 @@ export function createSchemaRefDialog(ctx: AppContext): Pick<AppActions, 'applyS
     buildViews();
     const first = result.index.decls[0];
     if (first !== undefined) navigate({ tab: 'card', key: first.key });
-    showTab('card');
+    showTab('overview');
   };
 
   d.openBtn.addEventListener('click', () => {
@@ -414,10 +434,10 @@ export function createSchemaRefDialog(ctx: AppContext): Pick<AppActions, 'applyS
     clearViews();
     d.exportMdBtn.disabled = true;
     d.exportHtmlBtn.disabled = true;
-    activeTab = 'card';
-    showTab('card');
+    activeTab = 'overview';
+    showTab('overview');
     if (!d.dialog.open) d.dialog.showModal();
-    d.tabButtons.get('card')?.focus();
+    d.tabButtons.get('overview')?.focus();
     void load();
   });
   for (const id of SCHEMA_REF_TABS) {

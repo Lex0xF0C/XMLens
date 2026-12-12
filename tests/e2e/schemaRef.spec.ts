@@ -60,6 +60,8 @@ for (const locale of LOCALES) {
       const dialog = page.locator('dialog.schema-ref-dialog');
       await expect(dialog).toBeVisible();
       const card = page.locator('#ref-card');
+      await expect(page.locator('#ref-overview')).toBeVisible();
+      await page.locator('#schema-ref-tab-card').click();
       await expect(card).toContainText('doc');
       await expect(card).toContainText('The document.');
       await expectNoAxeViolations(page, `${locale}:schema-ref-card`);
@@ -147,6 +149,7 @@ for (const locale of LOCALES) {
 
       // Review notes: add on a card, see in the ledger, export, and persist across reopen.
       await page.locator('#schema-ref-open').click();
+      await page.locator('#schema-ref-tab-card').click();
       await page.locator('#ref-card-list [data-key="complexType:Base"]').click();
       const note = page.locator('#ref-card details.ref-note');
       await note.locator('summary').click();
@@ -186,6 +189,7 @@ for (const locale of LOCALES) {
       await page.locator('#explorer-open-file-button').click();
 
       await page.locator('#schema-ref-open').click();
+      await page.locator('#schema-ref-tab-card').click();
       await page.locator('#ref-card-list [data-key="complexType:Base"]').click();
       const note = page.locator('#ref-card details.ref-note');
       await note.locator('summary').click();

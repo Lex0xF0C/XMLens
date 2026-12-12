@@ -414,3 +414,26 @@ export {
   renderReferenceMarkdown,
   type ReferenceLabels,
 } from './xsdReferenceExport';
+export {
+  CONTENT_KINDS,
+  LAYER_ORDER,
+  buildLayerMap,
+  contentKindOf,
+  contentKindOfType,
+  elementContentKinds,
+  type ContentKind,
+  type LayerEntry,
+  type LayerFlow,
+  type LayerId,
+  type LayerMap,
+  type LayerOptions,
+} from './xsdLayers';
+export {
+  buildXsdOverview,
+  classifyDesignStyle,
+  type DesignStyle,
+  type DesignStyleInfo,
+  type DocCoverage,
+  type OverviewRoot,
+  type XsdOverview,
+} from './xsdOverview';

@@ -7,6 +7,22 @@ This changelog separates **development changelog versions** (`DEV-NNNN`, monoton
 
 (none)
 
+## [DEV-0093] - 2026-12-12
+
+- **Sync:** direct
+- **Tool:** Claude Code
+- **Refs:** packages/core/src/xsdOverview.ts, packages/core/src/xsdLayers.ts, packages/app/src/app/schemaRef/overviewView.ts, packages/app/src/app/schemaRef/layersView.ts, packages/app/src/app/schemaRefDialog.ts, tests/e2e/schemaOverview.spec.ts, locales/en.json, locales/ja.json
+
+### Added
+
+- **Schema reference "Overview" tab (now the first tab the dialog opens on):** `buildXsdOverview` (`packages/core/src/xsdOverview.ts`) summarizes declaration counts (this file and with includes/imports), root candidates with the number and share of element names that can occur below each, a suggested design style (nested, global elements, global types, both, or mixed; `classifyDesignStyle` from the shares of global element declarations and named complex types with a 70% threshold, described as a way to read the schema, not a quality grade), element names per content kind, recursion, the top hubs, documentation coverage per declaration kind and per `xml:lang`, and counts of review candidates with links to the vocabulary and reachability tabs. Tests in `xsdLayers.test.ts` (synthetic schemas only).
+- **Schema reference "Layers" tab:** `buildLayerMap` (`packages/core/src/xsdLayers.ts`) places every element name in a layer (root, recursive hierarchy, container, text block, inline text, value, marker) from its content kind (`elementContentKinds`: elements only, text and elements, value, empty, untyped; global, local, anonymous, and substitution-group members) and its position (recursion from strongly connected components of the element-name graph; a mixed element only inside mixed parents is inline). The rule of each layer is shown under it. Selecting a name marks its parents (dashed) and children (thick) in the other bands and shows them in a detail pane with links to "Where it can be written" and "Relations"; a filter narrows the bands; a matrix counts parent/child name pairs between layers; recursive groups are listed. Bands are buttons with accessible names, so the diagram is its own text alternative. E2E in `tests/e2e/schemaOverview.spec.ts` (en/ja, axe). New `ref.ov.*`, `ref.layer.*`, `ref.tab.overview`, and `ref.tab.layers` keys (Japanese marked `needs-ja-review`).
+
+### Changed
+
+- **Schema reference:** opens on the Overview tab instead of the first declaration card; `tests/e2e/schemaRef.spec.ts` now selects the Cards tab before using it.
+- **Documentation:** `docs/feature-matrix.md`, `README.md`, and `README.ja.md`.
+
 ## [DEV-0092] - 2026-12-06
 
 - **Sync:** direct

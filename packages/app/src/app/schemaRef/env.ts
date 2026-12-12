@@ -102,6 +102,10 @@ export interface RefEnv {
   readonly openCompare: (key: string) => void;
   /** Opens the relations tab centred on a declaration key or an element name. */
   readonly openRelations: (id: string) => void;
+  /** Opens the layer map, optionally with an element name selected. */
+  readonly openLayers: (name?: string) => void;
+  /** Shows another tab of the dialog by its id (for example `reach`). */
+  readonly openTab: (id: string) => void;
   /** Declarations that differ from the version compared in the "Versions" tab (shared, mutable). */
   readonly changed: { status: Map<string, VersionDiffStatus>; label: string };
   /** Closes the dialog and moves the editor caret to the declaration (main document only). */
