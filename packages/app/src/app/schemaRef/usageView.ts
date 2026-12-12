@@ -144,6 +144,7 @@ export function createUsageView(env: RefEnv): RefView {
   const scan = (texts: string[]): void => {
     const usage = scanInstanceStructure(texts);
     env.usage.current = usage;
+    env.usage.texts = texts.slice(0, MAX_FILES);
     comparison = compareUsage(index, usage);
     render();
   };
@@ -194,6 +195,7 @@ export function createUsageView(env: RefEnv): RefView {
     ),
     textButton(t('ref.val.clear'), () => {
       delete env.usage.current;
+      delete env.usage.texts;
       comparison = undefined;
       render();
     }),

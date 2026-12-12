@@ -2409,3 +2409,16 @@ select {
 .ref-usage tr[data-finding='exceedsMax'] {
   color: var(--error-text);
 }
+
+.ref-sb-editor table input,
+.ref-sb-editor .ref-filter input {
+  font: inherit;
+}
+
+.ref-sb-occurs {
+  white-space: nowrap;
+}
+
+.ref-sb-particle {
+  white-space: pre;
+}

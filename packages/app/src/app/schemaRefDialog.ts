@@ -51,6 +51,7 @@ import { createLayersView } from './schemaRef/layersView';
 import { createPlayView } from './schemaRef/playView';
 import { createTypesView } from './schemaRef/typesView';
 import { createUsageView } from './schemaRef/usageView';
+import { createSandboxView } from './schemaRef/sandboxView';
 import { createWhereView } from './schemaRef/whereView';
 import type { AppActions, AppContext } from './context';
 
@@ -69,7 +70,8 @@ export function createSchemaRefDialog(ctx: AppContext): Pick<AppActions, 'applyS
   let observations: XsdObservations | null = null;
   let layerMap: LayerMap | null = null;
   /** Instance structure scanned in the "In documents" tab, shown in the layer map too. */
-  const usage: { current?: InstanceUsage } = {};
+  const usage: { current?: InstanceUsage; texts?: string[] } = {};
+  let additional: readonly string[] = [];
   let schemaText = '';
   let views = new Map<SchemaRefTab, RefView>();
   let activeTab: SchemaRefTab = 'overview';
@@ -106,6 +108,7 @@ export function createSchemaRefDialog(ctx: AppContext): Pick<AppActions, 'applyS
       id === 'layers' ||
       id === 'play' ||
       id === 'types' ||
+      id === 'sandbox' ||
       id === 'notes' ||
       id === 'sample' ||
       id === 'compare' ||
@@ -194,6 +197,7 @@ export function createSchemaRefDialog(ctx: AppContext): Pick<AppActions, 'applyS
       },
       changed,
       usage,
+      additionalSchemas: () => additional,
       openCompare: (key) => {
         (views.get('compare') as ReturnType<typeof createCompareView> | undefined)?.select(key);
         showTab('compare', { focus: true });
@@ -234,6 +238,7 @@ export function createSchemaRefDialog(ctx: AppContext): Pick<AppActions, 'applyS
       ['play', createPlayView(env)],
       ['types', createTypesView(env)],
       ['usage', createUsageView(env)],
+      ['sandbox', createSandboxView(env)],
       ['relations', createRelationsView(env)],
       ['reach', createReachView(env)],
       ['extension', createExtensionView(env)],
@@ -422,6 +427,8 @@ export function createSchemaRefDialog(ctx: AppContext): Pick<AppActions, 'applyS
     observations = null;
     layerMap = null;
     delete usage.current;
+    delete usage.texts;
+    additional = additionalSchemas;
     updateNav();
     if (!result.ok) {
       index = null;

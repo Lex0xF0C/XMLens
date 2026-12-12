@@ -470,3 +470,14 @@ export {
   type DataTypeMap,
   type DataTypeNode,
 } from './xsdDataTypes';
+export {
+  extractType,
+  listEditableParticles,
+  renameDeclaration,
+  setOccurs,
+  toggleCompositor,
+  type EditFailure,
+  type EditResult,
+  type EditableParticle,
+  type TextEdit,
+} from './xsdEdit';

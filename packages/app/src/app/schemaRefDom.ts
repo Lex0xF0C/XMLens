@@ -8,6 +8,7 @@ export const SCHEMA_REF_TABS = [
   'play',
   'types',
   'usage',
+  'sandbox',
   'relations',
   'reach',
   'extension',

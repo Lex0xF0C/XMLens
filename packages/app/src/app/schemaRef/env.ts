@@ -110,7 +110,9 @@ export interface RefEnv {
   /** Shows another tab of the dialog by its id (for example `reach`). */
   readonly openTab: (id: string) => void;
   /** Structure scanned from instance documents in the "In documents" tab (shared, mutable). */
-  readonly usage: { current?: InstanceUsage };
+  readonly usage: { current?: InstanceUsage; texts?: string[] };
+  /** Texts of the include/import closure the index was built with (Project schemas). */
+  readonly additionalSchemas: () => readonly string[];
   /** Declarations that differ from the version compared in the "Versions" tab (shared, mutable). */
   readonly changed: { status: Map<string, VersionDiffStatus>; label: string };
   /** Closes the dialog and moves the editor caret to the declaration (main document only). */
