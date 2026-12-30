@@ -30,6 +30,7 @@ import { createDiagramDialog } from './app/diagramDialog';
 import { createExplorerDialog } from './app/explorerDialog';
 import { createSchemaRefDialog } from './app/schemaRefDialog';
 import { createProjectSearch } from './app/projectSearch';
+import { createBraceglassHandoff } from './app/braceglassHandoff';
 
 function mountApp(): void {
   const root = document.getElementById('app');
@@ -58,6 +59,7 @@ function mountApp(): void {
     createExplorer(ctx),
     createSaveProject(ctx),
     createXPathPanel(ctx),
+    createBraceglassHandoff(ctx),
   );
 
   bindEditor(ctx);

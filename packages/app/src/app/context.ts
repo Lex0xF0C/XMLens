@@ -211,6 +211,8 @@ export interface AppActions {
   createAndActivateBlankTab(): void;
   performCloseTab(targetTabId: string): void;
   requestCloseTab(targetTabId: string, returnFocusEl?: HTMLElement | null): void;
+  // braceglassHandoff.ts
+  applyBraceglassLocale(): void;
 }
 
 export interface AppClients {

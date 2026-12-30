@@ -130,6 +130,11 @@ export function buildWorkbenchDom(init: WorkbenchInitialValues) {
     className: 'tb-btn',
     attrs: { id: 'about-button', type: 'button' },
   });
+  // Hands the document to Braceglass on the same site (ADR-0027); the result shows in the status bar.
+  const braceglassBtn = createEl('button', {
+    className: 'tb-btn',
+    attrs: { id: 'braceglass-button', type: 'button', 'aria-describedby': 'status-handoff' },
+  });
 
   actionsGroup.append(
     fileInput,
@@ -155,6 +160,7 @@ export function buildWorkbenchDom(init: WorkbenchInitialValues) {
     explorer.openBtn,
     schemaRef.openBtn,
     projectSearch.openBtn,
+    braceglassBtn,
   );
 
   const settingsGroup = createEl('div', {
@@ -453,12 +459,18 @@ export function buildWorkbenchDom(init: WorkbenchInitialValues) {
     attrs: { id: 'status-xpath' },
   });
   const statusLangField = createEl('span', { className: 'status-field' });
+  const statusHandoffField = createEl('span', {
+    className: 'status-field',
+    attrs: { id: 'status-handoff', role: 'status', 'aria-live': 'polite' },
+  });
+  statusHandoffField.hidden = true;
   statusFields.append(
     statusStateField,
     statusCountField,
     statusEncodingField,
     statusXpathField,
     statusLangField,
+    statusHandoffField,
   );
 
   const statusPrivacyField = createEl('span', { className: 'status-field' });
@@ -738,7 +750,9 @@ export function buildWorkbenchDom(init: WorkbenchInitialValues) {
     statusEncodingField,
     statusXpathField,
     statusLangField,
+    statusHandoffField,
     statusPrivacyField,
+    braceglassBtn,
     aboutDialog,
     aboutHeader,
     aboutTitle,

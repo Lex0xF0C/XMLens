@@ -7,6 +7,17 @@ This changelog separates **development changelog versions** (`DEV-NNNN`, monoton
 
 (none)
 
+## [DEV-0094] - 2026-12-30
+
+- **Sync:** PR #13 (merge)
+- **Tool:** Claude Code
+- **Refs:** packages/app/src/handoff/braceglassHandoff.ts, packages/app/src/handoff/braceglassHandoff.test.ts, packages/app/src/app/braceglassHandoff.ts, packages/app/src/app/workbenchDom.ts, packages/app/src/app/view.ts, packages/app/src/app/context.ts, packages/app/src/main.ts, tests/e2e/braceglassHandoff.spec.ts, docs/adr/0027-braceglass-handoff.md, docs/feature-matrix.md, README.md, README.ja.md, locales/en.json, locales/ja.json
+
+### Added
+
+- **Open in Braceglass (ADR-0027):** a toolbar button opens Braceglass, the sister JSON tool on the same site (`../Braceglass/#receive`), in a new tab and hands it the active editor text with `postMessage` following Braceglass's hand-off protocol version 1 (wait for `braceglass:ready` from that window and this origin, then post one `braceglass:open` message with the tab's file name or `untitled.xml`, `application/xml`, and the JsonML mapping). Messages from other origins or windows are ignored; nothing is stored, put in a URL, or sent over the network. The status bar reports sent, pop-up blocked, no answer after 30 seconds, or too large (over 128 Mi characters); huge read-only tabs disable the button. Protocol logic in `packages/app/src/handoff/braceglassHandoff.ts` with unit tests using a fake window; E2E in `tests/e2e/braceglassHandoff.spec.ts` with a stub receiver (en/ja, axe). New `toolbar.openInBraceglass*` and `handoff.status.*` keys (Japanese marked `needs-ja-review`).
+- **Documentation:** `docs/adr/0027-braceglass-handoff.md`, `docs/feature-matrix.md`, `README.md`, `README.ja.md`.
+
 ## [DEV-0093] - 2026-12-12
 
 - **Sync:** direct
