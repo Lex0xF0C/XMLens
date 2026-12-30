@@ -283,6 +283,7 @@ export function createView(
       ctx.dom.diagram.openBtn,
       ctx.dom.explorer.openBtn,
       ctx.dom.schemaRef.openBtn,
+      ctx.dom.braceglassBtn,
     ]) {
       btn.disabled = isHugeTab;
     }
@@ -531,6 +532,7 @@ export function createView(
     actions.applySchemaRefLocale();
     actions.applyProjectSearchLocale();
     actions.applySaveProjectLocale();
+    actions.applyBraceglassLocale();
 
     updateStatusViews();
   };
