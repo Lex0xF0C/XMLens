@@ -5,6 +5,12 @@ This changelog separates **development changelog versions** (`DEV-NNNN`, monoton
 
 ## [Pending]
 
+(none)
+
+## [DEV-0094] - 2026-12-30
+
+- **Sync:** PR #13 (merge)
+- **Tool:** Claude Code
 - **Refs:** packages/app/src/handoff/braceglassHandoff.ts, packages/app/src/handoff/braceglassHandoff.test.ts, packages/app/src/app/braceglassHandoff.ts, packages/app/src/app/workbenchDom.ts, packages/app/src/app/view.ts, packages/app/src/app/context.ts, packages/app/src/main.ts, tests/e2e/braceglassHandoff.spec.ts, docs/adr/0027-braceglass-handoff.md, docs/feature-matrix.md, README.md, README.ja.md, locales/en.json, locales/ja.json
 
 ### Added
